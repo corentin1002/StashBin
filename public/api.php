@@ -113,6 +113,17 @@ if ($method === 'POST') {
             json_error(400, 'incomplete_payload');
         }
     }
+    if (!valid_payload($payload)) {
+        json_error(400, 'bad_payload');
+    }
+    // A field we do not know may still hold what JSON cannot write back — 1e999
+    // is read as infinity. Stored regardless, it left an empty payload behind a
+    // 201: a secret lost the moment it was created.
+    try {
+        $stored = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
+    } catch (JsonException) {
+        json_error(400, 'bad_payload');
+    }
 
     // Recorded so that the creator's list can exist at all. It is the only
     // thing the server learns about a secret beyond its lifetime: nothing
@@ -145,7 +156,7 @@ if ($method === 'POST') {
     );
     $stmt->execute([
         $id,
-        json_encode($payload, JSON_UNESCAPED_SLASHES),
+        $stored,
         empty($body['burn']) ? 0 : 1,
         hash('sha256', $deleteToken),
         time(),

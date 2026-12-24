@@ -282,6 +282,24 @@ function custom_expiry(mixed $value, int $now): ?int
     return $value;
 }
 
+// Whether each field of a payload has the type the reader's browser needs. The
+// server understands none of the values, but it can tell that no browser could
+// decrypt them — and it is better said to the author now than discovered by the
+// recipient.
+//
+// "iter" is bounded because it is work imposed on whoever opens the link.
+function valid_payload(array $payload): bool
+{
+    foreach (['iv', 'salt', 'ct'] as $field) {
+        if (!is_string($payload[$field])) {
+            return false;
+        }
+    }
+    return is_int($payload['v'])
+        && is_int($payload['iter']) && $payload['iter'] >= 1 && $payload['iter'] <= 10_000_000
+        && in_array($payload['pwd'], [0, 1, true, false], true);
+}
+
 // Claims a single-use secret for the request that is about to serve it, and
 // says whether it won. Exactly one caller can: the write is the only atomic
 // point in a request, so its row count — not a check performed earlier — is

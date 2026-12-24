@@ -118,6 +118,7 @@ return [
     'error.too_large'          => 'content too large',
     'error.bad_request'        => 'invalid request',
     'error.incomplete_payload' => 'incomplete payload',
+    'error.bad_payload'        => 'invalid payload',
     'error.unknown_expiration' => 'unknown lifetime',
     'error.bad_expiry'         => 'invalid expiry date',
     'error.method_not_allowed' => 'method not allowed',

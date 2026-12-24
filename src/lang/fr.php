@@ -125,6 +125,7 @@ return [
     'error.too_large'          => 'contenu trop volumineux',
     'error.bad_request'        => 'requête invalide',
     'error.incomplete_payload' => 'payload incomplet',
+    'error.bad_payload'        => 'payload invalide',
     'error.unknown_expiration' => 'durée de vie inconnue',
     'error.bad_expiry'         => 'date d\'expiration invalide',
     'error.method_not_allowed' => 'méthode non autorisée',

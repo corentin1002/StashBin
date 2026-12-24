@@ -110,6 +110,31 @@ foreach (['v', 'iv', 'salt', 'iter', 'pwd', 'ct'] as $field) {
     });
 }
 
+test('a payload no browser could decrypt is refused (400)', function () use ($http, $token) {
+    $good = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C'];
+    foreach ([
+        ['v' => '1'], ['iv' => 12], ['salt' => null], ['ct' => ['x']], ['ct' => false],
+        ['iter' => '310000'], ['iter' => 0], ['iter' => 1.5], ['iter' => 10_000_001],
+        ['pwd' => 2], ['pwd' => 'yes'], ['pwd' => null],
+    ] as $bad) {
+        $res = $http->createSecret(['payload' => $bad + $good], $token);
+        assert_eq(400, $res->status, 'rejected: ' . json_encode($bad));
+        assert_eq('bad_payload', $res->json()['code'], 'stable code');
+    }
+    assert_eq(201, $http->createSecret(['payload' => $good], $token)->status, 'the sound one goes through');
+});
+
+test('a value that cannot be written back is refused, not stored as nothing', function () use ($http, $token) {
+    // JSON reads 1e999 as infinity and cannot write it: this used to answer 201
+    // and keep an empty payload.
+    $count = static fn (): int => (int) db()->query('SELECT COUNT(*) FROM pastes')->fetchColumn();
+    $before = $count();
+    $res = $http->createSecret(['raw' => '{"payload":{"v":1,"iv":"A","salt":"B","iter":1,"pwd":0,"ct":"C","extra":1e999}}'], $token);
+    assert_eq(400, $res->status, 'refused');
+    assert_eq('bad_payload', $res->json()['code'], 'stable code');
+    assert_eq($before, $count(), 'and nothing was created');
+});
+
 test('a body that is not JSON is refused (400)', function () use ($http, $token) {
     $res = $http->post('/api.php', 'this is not json', [
         'Content-Type' => 'application/json',
