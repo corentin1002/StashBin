@@ -430,6 +430,44 @@ await test('a confirmation screen precedes consuming the secret', async () => {
   assertEq('single use', await readSecret(context, share, { confirmBurn: true }), 'revealed after confirmation');
 });
 
+await test('a damaged link never costs a single-use secret its only read', async () => {
+  // Fetching is what destroys the secret: a key no decryption could ever use
+  // has to be turned away before that, not after.
+  const { share } = await createSecret(page, { text: 'rescapé', burn: true });
+  for (const [what, damaged] of [
+    ['cut short', share.slice(0, -3)],
+    ['followed by a full stop', `${share}.`],
+    ['with a foreign character', `${share.slice(0, -1)}%`],
+  ]) {
+    const p = await context.newPage();
+    await p.goto(damaged);
+    await p.waitForFunction(() => document.getElementById('status').textContent.includes('Lien abîmé'), null, { timeout: 5000 });
+    assertTrue(await p.isHidden('#burn-confirm'), `${what}: no button to destroy it with`);
+    await p.close();
+  }
+  assertEq('rescapé', await readSecret(context, share, { confirmBurn: true }), 'the exact link still works');
+});
+
+await test('a browser without cryptography never consumes the secret either', async () => {
+  // What a page served over plain HTTP gets: no crypto.subtle at all.
+  const { share } = await createSecret(page, { text: 'toujours là', burn: true });
+  const bare = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
+  await bare.addInitScript(() => Object.defineProperty(crypto, 'subtle', { value: undefined }));
+  const p = await bare.newPage();
+  await p.goto(share);
+  await p.waitForFunction(() => document.getElementById('status').textContent.includes('HTTPS'), null, { timeout: 5000 });
+  assertTrue(await p.isHidden('#burn-confirm'), 'nothing to click');
+
+  await login(p);
+  await p.fill('#secret', 'x');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#create-error:not(.hidden)', { timeout: 5000 });
+  assertTrue((await p.textContent('#create-error')).includes('HTTPS'), 'creation names the reason too');
+  await bare.close();
+
+  assertEq('toujours là', await readSecret(context, share, { confirmBurn: true }), 'the secret survived');
+});
+
 await test('after confirmation, the secret is no longer reachable', async () => {
   const { share } = await createSecret(page, { text: 'volatile', burn: true });
   assertEq('volatile', await readSecret(context, share, { confirmBurn: true }), 'first read');
@@ -818,7 +856,7 @@ await test('the messages the JavaScript produces are translated too', async () =
   // The client's dictionary comes from the page: that is the path being
   // checked here, not a second set of strings embedded in the script.
   const p = await english.newPage();
-  await p.goto(`${BASE}/view.php?id=${'z'.repeat(16)}#key`);
+  await p.goto(`${BASE}/view.php?id=${'z'.repeat(16)}#${'k'.repeat(43)}`);
   await p.waitForFunction(() => !document.getElementById('status').textContent.includes('Loading'), null, { timeout: 20000 });
   const status = await p.textContent('#status');
   assertTrue(status.includes('does not exist any more'), `message in English (got: ${status})`);

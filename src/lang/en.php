@@ -102,6 +102,8 @@ return [
     'js.bad_expiry'           => 'Choose a date and time in the future.',
     'js.burn_already_fetched' => '⚠️ This read-once secret has already been fetched: this page is your only chance to decrypt it.',
     'js.missing_key'          => 'Invalid link: the identifier or the decryption key (after the #) is missing.',
+    'js.damaged_key'          => 'Damaged link: the decryption key (after the #) is incomplete or altered. The secret has not been touched: ask for the exact link.',
+    'js.insecure_context'     => 'This browser offers no cryptography on this page: it has to be served over HTTPS.',
     'js.not_found'            => 'This secret does not exist any more (expired, deleted, or already read).',
     'js.error'                => 'Error: {error}',
     'js.server_error'         => 'server error',

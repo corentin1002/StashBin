@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 279 tests, a few minutes
+./tests/run.sh              # 281 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -84,7 +84,7 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 | API | 64 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 39 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 22 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 62 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 64 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: twenty-eight regressions deliberately introduced into the code, twenty-eight caught. See [`tests/README.md`](tests/README.md).
 

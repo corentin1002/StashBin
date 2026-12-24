@@ -109,6 +109,8 @@ return [
     'js.bad_expiry'           => 'Choisissez une date et une heure à venir.',
     'js.burn_already_fetched' => '⚠️ Secret à lecture unique déjà récupéré : cette page est votre seule chance de le déchiffrer.',
     'js.missing_key'          => 'Lien invalide : il manque l’identifiant ou la clé de déchiffrement (après le #).',
+    'js.damaged_key'          => 'Lien abîmé : la clé de déchiffrement (après le #) est incomplète ou altérée. Le secret n’a pas été touché : demandez le lien exact.',
+    'js.insecure_context'     => 'Ce navigateur n’offre aucun chiffrement sur cette page : elle doit être servie en HTTPS.',
     'js.not_found'            => 'Ce secret n’existe pas ou plus (expiré, supprimé, ou déjà lu).',
     'js.error'                => 'Erreur : {error}',
     'js.server_error'         => 'erreur serveur',
