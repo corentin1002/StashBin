@@ -13,7 +13,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **Chiffrement de bout en bout** — le texte est chiffré dans le navigateur (AES-256-GCM) ; le serveur ne stocke que du chiffré et ne peut jamais lire les secrets.
 - **Création authentifiée** — comptes utilisateurs gérés en CLI ; sans compte, impossible de créer un secret. Désactivable d'une ligne (`'auth' => false`) pour une instance ouverte, quand l'accès est déjà restreint autrement.
 - **Lecture par lien** — la clé de déchiffrement voyage dans le fragment `#` de l'URL, jamais envoyé au serveur.
-- **Mot de passe optionnel** — mélangé à la clé lors de la dérivation (PBKDF2-SHA256, 310 000 itérations) ; sans lui, le lien seul ne suffit pas.
+- **Mot de passe optionnel** — mélangé à la clé lors de la dérivation (PBKDF2-SHA256, 600 000 itérations) ; sans lui, le lien seul ne suffit pas.
 - **Expiration** — de 1 heure à jamais, ou une date et une heure précises, purge automatique.
 - **Destruction après lecture** — avec écran de confirmation avant de consommer le secret.
 - **Lien de suppression** — remis au créateur, utilisable uniquement par un utilisateur connecté.
@@ -41,7 +41,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 | Étape | Détail |
 |---|---|
 | Chiffrement | AES-256-GCM, IV 96 bits aléatoire |
-| Dérivation de clé | PBKDF2-SHA256, 310 000 itérations, sel 128 bits |
+| Dérivation de clé | PBKDF2-SHA256, 600 000 itérations, sel 128 bits |
 | Clé d'URL | 256 bits aléatoires, encodés base64url dans le fragment `#` |
 | Stockage | SQLite ou MariaDB : payload chiffré + métadonnées (expiration, burn) |
 
@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 278 tests, quelques minutes
+./tests/run.sh              # 328 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -80,13 +80,13 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 91 | Fonctions de `src/bootstrap.php` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 64 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
-| Sécurité | 39 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
-| Instance ouverte | 22 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
-| Navigateur | 62 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Unitaire | 104 | Fonctions de `src/bootstrap.php` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| API | 81 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Sécurité | 52 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
+| Instance ouverte | 23 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
+| Navigateur | 68 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
-Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble a été éprouvé par mutation : vingt-huit régressions introduites volontairement dans le code, vingt-huit détectées. Voir [`tests/README.md`](tests/README.md).
+Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble a été éprouvé par mutation : soixante-cinq régressions introduites volontairement dans le code, soixante-cinq détectées. Voir [`tests/README.md`](tests/README.md).
 
 ### Avec PHP seul
 
@@ -109,7 +109,7 @@ Sous **Apache + mod_php** comme sous **nginx + PHP-FPM** (testé de 8.3 à 8.6 p
 
 PHP 8.3 n'est plus en support actif depuis le 31 décembre 2025 (correctifs de sécurité jusqu'au 31 décembre 2027) : **8.4 est le choix recommandé**, avec un support sécurité jusqu'au 31 décembre 2028.
 
-Un détail à connaître en montant depuis PHP 8.3 : à partir de 8.4, le coût bcrypt par défaut de `password_hash()` passe de 10 à 12. Les comptes existants continuent de fonctionner sans intervention, mais conservent l'ancien coût tant que leur mot de passe n'est pas changé.
+Un détail à connaître en montant depuis PHP 8.3 : à partir de 8.4, le coût bcrypt par défaut de `password_hash()` passe de 10 à 12. Les comptes existants continuent de fonctionner sans intervention, et passent au nouveau coût à leur prochaine connexion.
 
 ## 📦 Déploiement en production
 
@@ -186,6 +186,14 @@ En conteneur, les mêmes sous-commandes passent par le script du banc d'essai, q
 
 > L'identité compte : un compte créé en `root` rend la base inaccessible en écriture au serveur web, et la panne n'apparaît qu'au moment de créer un secret — pas à la connexion.
 
+### Purge
+
+Personne ne peut lire un secret après son expiration, mais son chiffré n'est effacé que lorsque quelqu'un se sert de l'instance. Si elle est peu fréquentée, ajoutez une tâche cron, sous l'identité du serveur web :
+
+```cron
+*/15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
+```
+
 ## ⚙️ Configuration
 
 Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : écrivez celle que vous voulez, il n'y a rien d'autre à faire.
@@ -198,6 +206,10 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `expirations` / `default_expiration` | 1 h → jamais, `1w` | Durées de vie proposées, à côté de la date et l'heure que le créateur peut choisir |
 | `trust_proxy` | `false` | Si `X-Forwarded-For` et `X-Forwarded-Proto` peuvent être crus. À activer **uniquement** derrière un proxy que vous contrôlez — et à activer là, sans quoi le cookie de session perd son drapeau `Secure` et chaque accès est journalisé comme venant du proxy |
 | `access_log_max` | `100` | Accès enregistrés par secret, au-delà desquels les suivants sont ignorés. Quiconque détient un lien peut faire écrire une ligne |
+| `access_log_days` | `90` | Nombre de jours pendant lesquels l'adresse IP et le navigateur d'un lecteur sont conservés ; la date et l'issue restent. `null` les garde aussi longtemps que l'entrée |
+| `secrets_per_page` | `50` | Entrées affichées à la fois dans l'inventaire d'un créateur |
+| `login_max_failures` / `login_max_failures_account` | `10` / `50` | Échecs de connexion tolérés depuis une même adresse, et contre un même compte quelle que soit l'adresse, avant que les suivants reçoivent un `429`. Derrière un proxy, activez aussi `trust_proxy`, sinon tous les visiteurs partagent un seul compteur |
+| `login_window` | `900` | Durée pendant laquelle un échec de connexion compte, en secondes |
 | `default_locale` | `en` | Langue servie quand celle du navigateur n'est pas traduite |
 | `session_name` | `stashbin` | Nom du cookie de session |
 
@@ -287,7 +299,8 @@ containers/         banc d'essai multi-versions (voir containers/README.md)
 public/             document root : pages, API, assets
 ├── index.php       création de secret (authentifié)
 ├── view.php        lecture publique
-├── api.php         API JSON (création, lecture, suppression)
+├── api.php         API JSON (création, lecture)
+├── delete.php      page de confirmation derrière le lien de suppression
 ├── secrets.php     inventaire du créateur : états et journal des accès
 ├── login.php       connexion
 └── assets/         chiffrement WebCrypto + styles
@@ -303,6 +316,7 @@ src/bootstrap.php   base de données, sessions, CSRF, langue, helpers
 src/db/             un fichier par moteur offert (sqlite.php, mysql.php)
 src/lang/           un fichier par langue offerte (fr.php fait référence)
 bin/user.php        gestion des comptes en CLI
+bin/purge.php       efface les secrets expirés, pour cron
 data/               base SQLite (créée automatiquement ; inutilisée sur serveur)
 └── .htaccess       « Require all denied » : garde-fou si le document root
                     est mal configuré et pointe sur la racine du projet
@@ -312,9 +326,9 @@ data/               base SQLite (créée automatiquement ; inutilisée sur serve
 
 - Le serveur ne voit **jamais** le contenu en clair, la clé, ni le mot de passe optionnel.
 - Créer un secret exige un compte ; lire n'exige que le lien (+ mot de passe éventuel).
-- Supprimer exige d'être connecté **et**, soit de posséder le jeton remis au créateur, soit d'être le propriétaire du secret. L'un ne vaut jamais l'autre : un lien de suppression qui fuit est inutilisable par un inconnu, et un inconnu connecté ne peut pas supprimer ce qui ne lui appartient pas.
+- Supprimer exige d'être connecté **et**, soit de posséder le jeton remis au créateur, soit d'être le propriétaire du secret. L'un ne vaut jamais l'autre : un lien de suppression qui fuit est inutilisable par un inconnu, et un inconnu connecté ne peut pas supprimer ce qui ne lui appartient pas. Ouvrir le lien de suppression ne supprime rien : il mène à une page avec un bouton, et le jeton voyage derrière le `#`, si bien que ni un aperçu de lien ni un journal d'accès ne s'en emparent.
 - Ces deux dernières règles tombent — et seulement elles — si l'exploitant met `'auth' => false` : c'est un choix explicite, jamais le défaut livré.
-- **Ce que le serveur sait**, et il vaut mieux le savoir : quel compte a créé quel secret, et pour chaque accès la date, l'adresse IP du lecteur telle que vue par le serveur web, et le navigateur qu'il déclare. Rien ne décrit le contenu — pas même une étiquette — et ce journal existe pour répondre à « est-ce qu'il l'a lu ? ». Il vit tant que l'entrée reste dans la liste de son créateur. Une instance sans authentification n'enregistre rien de tout ça : ni propriétaire, ni journal.
+- **Ce que le serveur sait**, et il vaut mieux le savoir : quel compte a créé quel secret, et pour chaque accès la date, l'adresse IP du lecteur telle que vue par le serveur web, et le navigateur qu'il déclare. Rien ne décrit le contenu — pas même une étiquette — et ce journal existe pour répondre à « est-ce qu'il l'a lu ? ». L'entrée vit tant que son créateur la garde, mais l'adresse et le navigateur sont effacés après `access_log_days` (90 par défaut), et la page de lecture dit au lecteur ce qui est enregistré. Une instance sans authentification n'enregistre rien de tout ça : ni propriétaire, ni journal.
 - Un secret à usage unique est revendiqué par une écriture conditionnelle avant d'être servi, pour que des lecteurs simultanés ne puissent pas en repartir chacun avec une copie.
 - JavaScript est nécessaire pour créer et pour lire un secret, puisque c'est là que le chiffrement a lieu — les deux pages concernées le disent quand il est désactivé. La connexion et l'inventaire fonctionnent sans.
 - Sessions `HttpOnly`/`SameSite`, jetons CSRF, CSP stricte, mots de passe hachés (`password_hash`).

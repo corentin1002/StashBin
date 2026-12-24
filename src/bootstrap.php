@@ -70,14 +70,42 @@ function env_overrides(array $config): array
     return $config;
 }
 
+// A field of $_GET or $_POST, as text. PHP turns "id[]=x" into an array, which
+// no caller here has any use for: it reads as an empty value, and is refused
+// the way an empty value is, instead of stopping the request on a type error.
+function field(array $source, string $name): string
+{
+    $value = $source[$name] ?? '';
+    return is_string($value) ? $value : '';
+}
+
 function db(): PDO
 {
     static $pdo = null;
     if ($pdo === null) {
         $pdo = db_driver()['connect'](db_settings(config()['db']));
-        migrate_schema($pdo);
+        if (!schema_ready($pdo)) {
+            migrate_schema($pdo);
+        }
     }
     return $pdo;
+}
+
+// Whether migrate_schema() has already been through, asked with a single query
+// that reads nothing. Creating tables "if they do not exist" is cheap in a file,
+// but over a network it is a round trip and a lock for each, on every request.
+//
+// The question names what the migration adds LAST: finding that means all the
+// rest is there. Whoever adds something to the schema has to add it before, and
+// have this look for it.
+function schema_ready(PDO $pdo): bool
+{
+    try {
+        $pdo->query('SELECT p.pwd, a.bucket FROM pastes p, login_attempts a LIMIT 0')->closeCursor();
+        return true;
+    } catch (PDOException) {
+        return false;
+    }
 }
 
 // Creates what is missing, on an empty database as well as on one that predates
@@ -154,6 +182,104 @@ function sql(string $name, string ...$arguments): string
     return is_callable($fragment) ? $fragment(...$arguments) : (string) $fragment;
 }
 
+// ---------------------------------------------------------------------------
+// Signing in
+// ---------------------------------------------------------------------------
+
+// What a failed sign-in counts against, and how many each may accumulate.
+//
+// The address stops one machine guessing; the account stops many machines
+// sharing the work. The second allowance is the larger one on purpose: it can
+// be exhausted by a stranger, and locking somebody out must cost more than
+// mistyping a password does.
+//
+// Hashed, because people type their password into the username field: what lands
+// there has no business sitting in a table. An IPv6 client owns a whole /64 and
+// can change address at will, so the network is what is counted.
+function login_buckets(string $username, ?string $ip): array
+{
+    $network = (string) $ip;
+    $packed = $ip === null ? false : @inet_pton($ip);
+    if ($packed !== false && strlen($packed) === 16) {
+        $network = bin2hex(substr($packed, 0, 8));
+    }
+    return [
+        hash('sha256', 'address:' . $network) => (int) (config()['login_max_failures'] ?? 10),
+        hash('sha256', 'account:' . $username) => (int) (config()['login_max_failures_account'] ?? 50),
+    ];
+}
+
+function login_window(): int
+{
+    return (int) (config()['login_window'] ?? 900);
+}
+
+// Counts an attempt before the password is looked at, and returns null when it
+// is one too many. Written first and counted second: checking first would let
+// any number of simultaneous guesses through the same gap.
+//
+// An attempt that is refused takes its own rows back, so that knocking on a
+// closed door does not keep it closed.
+function claim_login_attempt(string $username, ?string $ip): ?array
+{
+    $now = time();
+    db()->prepare('DELETE FROM login_attempts WHERE at <= ?')->execute([$now - login_window()]);
+
+    $insert = db()->prepare('INSERT INTO login_attempts (bucket, at) VALUES (?, ?)');
+    $count = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE bucket = ?');
+    $claimed = [];
+    foreach (login_buckets($username, $ip) as $bucket => $max) {
+        $insert->execute([$bucket, $now]);
+        $claimed[] = (int) db()->lastInsertId();
+        $count->execute([$bucket]);
+        $total = (int) $count->fetchColumn();
+        $count->closeCursor();
+        if ($total > $max) {
+            release_login_attempt($claimed);
+            return null;
+        }
+    }
+    return $claimed;
+}
+
+// Takes back the rows of one attempt — one that succeeded, or was refused. The
+// failures that came before stay: forgiving them would let anyone with an
+// account of their own reset the count between two guesses at somebody else's.
+function release_login_attempt(array $claimed): void
+{
+    $delete = db()->prepare('DELETE FROM login_attempts WHERE id = ?');
+    foreach ($claimed as $id) {
+        $delete->execute([$id]);
+    }
+}
+
+// Returns the account these credentials open, or null.
+//
+// An unknown name costs one hash too. Answering at once would tell existing
+// accounts from imaginary ones by the clock, however identical the message.
+function verify_credentials(string $username, string $password): ?array
+{
+    $stmt = db()->prepare('SELECT id, username, pass_hash FROM users WHERE username = ?');
+    $stmt->execute([$username]);
+    $user = $stmt->fetch();
+    $stmt->closeCursor();
+    if (!$user) {
+        password_hash('nobody', PASSWORD_DEFAULT);
+        return null;
+    }
+    if (!password_verify($password, $user['pass_hash'])) {
+        return null;
+    }
+    // PHP raises the default cost over time. An account left at an older one
+    // answers faster than an unknown name does, which says it exists; this is
+    // the only moment its password is at hand to be hashed again.
+    if (password_needs_rehash($user['pass_hash'], PASSWORD_DEFAULT)) {
+        $user['pass_hash'] = password_hash($password, PASSWORD_DEFAULT);
+        db()->prepare('UPDATE users SET pass_hash = ? WHERE id = ?')->execute([$user['pass_hash'], $user['id']]);
+    }
+    return $user;
+}
+
 // Validates an expiry instant chosen by the creator, given as a Unix timestamp
 // in seconds. Returns null when it cannot be used, which the caller turns into
 // a 400: never a silently corrected value, since a secret outliving what its
@@ -175,6 +301,24 @@ function custom_expiry(mixed $value, int $now): ?int
     return $value;
 }
 
+// Whether each field of a payload has the type the reader's browser needs. The
+// server understands none of the values, but it can tell that no browser could
+// decrypt them — and it is better said to the author now than discovered by the
+// recipient.
+//
+// "iter" is bounded because it is work imposed on whoever opens the link.
+function valid_payload(array $payload): bool
+{
+    foreach (['iv', 'salt', 'ct'] as $field) {
+        if (!is_string($payload[$field])) {
+            return false;
+        }
+    }
+    return is_int($payload['v'])
+        && is_int($payload['iter']) && $payload['iter'] >= 1 && $payload['iter'] <= 10_000_000
+        && in_array($payload['pwd'], [0, 1, true, false], true);
+}
+
 // Claims a single-use secret for the request that is about to serve it, and
 // says whether it won. Exactly one caller can: the write is the only atomic
 // point in a request, so its row count — not a check performed earlier — is
@@ -187,7 +331,7 @@ function custom_expiry(mixed $value, int $now): ?int
 function claim_burned(string $id): bool
 {
     $owned = db()->prepare(
-        "UPDATE pastes SET payload = '', gone = ?, gone_cause = 'burned'
+        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'burned'
          WHERE id = ? AND gone IS NULL AND owner_id IS NOT NULL"
     );
     $owned->execute([time(), $id]);
@@ -209,25 +353,61 @@ function claim_burned(string $id): bool
 function entomb(string $id, string $cause): void
 {
     db()->prepare(
-        "UPDATE pastes SET payload = '', gone = ?, gone_cause = ?
+        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = ?
          WHERE id = ? AND gone IS NULL AND owner_id IS NOT NULL"
     )->execute([time(), $cause, $id]);
     db()->prepare('DELETE FROM pastes WHERE id = ? AND owner_id IS NULL')->execute([$id]);
 }
 
-// Retires expired secrets (called on every creation; traffic is low). They stop
+// Deletes a secret on the strength of the token its creator was handed. Returns
+// "deleted", "not_found" or "bad_token".
+function delete_by_token(string $id, string $token): string
+{
+    $stmt = db()->prepare('SELECT delete_hash FROM pastes WHERE id = ? AND gone IS NULL');
+    $stmt->execute([$id]);
+    $hash = $stmt->fetchColumn();
+    // See api.php: a statement left open would make the write below fail.
+    $stmt->closeCursor();
+    if ($hash === false) {
+        return 'not_found';
+    }
+    if (!hash_equals($hash, hash('sha256', $token))) {
+        return 'bad_token';
+    }
+    entomb($id, 'deleted');
+    return 'deleted';
+}
+
+// Retires expired secrets (called on every creation and by bin/purge.php). They stop
 // being readable the moment they expire, wherever they are read from: this only
-// decides what is left behind.
-function purge_expired(): void
+// decides what is left behind. Returns how many were wiped.
+function purge_expired(): int
 {
     $now = time();
-    db()->prepare(
-        "UPDATE pastes SET payload = '', gone = ?, gone_cause = 'expired'
+    $owned = db()->prepare(
+        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'expired'
          WHERE expires IS NOT NULL AND expires < ? AND gone IS NULL AND owner_id IS NOT NULL"
-    )->execute([$now, $now]);
-    db()->prepare(
+    );
+    $owned->execute([$now, $now]);
+    $orphans = db()->prepare(
         'DELETE FROM pastes WHERE expires IS NOT NULL AND expires < ? AND owner_id IS NULL'
-    )->execute([$now]);
+    );
+    $orphans->execute([$now]);
+    return $owned->rowCount() + $orphans->rowCount();
+}
+
+// Forgets who read what, once it is old enough: the address and the browser go,
+// the date and the outcome stay. Deleting the row instead would turn "read
+// once" back into "never read", which is a lie the creator would act upon.
+function forget_readers(): int
+{
+    $days = config()['access_log_days'] ?? null;
+    if ($days === null) {
+        return 0;
+    }
+    $stmt = db()->prepare('UPDATE paste_reads SET ip = NULL, agent = NULL WHERE ip IS NOT NULL AND at < ?');
+    $stmt->execute([time() - (int) $days * 86400]);
+    return $stmt->rowCount();
 }
 
 // Records an access to a secret's payload: served, or already gone — a replayed
@@ -268,12 +448,14 @@ function trust_proxy(): bool
 function pick_client_ip(?string $remote, ?string $forwarded, bool $trusted): ?string
 {
     if ($trusted && $forwarded !== null) {
-        // The first entry is the client; what follows are the proxies it went
-        // through. An entry that is not an address is discarded rather than
-        // recorded, since it can only be a forgery or a mistake.
-        $first = trim(explode(',', $forwarded)[0]);
-        if (filter_var($first, FILTER_VALIDATE_IP) !== false) {
-            return $first;
+        // The last entry is the only one our own proxy wrote: a proxy appends
+        // the address it saw to whatever header it received, so everything to
+        // the left is what the client claimed. An entry that is not an address
+        // is discarded rather than recorded.
+        $hops = explode(',', $forwarded);
+        $last = trim(end($hops));
+        if (filter_var($last, FILTER_VALIDATE_IP) !== false) {
+            return $last;
         }
     }
     return ($remote === null || $remote === '') ? null : $remote;
@@ -309,8 +491,20 @@ function request_is_https(): bool
 // application preloading the link.
 function client_agent(): ?string
 {
-    $agent = trim((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
-    return $agent === '' ? null : mb_substr($agent, 0, 200);
+    return clean_agent((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+}
+
+// The header holds whatever bytes the reader sent. MariaDB refuses the ones that
+// are not UTF-8, and a refusal here comes after a single-use secret has been
+// claimed: it would be lost to a log entry. No mb_* function either — mbstring
+// is an extension a host may lack, and that cost just as much.
+function clean_agent(string $agent): ?string
+{
+    if (!preg_match('//u', $agent)) {
+        $agent = (string) preg_replace('/[^\x20-\x7E]/', '?', $agent);
+    }
+    preg_match('/^.{0,200}/us', trim($agent), $m);
+    return $m[0] === '' ? null : $m[0];
 }
 
 function start_session(): void
@@ -328,20 +522,52 @@ function start_session(): void
     session_start();
 }
 
-function auth_enabled(): bool
+// Only a literal false opens the instance. Anything else — 1, "true", a key
+// deleted by accident — is a mistake in the file, and a mistake must leave the
+// door shut: comparing to true instead would open creation to everyone.
+function auth_required(array $config): bool
 {
-    return config()['auth'] === true;
+    return ($config['auth'] ?? true) !== false;
 }
 
+function auth_enabled(): bool
+{
+    return auth_required(config());
+}
+
+// What ties a session to the password that opened it. A digest of the stored
+// hash rather than the hash itself, which has no business in a session file.
+function session_fingerprint(string $passHash): string
+{
+    return hash('sha256', $passHash);
+}
+
+// Turns the current session into one that belongs to this account. A new
+// identifier, so that one planted before signing in is worth nothing after.
+function open_session(array $user): void
+{
+    start_session();
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = $user['id'];
+    $_SESSION['fingerprint'] = session_fingerprint($user['pass_hash']);
+}
+
+// Changing a password has to put out whoever was using the old one: a session
+// opened under it stops being recognised, on every machine at once.
 function current_user(): ?array
 {
     start_session();
     if (empty($_SESSION['user_id'])) {
         return null;
     }
-    $stmt = db()->prepare('SELECT id, username FROM users WHERE id = ?');
+    $stmt = db()->prepare('SELECT id, username, pass_hash FROM users WHERE id = ?');
     $stmt->execute([$_SESSION['user_id']]);
-    return $stmt->fetch() ?: null;
+    $user = $stmt->fetch();
+    $stmt->closeCursor();
+    if (!$user || !hash_equals(session_fingerprint($user['pass_hash']), (string) ($_SESSION['fingerprint'] ?? ''))) {
+        return null;
+    }
+    return ['id' => $user['id'], 'username' => $user['username']];
 }
 
 // The right to create and delete a secret. With authentication disabled there
@@ -385,7 +611,15 @@ function check_csrf(string $token): bool
 // internal paths — under a 200, since the headers were already out, so a crash
 // read as a success and a race condition hid behind it for as long as it did.
 // The detail belongs in the server's log and nowhere else.
+//
+// On the command line there is no visitor to spare, and a caller that reads the
+// exit code: handling an exception makes PHP leave with 0, which reported a
+// failed cron job, or a test suite that crashed halfway, as a success.
 set_exception_handler(static function (Throwable $e): void {
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, 'StashBin: ' . $e->getMessage() . "\n");
+        exit(1);
+    }
     error_log('StashBin: ' . $e);
     if (!headers_sent()) {
         http_response_code(500);
@@ -555,7 +789,7 @@ function locale(): string
     if ($locale === null) {
         $locale = negotiate_locale(
             $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? null,
-            isset($_GET['lang']) ? strtolower(trim((string) $_GET['lang'])) : null,
+            isset($_GET['lang']) ? strtolower(trim(field($_GET, 'lang'))) : null,
             available_locales(),
             fallback_locale(),
         );

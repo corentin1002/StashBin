@@ -23,7 +23,9 @@ function apiError(data) {
 
 // --- Utilities --------------------------------------------------------------
 
-const PBKDF2_ITERATIONS = 310000;
+// What OWASP recommends for PBKDF2-SHA256. Written into each payload, so that
+// raising it never makes an older secret unreadable.
+const PBKDF2_ITERATIONS = 600000;
 
 function b64encode(buf) {
   const bytes = new Uint8Array(buf);
@@ -40,6 +42,20 @@ function b64decode(str) {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
+}
+
+// 32 bytes in base64url, without padding: what encryptText() puts in a link.
+// A key cut short by a chat application, or carrying the full stop that ended
+// the sentence, decrypts nothing — and has to be recognised before a single-use
+// secret is fetched, since fetching is what destroys it.
+function isLinkKey(str) {
+  return /^[A-Za-z0-9_-]{43}$/.test(str);
+}
+
+// Absent outside a secure context: over plain HTTP the browser offers no
+// cryptography at all.
+function canDecrypt() {
+  return Boolean(globalThis.crypto && crypto.subtle);
 }
 
 // Derives the AES key from the URL key and the optional password. The server
@@ -217,6 +233,8 @@ if (createForm) {
         }
       }
 
+      if (!canDecrypt()) throw new Error(t('insecure_context'));
+
       const text = document.getElementById('secret').value;
       const password = document.getElementById('password').value;
       const { urlKey, payload } = await encryptText(text, password);
@@ -241,8 +259,8 @@ if (createForm) {
       document.getElementById('share-link').value =
         base.href + '?id=' + data.id + '#' + urlKey;
       document.getElementById('delete-link').value =
-        new URL('api.php', window.location.href).href +
-        '?id=' + data.id + '&delete=' + data.delete_token;
+        new URL('delete.php', window.location.href).href +
+        '?id=' + data.id + '#' + data.delete_token;
 
       createForm.classList.add('hidden');
       show('result');
@@ -268,6 +286,20 @@ if (createForm) {
     hide('result');
     createForm.classList.remove('hidden');
   });
+}
+
+// --- Deletion page ----------------------------------------------------------
+
+const deleteForm = document.getElementById('delete-form');
+if (deleteForm) {
+  const token = decodeURIComponent(window.location.hash.slice(1));
+  if (token) {
+    document.getElementById('delete-token').value = token;
+    document.getElementById('delete-btn').disabled = false;
+  } else {
+    setText('delete-error', t('missing_token'));
+    show('delete-error');
+  }
 }
 
 // --- Reading page -----------------------------------------------------------
@@ -323,6 +355,16 @@ if (statusEl && !createForm) {
     setText('status', t('loading'));
     if (!id || !urlKey) {
       setText('status', t('missing_key'));
+      return;
+    }
+    // Both checks come before any request. Failing after the payload has been
+    // fetched would destroy a single-use secret nobody got to read.
+    if (!isLinkKey(urlKey)) {
+      setText('status', t('damaged_key'));
+      return;
+    }
+    if (!canDecrypt()) {
+      setText('status', t('insecure_context'));
       return;
     }
     try {

@@ -9,9 +9,17 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 // --- Reading (public) -------------------------------------------------------
 if ($method === 'GET') {
-    $id = $_GET['id'] ?? '';
+    $id = field($_GET, 'id');
     if (!preg_match('/^[A-Za-z0-9_-]{8,32}$/', $id)) {
         json_error(400, 'invalid_id');
+    }
+
+    // Deletion links used to point here, and those already handed out still
+    // do. They are sent to the page that asks first; nothing is ever deleted
+    // by a GET, which any link preview sends.
+    if (isset($_GET['delete'])) {
+        header('Location: delete.php?id=' . $id . lang_param('&') . '#' . rawurlencode(field($_GET, 'delete')));
+        exit;
     }
 
     $stmt = db()->prepare('SELECT * FROM pastes WHERE id = ?');
@@ -42,26 +50,9 @@ if ($method === 'GET') {
         // creator learns their link was replayed after the fact. The metadata
         // probe counts here, and only here: view.php sends it before anything
         // else, so a reader arriving too late never gets as far as asking for
-        // the payload. Calling the deletion link is not a read.
-        if (!isset($_GET['delete'])) {
-            record_read($id, 'gone');
-        }
+        // the payload.
+        record_read($id, 'gone');
         json_error(404, 'not_found');
-    }
-
-    // Deletion through the creator's token — restricted to authenticated users:
-    // a deletion link that leaks is useless on its own. Without authentication,
-    // the token becomes the sole credential again.
-    if (isset($_GET['delete'])) {
-        if (!is_authorized()) {
-            header('Location: login.php' . lang_param());
-            exit;
-        }
-        if (!hash_equals($paste['delete_hash'], hash('sha256', (string) $_GET['delete']))) {
-            json_error(403, 'bad_delete_token');
-        }
-        entomb($id, 'deleted');
-        json_out(200, ['deleted' => true]);
     }
 
     // Metadata probe: lets a confirmation be shown before a read-once paste is
@@ -113,6 +104,17 @@ if ($method === 'POST') {
             json_error(400, 'incomplete_payload');
         }
     }
+    if (!valid_payload($payload)) {
+        json_error(400, 'bad_payload');
+    }
+    // A field we do not know may still hold what JSON cannot write back — 1e999
+    // is read as infinity. Stored regardless, it left an empty payload behind a
+    // 201: a secret lost the moment it was created.
+    try {
+        $stored = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
+    } catch (JsonException) {
+        json_error(400, 'bad_payload');
+    }
 
     // Recorded so that the creator's list can exist at all. It is the only
     // thing the server learns about a secret beyond its lifetime: nothing
@@ -128,29 +130,31 @@ if ($method === 'POST') {
         if ($expires === null) {
             json_error(400, 'bad_expiry');
         }
-    } elseif (!array_key_exists($expireKey, $expirations)) {
+    } elseif (!is_string($expireKey) || !array_key_exists($expireKey, $expirations)) {
         json_error(400, 'unknown_expiration');
     } else {
         $expires = $expirations[$expireKey] === null ? null : time() + $expirations[$expireKey];
     }
 
     purge_expired();
+    forget_readers();
 
     $id = rtrim(strtr(base64_encode(random_bytes(12)), '+/', '-_'), '=');
     $deleteToken = rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '=');
 
     $stmt = db()->prepare(
-        'INSERT INTO pastes (id, payload, burn, delete_hash, created, expires, owner_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO pastes (id, payload, burn, delete_hash, created, expires, owner_id, pwd)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $stmt->execute([
         $id,
-        json_encode($payload, JSON_UNESCAPED_SLASHES),
+        $stored,
         empty($body['burn']) ? 0 : 1,
         hash('sha256', $deleteToken),
         time(),
         $expires,
         $user['id'] ?? null,
+        $payload['pwd'] ? 1 : 0,
     ]);
 
     json_out(201, ['id' => $id, 'delete_token' => $deleteToken]);

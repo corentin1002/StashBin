@@ -282,8 +282,23 @@ await test('the sizes match what the README announces', async () => {
   assertEq(32, r.urlKey, '256-bit URL key');
   assertEq(16, r.salt, '128-bit salt');
   assertEq(12, r.iv, '96-bit vector');
-  assertEq(310000, r.iter, '310,000 PBKDF2 iterations');
+  assertEq(600000, r.iter, '600,000 PBKDF2 iterations');
   assertEq(1, r.v, 'format version');
+});
+
+await test('a secret encrypted with the former iteration count still opens', async () => {
+  // The reader follows the payload, not the constant: raising the constant must
+  // not lock anyone out of the links already handed out.
+  const out = await lab.evaluate(async () => {
+    const urlKey = crypto.getRandomValues(new Uint8Array(32));
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(urlKey, 'phrase', salt, 310000);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode('older secret'));
+    const payload = { v: 1, iv: b64encode(iv), salt: b64encode(salt), iter: 310000, pwd: 1, ct: b64encode(ct) };
+    return decryptPayload(payload, b64encode(urlKey), 'phrase');
+  });
+  assertEq('older secret', out, 'decrypted with its own count');
 });
 
 await test('the "pwd" flag reflects whether a password is present', async () => {
@@ -430,6 +445,44 @@ await test('a confirmation screen precedes consuming the secret', async () => {
   assertEq('single use', await readSecret(context, share, { confirmBurn: true }), 'revealed after confirmation');
 });
 
+await test('a damaged link never costs a single-use secret its only read', async () => {
+  // Fetching is what destroys the secret: a key no decryption could ever use
+  // has to be turned away before that, not after.
+  const { share } = await createSecret(page, { text: 'rescapé', burn: true });
+  for (const [what, damaged] of [
+    ['cut short', share.slice(0, -3)],
+    ['followed by a full stop', `${share}.`],
+    ['with a foreign character', `${share.slice(0, -1)}%`],
+  ]) {
+    const p = await context.newPage();
+    await p.goto(damaged);
+    await p.waitForFunction(() => document.getElementById('status').textContent.includes('Lien abîmé'), null, { timeout: 5000 });
+    assertTrue(await p.isHidden('#burn-confirm'), `${what}: no button to destroy it with`);
+    await p.close();
+  }
+  assertEq('rescapé', await readSecret(context, share, { confirmBurn: true }), 'the exact link still works');
+});
+
+await test('a browser without cryptography never consumes the secret either', async () => {
+  // What a page served over plain HTTP gets: no crypto.subtle at all.
+  const { share } = await createSecret(page, { text: 'toujours là', burn: true });
+  const bare = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
+  await bare.addInitScript(() => Object.defineProperty(crypto, 'subtle', { value: undefined }));
+  const p = await bare.newPage();
+  await p.goto(share);
+  await p.waitForFunction(() => document.getElementById('status').textContent.includes('HTTPS'), null, { timeout: 5000 });
+  assertTrue(await p.isHidden('#burn-confirm'), 'nothing to click');
+
+  await login(p);
+  await p.fill('#secret', 'x');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#create-error:not(.hidden)', { timeout: 5000 });
+  assertTrue((await p.textContent('#create-error')).includes('HTTPS'), 'creation names the reason too');
+  await bare.close();
+
+  assertEq('toujours là', await readSecret(context, share, { confirmBurn: true }), 'the secret survived');
+});
+
 await test('after confirmation, the secret is no longer reachable', async () => {
   const { share } = await createSecret(page, { text: 'volatile', burn: true });
   assertEq('volatile', await readSecret(context, share, { confirmBurn: true }), 'first read');
@@ -451,8 +504,15 @@ await test('the creator can delete their secret through the link provided', asyn
   assertEq(text, await readSecret(context, share), 'readable before deletion');
 
   const p = await context.newPage();
+  const sent = [];
+  p.on('request', (req) => sent.push(req.url()));
   await p.goto(remove);
-  assertTrue((await p.textContent('body')).includes('deleted'), 'deletion confirmed');
+  assertEq(text, await readSecret(context, share), 'opening the link has deleted nothing');
+  await p.click('#delete-btn');
+  await p.waitForSelector('#delete-outcome');
+  assertTrue((await p.textContent('#delete-outcome')).includes('Secret supprimé'), 'deletion confirmed');
+  const token = remove.split('#')[1];
+  assertTrue(token.length === 24 && !sent.some((url) => url.includes(token)), 'the token is in no address requested');
   await p.close();
 
   const q = await context.newPage();
@@ -460,6 +520,16 @@ await test('the creator can delete their secret through the link provided', asyn
   await q.waitForSelector('#status:not(.hidden)', { timeout: 20000 });
   assertTrue((await q.textContent('#status')).includes('n’existe pas ou plus'), 'secret now not found');
   await q.close();
+});
+
+await test('a deletion link without its token says so and offers no button', async () => {
+  const { remove } = await createSecret(page, { text: 'jeton perdu' });
+  const p = await context.newPage();
+  await p.goto(remove.split('#')[0]);
+  await p.waitForSelector('#delete-error:not(.hidden)', { timeout: 5000 });
+  assertTrue((await p.textContent('#delete-error')).includes('jeton de suppression'), 'the reason is named');
+  assertTrue(await p.isDisabled('#delete-btn'), 'nothing to press');
+  await p.close();
 });
 
 // ---------------------------------------------------------------------------
@@ -558,6 +628,17 @@ await test('the header navigates between creation and inventory', async () => {
   await back.click();
   await page.waitForURL('**/index.php*');
   assertEq(1, await page.locator('#create-form').count(), 'back on the creation form');
+});
+
+await test('the sign-out button closes the session', async () => {
+  const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
+  const p = await own.newPage();
+  await login(p);
+  await p.click('nav.actions button');
+  await p.waitForURL('**/login.php*');
+  await p.goto(`${BASE}/index.php`);
+  assertTrue(p.url().includes('login.php'), 'creation asks to sign in again');
+  await own.close();
 });
 
 await test('a secret just created heads the list, never read', async () => {
@@ -747,6 +828,13 @@ await test('the reading page says so too, instead of loading for ever', async ()
   await p.close();
 });
 
+await test('the deletion page says why its button stays off', async () => {
+  const p = await scriptlessPage(`/delete.php?id=${'a'.repeat(16)}#jeton`);
+  assertTrue((await p.locator('noscript p.warn').textContent()).includes('JavaScript'), 'the reason is named');
+  assertTrue(await p.isDisabled('#delete-btn'), 'no button that would do nothing');
+  await p.close();
+});
+
 await test('neither notice shows when a script does run', async () => {
   // <noscript> is inert with scripting on, but the pages are what has to prove
   // it: a notice permanently on screen would be worse than none.
@@ -818,7 +906,7 @@ await test('the messages the JavaScript produces are translated too', async () =
   // The client's dictionary comes from the page: that is the path being
   // checked here, not a second set of strings embedded in the script.
   const p = await english.newPage();
-  await p.goto(`${BASE}/view.php?id=${'z'.repeat(16)}#key`);
+  await p.goto(`${BASE}/view.php?id=${'z'.repeat(16)}#${'k'.repeat(43)}`);
   await p.waitForFunction(() => !document.getElementById('status').textContent.includes('Loading'), null, { timeout: 20000 });
   const status = await p.textContent('#status');
   assertTrue(status.includes('does not exist any more'), `message in English (got: ${status})`);
@@ -923,7 +1011,11 @@ const inventory = await phone.newPage();
 await inventory.goto(`${BASE}/secrets.php`);
 await inventory.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
 
+const removal = await phone.newPage();
+await removal.goto(guarded.remove);
+
 const phonePages = [
+  ['delete.php', removal],
   ['login.php', signin],
   ['index.php', author],
   ['view.php', reader],

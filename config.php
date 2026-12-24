@@ -47,7 +47,8 @@ return [
     // false opens creation to any visitor: only do this on an instance whose
     // access is already restricted some other way (internal network,
     // authenticating proxy). Everything else is unchanged — encryption still
-    // happens in the browser and the server still reads nothing.
+    // happens in the browser and the server still reads nothing. Only the
+    // literal false does this: any other value keeps the door shut.
     'auth' => true,
 
     // Maximum size of the encrypted payload accepted (in bytes).
@@ -62,12 +63,34 @@ return [
     // otherwise choose what the access log says about them. Set it to true
     // behind a TLS-terminating proxy — without it the session cookie is not
     // marked Secure, and every access is logged as coming from the proxy.
+    //
+    // Only the last address in X-Forwarded-For is read: it is the one your
+    // proxy added itself. Behind two proxies in a row, have the outer one's
+    // answer carried over by the inner one (nginx: the realip module).
     'trust_proxy' => false,
 
     // How many accesses are recorded per secret. Anyone holding a link can
     // cause a row to be written, so the log is bounded: past this many, the
     // earliest are kept and later ones are dropped.
     'access_log_max' => 100,
+
+    // For how many days a reader's IP address and browser are kept. Past that,
+    // the log still says when the secret was read, but no longer by whom. null
+    // keeps them for as long as the entry stays in its creator's list.
+    'access_log_days' => 90,
+
+    // Failed sign-ins tolerated from one address, and against one account
+    // whatever the address, before the next ones are turned away unread — and
+    // for how long a failure counts, in seconds. The second allowance is the
+    // larger one because a stranger can use it up. Behind a proxy, set
+    // trust_proxy: without it every visitor shares the proxy's address, and
+    // one of them failing locks all of them out.
+    'login_max_failures' => 10,
+    'login_max_failures_account' => 50,
+    'login_window' => 900,
+
+    // Entries shown at a time in a creator's inventory.
+    'secrets_per_page' => 50,
 
     // Lifetimes on offer (key => seconds, null = unlimited).
     'expirations' => [

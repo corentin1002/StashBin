@@ -28,14 +28,14 @@ test('the configured engine is the one being talked to', function () {
 test('the schema is created on first use', function () {
     // Portable on purpose: a query that fails on a missing table or a missing
     // column says more here than any engine's own catalogue would.
-    foreach (['users', 'pastes', 'paste_reads'] as $table) {
+    foreach (['users', 'pastes', 'paste_reads', 'login_attempts'] as $table) {
         assert_true(
             (int) db()->query("SELECT COUNT(*) FROM $table")->fetchColumn() >= 0,
             "\"$table\" table present"
         );
     }
-    assert_eq(9, db()->query('SELECT id, payload, burn, delete_hash, created, expires, owner_id,
-                                     gone, gone_cause FROM pastes LIMIT 1')->columnCount(),
+    assert_eq(10, db()->query('SELECT id, payload, burn, delete_hash, created, expires, owner_id,
+                                     gone, gone_cause, pwd FROM pastes LIMIT 1')->columnCount(),
         'every column of a secret');
     assert_eq(6, db()->query('SELECT id, paste_id, at, outcome, ip, agent
                                 FROM paste_reads LIMIT 1')->columnCount(),
@@ -110,6 +110,31 @@ foreach (['v', 'iv', 'salt', 'iter', 'pwd', 'ct'] as $field) {
     });
 }
 
+test('a payload no browser could decrypt is refused (400)', function () use ($http, $token) {
+    $good = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C'];
+    foreach ([
+        ['v' => '1'], ['iv' => 12], ['salt' => null], ['ct' => ['x']], ['ct' => false],
+        ['iter' => '310000'], ['iter' => 0], ['iter' => 1.5], ['iter' => 10_000_001],
+        ['pwd' => 2], ['pwd' => 'yes'], ['pwd' => null],
+    ] as $bad) {
+        $res = $http->createSecret(['payload' => $bad + $good], $token);
+        assert_eq(400, $res->status, 'rejected: ' . json_encode($bad));
+        assert_eq('bad_payload', $res->json()['code'], 'stable code');
+    }
+    assert_eq(201, $http->createSecret(['payload' => $good], $token)->status, 'the sound one goes through');
+});
+
+test('a value that cannot be written back is refused, not stored as nothing', function () use ($http, $token) {
+    // JSON reads 1e999 as infinity and cannot write it: this used to answer 201
+    // and keep an empty payload.
+    $count = static fn (): int => (int) db()->query('SELECT COUNT(*) FROM pastes')->fetchColumn();
+    $before = $count();
+    $res = $http->createSecret(['raw' => '{"payload":{"v":1,"iv":"A","salt":"B","iter":1,"pwd":0,"ct":"C","extra":1e999}}'], $token);
+    assert_eq(400, $res->status, 'refused');
+    assert_eq('bad_payload', $res->json()['code'], 'stable code');
+    assert_eq($before, $count(), 'and nothing was created');
+});
+
 test('a body that is not JSON is refused (400)', function () use ($http, $token) {
     $res = $http->post('/api.php', 'this is not json', [
         'Content-Type' => 'application/json',
@@ -152,6 +177,14 @@ test('an unknown lifetime is refused (400)', function () use ($http, $token) {
     $res = $http->createSecret(['expire' => '42centuries'], $token);
     assert_eq(400, $res->status, 'nonexistent lifetime key rejected');
     assert_eq('unknown_expiration', $res->json()['code'], 'stable code, independent of the language');
+});
+
+test('a lifetime that is not a string is refused (400), not a crash', function () use ($http, $token) {
+    foreach ([[], ['1h'], 1.5, 42, true] as $bad) {
+        $res = $http->createSecret(['expire' => $bad], $token);
+        assert_eq(400, $res->status, 'rejected: ' . json_encode($bad));
+        assert_eq('unknown_expiration', $res->json()['code'], 'stable code');
+    }
 });
 
 foreach (['1h' => 3600, '1d' => 86400, '1w' => 604800, '1m' => 2592000] as $key => $seconds) {
@@ -246,6 +279,14 @@ test('a malformed identifier is refused (400)', function () use ($http) {
     }
 });
 
+test('an identifier sent as an array is malformed, not a crash (400)', function () use ($http) {
+    foreach (['id[]=x', 'id[a][b]=x'] as $query) {
+        $res = $http->get('/api.php?' . $query);
+        assert_eq(400, $res->status, "\"$query\" rejected");
+        assert_eq('invalid_id', $res->json()['code'], 'like any other malformed identifier');
+    }
+});
+
 test('a well-formed but unknown identifier returns 404, not 400', function () use ($http) {
     // The distinction matters: a 400 on a valid string would reveal that the
     // format filter and existence in the database have been conflated.
@@ -292,6 +333,31 @@ test('creating a secret purges the remaining expired ones', function () use ($ht
     assert_eq(0, (int) $left, 'purge triggered on creation');
 });
 
+test('bin/purge.php wipes expired secrets with nobody visiting', function () use ($http, $token) {
+    $expired = $http->createSecret(['expire' => '1h'], $token)->json()['id'];
+    $alive = $http->createSecret(['expire' => '1h'], $token)->json()['id'];
+    db()->prepare('UPDATE pastes SET expires = ? WHERE id = ?')->execute([time() - 1, $expired]);
+
+    [$code, $output] = run_cli('purge.php');
+    assert_eq(0, $code, "succeeds: $output");
+    assert_contains('1 expired secret(s) wiped', $output, 'and says what it did');
+
+    $row = static fn (string $id) => db()->query('SELECT payload, gone_cause FROM pastes WHERE id = ' . db()->quote($id))->fetch();
+    assert_eq('', $row($expired)['payload'], 'ciphertext wiped');
+    assert_eq('expired', $row($expired)['gone_cause'], 'cause recorded');
+    assert_true($row($alive)['payload'] !== '', 'a live secret is left alone');
+});
+
+test('a purge that cannot reach the database fails, and says so', function () {
+    // Cron only looks at the exit code.
+    [$code, $output] = run_cli('purge.php', [], '', [
+        'STASHBIN_DB_DRIVER' => 'sqlite', 'STASHBIN_DB' => '/proc/nowhere/base.sqlite',
+    ]);
+    assert_true($code !== 0, 'the exit code reports the failure');
+    assert_contains('StashBin: ', $output, 'with the reason');
+    assert_not_contains('internal_error', $output, 'not the answer meant for a browser');
+});
+
 // ---------------------------------------------------------------------------
 group('Burn after reading');
 
@@ -317,6 +383,16 @@ test('an ordinary secret survives several reads', function () use ($http, $token
     for ($i = 0; $i < 3; $i++) {
         assert_eq(200, $http->get('/api.php?id=' . $id)->status, 'read ' . ($i + 1));
     }
+});
+
+test('a browser with an unreadable name does not cost the secret', function () use ($http, $token) {
+    // The log is written after the secret is claimed: failing there destroyed
+    // it without anybody having seen it.
+    $id = $http->createSecret(['burn' => true], $token)->json()['id'];
+    $res = $http->request('GET', '/api.php?id=' . $id, null, ['User-Agent' => "Odd\xff\xfe" . str_repeat('é', 300)]);
+    assert_eq(200, $res->status, 'served all the same');
+    $agent = db()->query('SELECT agent FROM paste_reads WHERE paste_id = ' . db()->quote($id))->fetchColumn();
+    assert_contains('Odd??', (string) $agent, 'and logged as best it can be');
 });
 
 test('a single-use secret is served to exactly one of twenty simultaneous readers', function () use ($http, $token) {
@@ -368,25 +444,51 @@ group('Deletion link');
 
 test('deletes the secret with a valid token and an open session', function () use ($http, $token) {
     $d = $http->createSecret([], $token)->json();
-    $res = $http->get('/api.php?id=' . $d['id'] . '&delete=' . $d['delete_token']);
+    $res = $http->deleteByToken($d['id'], $d['delete_token']);
     assert_eq(200, $res->status, 'deletion accepted');
-    assert_eq(true, $res->json()['deleted'], 'confirmation returned');
+    assert_contains('Secret supprimé', $res->body, 'confirmation shown');
     assert_eq(404, $http->get('/api.php?id=' . $d['id'])->status, 'secret really deleted');
+    assert_eq(404, $http->deleteByToken($d['id'], $d['delete_token'])->status, 'and there is nothing left to delete');
 });
 
 test('a wrong token is refused (403) and the secret survives', function () use ($http, $token) {
     $d = $http->createSecret([], $token)->json();
-    $res = $http->get('/api.php?id=' . $d['id'] . '&delete=' . str_repeat('x', 24));
-    assert_eq(403, $res->status, 'invalid deletion token');
+    foreach ([str_repeat('x', 24), '', substr($d['delete_token'], 0, 23)] as $wrong) {
+        assert_eq(403, $http->deleteByToken($d['id'], $wrong)->status, "\"$wrong\" refused");
+    }
+    assert_eq(200, $http->get('/api.php?id=' . $d['id'])->status, 'secret intact');
+});
+
+test('opening a deletion link deletes nothing: the page asks first', function () use ($http, $token) {
+    // A GET is all a chat application's link preview ever sends.
+    $d = $http->createSecret([], $token)->json();
+    $page = $http->get('/delete.php?id=' . $d['id'] . '&token=' . $d['delete_token']);
+    assert_eq(200, $page->status, 'the confirmation page');
+    assert_contains('Supprimer ce secret', $page->body, 'with a button to press');
+    assert_eq(200, $http->get('/api.php?id=' . $d['id'])->status, 'secret intact');
+});
+
+test('the links handed out before still lead there, and no longer delete by themselves', function () use ($http, $token) {
+    $d = $http->createSecret([], $token)->json();
+    $res = $http->get('/api.php?id=' . $d['id'] . '&delete=' . $d['delete_token']);
+    assert_eq(302, $res->status, 'redirect');
+    assert_eq('delete.php?id=' . $d['id'] . '#' . $d['delete_token'], $res->header('Location'), 'the token moved behind the #');
+    assert_eq(200, $http->get('/api.php?id=' . $d['id'])->status, 'secret intact');
+});
+
+test('a deletion without the CSRF token is refused (403)', function () use ($http, $token) {
+    $d = $http->createSecret([], $token)->json();
+    assert_eq(403, $http->deleteByToken($d['id'], $d['delete_token'], 'wrong')->status, 'refused');
     assert_eq(200, $http->get('/api.php?id=' . $d['id'])->status, 'secret intact');
 });
 
 test('an anonymous visitor holding the right token is sent to the sign-in page', function () use ($http, $token, $base) {
     $d = $http->createSecret([], $token)->json();
     $anon = new Http($base);
-    $res = $anon->get('/api.php?id=' . $d['id'] . '&delete=' . $d['delete_token']);
-    assert_eq(302, $res->status, 'redirect to login.php');
-    assert_contains('login.php', (string) $res->header('Location'), 'redirect target');
+    foreach ([$anon->get('/delete.php?id=' . $d['id']), $anon->deleteByToken($d['id'], $d['delete_token'], 'x')] as $res) {
+        assert_eq(302, $res->status, 'redirect to login.php');
+        assert_contains('login.php', (string) $res->header('Location'), 'redirect target');
+    }
     assert_eq(200, $http->get('/api.php?id=' . $d['id'])->status, 'secret not deleted by the anonymous visitor');
 });
 
@@ -451,6 +553,33 @@ test('replaying the link of a spent secret is recorded as such', function () use
     assert_eq('TropTard/1.0', $log[1]['agent'], 'and we know what asked for it');
 });
 
+test('nothing about the password outlives the secret, however it ends', function () use ($http, $token) {
+    // The flag copies what the payload says in the clear, and has to go when
+    // the payload does: a headstone tells dates and accesses, nothing else.
+    $flag = static fn (string $id): int
+        => (int) db()->query('SELECT pwd FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
+    $make = static fn (): array => $http->createSecret([
+        'burn' => true,
+        'payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 1, 'ct' => 'C'],
+    ], $token)->json();
+    preg_match('/name="csrf" value="([^"]+)"/', $http->get('/secrets.php')->body, $m);
+
+    foreach ([
+        'read' => fn (array $d) => $http->get('/api.php?id=' . $d['id']),
+        'deleted by its link' => fn (array $d) => $http->deleteByToken($d['id'], $d['delete_token']),
+        'deleted from the inventory' => fn (array $d) => $http->post('/secrets.php', ['csrf' => $m[1], 'id' => $d['id'], 'action' => 'delete']),
+        'expired' => function (array $d): void {
+            db()->prepare('UPDATE pastes SET expires = 1 WHERE id = ?')->execute([$d['id']]);
+            purge_expired();
+        },
+    ] as $how => $end) {
+        $d = $make();
+        assert_eq(1, $flag($d['id']), 'set while the secret lives');
+        $end($d);
+        assert_eq(0, $flag($d['id']), "wiped once $how");
+    }
+});
+
 test('a burned secret leaves a headstone, not a hole', function () use ($http, $token) {
     $id = $http->createSecret(['burn' => true], $token)->json()['id'];
     $http->get('/api.php?id=' . $id);
@@ -463,7 +592,7 @@ test('a burned secret leaves a headstone, not a hole', function () use ($http, $
 
 test('deleting through the link leaves a headstone saying so', function () use ($http, $token) {
     $d = $http->createSecret([], $token)->json();
-    $http->get('/api.php?id=' . $d['id'] . '&delete=' . $d['delete_token']);
+    $http->deleteByToken($d['id'], $d['delete_token']);
     $row = db()->query('SELECT payload, gone_cause FROM pastes WHERE id = ' . db()->quote($d['id']))->fetch();
     assert_eq('', $row['payload'], 'ciphertext wiped');
     assert_eq('deleted', $row['gone_cause'], 'deleted, as opposed to read or expired');
@@ -487,6 +616,56 @@ test('an identifier that never existed leaves no trace', function () use ($http)
     assert_eq(0, (int) $logged, 'no log line for a secret that never was');
 });
 
+test('a reader is forgotten after a while, but not the fact that the secret was read', function () use ($http, $token) {
+    $id = $http->createSecret([], $token)->json()['id'];
+    $limit = config()['access_log_days'] * 86400;
+    $seed = db()->prepare('INSERT INTO paste_reads (paste_id, at, outcome, ip, agent) VALUES (?, ?, ?, ?, ?)');
+    $seed->execute([$id, time() - $limit - 60, 'served', '192.0.2.1', 'Old/1.0']);
+    $seed->execute([$id, time() - $limit + 60, 'served', '192.0.2.2', 'Recent/1.0']);
+
+    [$code, $output] = run_cli('purge.php');
+    assert_eq(0, $code, "succeeds: $output");
+    assert_contains('1 reader(s) forgotten', $output, 'only the older one');
+
+    $log = db()->query('SELECT ip, agent, outcome FROM paste_reads WHERE paste_id = ' . db()->quote($id) . ' ORDER BY at')->fetchAll();
+    assert_eq(['ip' => null, 'agent' => null, 'outcome' => 'served'], $log[0], 'the access remains, anonymous');
+    assert_eq('192.0.2.2', $log[1]['ip'], 'a recent reader is still named');
+});
+
+test('the reading page tells the reader what is recorded about them', function () use ($http) {
+    assert_contains('votre adresse IP', $http->get('/view.php?id=' . str_repeat('z', 16))->body, 'said before the secret is opened');
+});
+
+// ---------------------------------------------------------------------------
+group('Accounts from the command line — bin/user.php');
+
+test('an account added with spaces around its name can sign in', function () use ($base) {
+    [$code, $output] = run_cli('user.php', ['add', '  cli-spaces '], "a long password\n");
+    assert_eq(0, $code, "created: $output");
+    assert_eq(302, (new Http($base))->attemptLogin('cli-spaces', 'a long password')->status, 'signed in');
+    assert_eq(0, run_cli('user.php', ['del', 'cli-spaces'])[0], 'stored under the trimmed name');
+});
+
+test('a name that is nothing but spaces is refused', function () {
+    [$code, $output] = run_cli('user.php', ['add', '   '], "a long password\n");
+    assert_eq(1, $code, 'refused');
+    assert_contains('empty', $output, 'for the right reason');
+});
+
+test('an existing name and an unreachable database are two different errors', function () use ($user) {
+    [$code, $output] = run_cli('user.php', ['add', $user], "a long password\n");
+    assert_eq(1, $code, 'a taken name is refused');
+    assert_contains('already exists', $output, 'and named as such');
+
+    // A path nobody can create, whichever engine the suite runs on.
+    [$code, $output] = run_cli('user.php', ['add', 'cli-nowhere'], "a long password\n", [
+        'STASHBIN_DB_DRIVER' => 'sqlite', 'STASHBIN_DB' => '/proc/nowhere/base.sqlite',
+    ]);
+    assert_eq(1, $code, 'a failure all the same');
+    assert_not_contains('already exists', $output, 'but not blamed on the name');
+    assert_contains('could not be created', $output, 'reported for what it is');
+});
+
 // ---------------------------------------------------------------------------
 group('HTTP methods');
 
@@ -496,6 +675,32 @@ foreach (['PUT', 'DELETE', 'PATCH'] as $method) {
         assert_eq(405, $res->status, "$method not allowed");
     });
 }
+
+// ---------------------------------------------------------------------------
+group('Updating an instance that is already in use');
+
+test('the first requests after an update migrate the database once, together, and lose nothing', function () use ($http, $token) {
+    $id = $http->createSecret(['payload' => [
+        'v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 1, 'ct' => 'KEPT',
+    ]], $token)->json()['id'];
+
+    // Back to the previous version's schema.
+    $on = db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' ON pastes' : '';
+    foreach (['pastes_by_owner', 'pastes_by_expiry', 'pastes_orphans'] as $index) {
+        db()->exec("DROP INDEX $index$on");
+    }
+    db()->exec('ALTER TABLE pastes DROP COLUMN pwd');
+    db()->exec('DROP TABLE login_attempts');
+    assert_true(!schema_ready(db()), 'an older database');
+
+    foreach ($http->parallelGet('/api.php?id=' . $id, 12) as $r) {
+        assert_eq(200, $r['status'], 'every simultaneous request is served: ' . $r['body']);
+        assert_contains('KEPT', $r['body'], 'with the secret intact');
+    }
+    assert_true(schema_ready(db()), 'the schema is up to date');
+    $flag = db()->query('SELECT pwd FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
+    assert_eq(1, (int) $flag, 'and the password flag was recovered from the payload');
+});
 
 // ---------------------------------------------------------------------------
 group('Language of the response');

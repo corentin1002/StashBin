@@ -51,7 +51,18 @@ return [
     'view.password_label'    => 'Mot de passe',
     'view.decrypt'           => 'Déchiffrer',
     'view.burned_notice'     => '⚠️ Ce secret vient d\'être détruit : cette page est la seule copie. Il ne sera plus accessible.',
+    'view.log_notice'        => 'La date de lecture, votre adresse IP et votre navigateur sont communiqués à la personne qui a créé ce secret.',
     'view.copy_content'      => 'Copier le contenu',
+
+    // --- Deletion page ------------------------------------------------------
+    'delete.page_title'    => 'StashBin — Supprimer un secret',
+    'delete.warning'       => '⚠️ Ce secret va être supprimé définitivement : son lien de partage cessera de fonctionner.',
+    'delete.confirm'       => 'Supprimer ce secret',
+    'delete.noscript'      => '⚠️ JavaScript est désactivé. Le jeton de suppression se trouve après le # du lien, que seul un script peut lire. Vous pouvez aussi supprimer ce secret depuis « Mes secrets ».',
+    'delete.deleted'       => 'Secret supprimé : le contenu chiffré a été effacé.',
+    'delete.not_found'     => 'Ce secret n\'existe pas ou plus.',
+    'delete.bad_token'     => 'Ce lien de suppression n\'est pas valide : le secret n\'a pas été touché.',
+    'delete.bad_csrf'      => 'Session expirée : rouvrez le lien de suppression.',
 
     // --- Inventory page -----------------------------------------------------
     'secrets.page_title'      => 'StashBin — Mes secrets',
@@ -78,6 +89,9 @@ return [
     'secrets.clear'           => 'Vider l\'historique ({count} terminés)',
     'secrets.cleared_one'     => 'Une entrée terminée retirée de votre historique.',
     'secrets.cleared_many'    => '{count} entrées terminées retirées de votre historique.',
+    'secrets.newer'           => 'Plus récents',
+    'secrets.older'           => 'Plus anciens',
+    'secrets.page'            => 'Page {page} sur {pages}',
     'secrets.access_log'      => 'Accès ({count})',
     'secrets.access_none'     => 'Aucun accès enregistré.',
     'secrets.access_when'     => 'Date',
@@ -96,6 +110,7 @@ return [
     'login.submit'          => 'Se connecter',
     'login.expired'         => 'Session expirée, réessayez.',
     'login.bad_credentials' => 'Identifiants incorrects.',
+    'login.throttled'       => 'Trop de tentatives échouées. Réessayez dans {minutes} minutes.',
 
     // --- JavaScript strings -------------------------------------------------
     'js.encrypting'           => 'Chiffrement…',
@@ -109,6 +124,9 @@ return [
     'js.bad_expiry'           => 'Choisissez une date et une heure à venir.',
     'js.burn_already_fetched' => '⚠️ Secret à lecture unique déjà récupéré : cette page est votre seule chance de le déchiffrer.',
     'js.missing_key'          => 'Lien invalide : il manque l’identifiant ou la clé de déchiffrement (après le #).',
+    'js.damaged_key'          => 'Lien abîmé : la clé de déchiffrement (après le #) est incomplète ou altérée. Le secret n’a pas été touché : demandez le lien exact.',
+    'js.insecure_context'     => 'Ce navigateur n’offre aucun chiffrement sur cette page : elle doit être servie en HTTPS.',
+    'js.missing_token'        => 'Lien incomplet : il manque le jeton de suppression (après le #).',
     'js.not_found'            => 'Ce secret n’existe pas ou plus (expiré, supprimé, ou déjà lu).',
     'js.error'                => 'Erreur : {error}',
     'js.server_error'         => 'erreur serveur',
@@ -116,12 +134,12 @@ return [
     // --- API messages -------------------------------------------------------
     'error.invalid_id'         => 'identifiant invalide',
     'error.not_found'          => 'introuvable',
-    'error.bad_delete_token'   => 'jeton de suppression invalide',
     'error.unauthorized'       => 'authentification requise',
     'error.bad_csrf'           => 'jeton CSRF invalide',
     'error.too_large'          => 'contenu trop volumineux',
     'error.bad_request'        => 'requête invalide',
     'error.incomplete_payload' => 'payload incomplet',
+    'error.bad_payload'        => 'payload invalide',
     'error.unknown_expiration' => 'durée de vie inconnue',
     'error.bad_expiry'         => 'date d\'expiration invalide',
     'error.method_not_allowed' => 'méthode non autorisée',

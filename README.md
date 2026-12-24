@@ -13,7 +13,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **End-to-end encryption** — the text is encrypted in the browser (AES-256-GCM); the server stores ciphertext only and can never read secrets.
 - **Authenticated creation** — accounts are managed from the CLI; without one, no secret can be created. Disabled by a single line (`'auth' => false`) for an open instance, when access is already restricted some other way.
 - **Read by link** — the decryption key travels in the URL's `#` fragment, which is never sent to the server.
-- **Optional password** — mixed into key derivation (PBKDF2-SHA256, 310,000 iterations); with it, the link alone is not enough.
+- **Optional password** — mixed into key derivation (PBKDF2-SHA256, 600,000 iterations); with it, the link alone is not enough.
 - **Expiry** — from 1 hour to never, or a date and time of your own choosing, with automatic purging.
 - **Burn after reading** — with a confirmation screen before the secret is consumed.
 - **Deletion link** — handed to the creator, usable only by a signed-in user.
@@ -41,7 +41,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 | Step | Detail |
 |---|---|
 | Encryption | AES-256-GCM, random 96-bit IV |
-| Key derivation | PBKDF2-SHA256, 310,000 iterations, 128-bit salt |
+| Key derivation | PBKDF2-SHA256, 600,000 iterations, 128-bit salt |
 | URL key | 256 random bits, base64url-encoded in the `#` fragment |
 | Storage | SQLite or MariaDB: encrypted payload + metadata (expiry, burn) |
 
@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 278 tests, a few minutes
+./tests/run.sh              # 328 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -80,13 +80,13 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 91 | Functions in `src/bootstrap.php`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 64 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 39 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
-| Open instance | 22 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 62 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Unit | 104 | Functions in `src/bootstrap.php`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| API | 81 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Security | 52 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| Open instance | 23 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
+| Browser | 68 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
-The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: twenty-eight regressions deliberately introduced into the code, twenty-eight caught. See [`tests/README.md`](tests/README.md).
+The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: sixty-five regressions deliberately introduced into the code, sixty-five caught. See [`tests/README.md`](tests/README.md).
 
 ### With PHP alone
 
@@ -109,7 +109,7 @@ Under **Apache + mod_php** as well as **nginx + PHP-FPM** (tested from 8.3 to 8.
 
 PHP 8.3 left active support on 31 December 2025 (security fixes until 31 December 2027): **8.4 is the recommended choice**, with security support until 31 December 2028.
 
-One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the default bcrypt cost of `password_hash()` goes from 10 to 12. Existing accounts keep working without intervention, but retain the old cost until their password is changed.
+One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the default bcrypt cost of `password_hash()` goes from 10 to 12. Existing accounts keep working without intervention, and move to the new cost the next time they sign in.
 
 ## 📦 Production deployment
 
@@ -186,6 +186,14 @@ In a container, the same subcommands go through the test-bench script, which run
 
 > Identity matters: an account created as `root` leaves the database unwritable by the web server, and the failure only shows up when creating a secret — not when signing in.
 
+### Purging
+
+Nobody can read a secret past its expiry, but its ciphertext is only wiped when somebody uses the instance. A quiet one needs a cron job, run as the web server's user:
+
+```cron
+*/15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
+```
+
 ## ⚙️ Configuration
 
 Everything happens in `config.php`, which holds nothing but literal values: write the one you want, there is nothing else to do.
@@ -198,6 +206,10 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `expirations` / `default_expiration` | 1 h → never, `1w` | Lifetimes on offer, beside the date and time a creator may pick |
 | `trust_proxy` | `false` | Whether `X-Forwarded-For` and `X-Forwarded-Proto` may be believed. Turn it on **only** behind a proxy you control — and do turn it on there, or the session cookie loses its `Secure` flag and every access is logged as the proxy's |
 | `access_log_max` | `100` | Accesses recorded per secret, after which later ones are dropped. Anyone holding a link can cause a row to be written |
+| `access_log_days` | `90` | Days a reader's IP address and browser are kept; the date and the outcome stay. `null` keeps them as long as the entry |
+| `secrets_per_page` | `50` | Entries shown at a time in a creator's inventory |
+| `login_max_failures` / `login_max_failures_account` | `10` / `50` | Failed sign-ins tolerated from one address, and against one account whatever the address, before the next ones get a `429`. Behind a proxy, set `trust_proxy` too, or all visitors share one count |
+| `login_window` | `900` | How long a failed sign-in counts, in seconds |
 | `default_locale` | `en` | Language served when the browser's is not translated |
 | `session_name` | `stashbin` | Name of the session cookie |
 
@@ -287,7 +299,8 @@ containers/         multi-version test bench (see containers/README.md)
 public/             document root: pages, API, assets
 ├── index.php       secret creation (authenticated)
 ├── view.php        public reading
-├── api.php         JSON API (create, read, delete)
+├── api.php         JSON API (create, read)
+├── delete.php      confirmation page behind the deletion link
 ├── secrets.php     the creator's inventory: states and access log
 ├── login.php       sign-in
 └── assets/         WebCrypto encryption + styles
@@ -303,6 +316,7 @@ src/bootstrap.php   database, sessions, CSRF, language, helpers
 src/db/             one file per database engine on offer (sqlite.php, mysql.php)
 src/lang/           one file per language on offer (fr.php is the reference)
 bin/user.php        account management from the CLI
+bin/purge.php       wipes expired secrets, for cron
 data/               SQLite database (created automatically; unused on a server)
 └── .htaccess       "Require all denied": a guard rail in case the document
                     root is misconfigured and points at the project root
@@ -312,9 +326,9 @@ data/               SQLite database (created automatically; unused on a server)
 
 - The server **never** sees the plaintext, the key, or the optional password.
 - Creating a secret requires an account; reading one only requires the link (plus the password, if any).
-- Deleting requires being signed in **and** either holding the token handed to the creator, or being the owner of the secret. Neither credential grants the other: a leaked deletion link is unusable by a stranger, and a signed-in stranger cannot delete what is not theirs.
+- Deleting requires being signed in **and** either holding the token handed to the creator, or being the owner of the secret. Neither credential grants the other: a leaked deletion link is unusable by a stranger, and a signed-in stranger cannot delete what is not theirs. Opening the deletion link deletes nothing: it leads to a page with a button, and the token travels behind the `#`, so neither a link preview nor an access log gets hold of it.
 - Those last two rules — and only those — fall away if the operator sets `'auth' => false`: an explicit choice, never the shipped default.
-- **What the server does know**, and it is worth knowing: which account created which secret, and for every access the date, the reader's IP address as the web server saw it and the browser it declared. Nothing describes the content — not even a label — and the log exists to answer "did they read it?". It is kept as long as the entry stays in its creator's list. An instance without authentication records none of it: no owner, no log.
+- **What the server does know**, and it is worth knowing: which account created which secret, and for every access the date, the reader's IP address as the web server saw it and the browser it declared. Nothing describes the content — not even a label — and the log exists to answer "did they read it?". The entry stays as long as its creator keeps it, but the address and the browser are erased after `access_log_days` (90 by default), and the reading page tells the reader what is recorded. An instance without authentication records none of it: no owner, no log.
 - A single-use secret is claimed by a conditional write before it is served, so that simultaneous readers cannot each walk away with a copy.
 - JavaScript is required to create and to read a secret, since that is where the encryption happens — the two pages concerned say so when it is off. Signing in and the inventory work without it.
 - `HttpOnly`/`SameSite` sessions, CSRF tokens, a strict CSP, hashed passwords (`password_hash`).

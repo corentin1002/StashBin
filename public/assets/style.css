@@ -113,6 +113,8 @@ button { margin-top: 1.25rem; color: #fff; background: var(--accent); }
 }
 
 .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+.actions form { margin: 0; }
+.actions button { margin-top: 0; }
 
 /* A tap leaves the hovered shade stuck on the button until something else is
    touched: there is no pointer to move away. */
@@ -233,6 +235,8 @@ th { color: var(--muted); font-weight: 600; }
 tr:last-child td { border-bottom: none; }
 td.stamp { font-family: ui-monospace, monospace; }
 td.agent { min-width: 16rem; white-space: normal; color: var(--muted); }
+
+.pager { align-items: center; margin-top: 1.5rem; }
 
 /* The sweep sits above the list, where what it clears is in view. */
 .sweep { margin: 0; }

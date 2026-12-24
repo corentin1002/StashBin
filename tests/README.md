@@ -22,15 +22,15 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 
 ## What is covered
 
-**278 tests** across five suites, played against SQLite and against MariaDB.
+**328 tests** across five suites, played against SQLite and against MariaDB.
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| `unit.test.php` | 91 | Functions in `src/bootstrap.php` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the expiry instants a creator may choose, language negotiation and dictionaries |
-| `api.test.php` | 64 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, burn after reading and the single reader it is promised to, deletion links, ownership, the access log and the headstones left behind, refused methods, error codes and the language of the response |
-| `security.test.php` | 39 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, injection, and the fact that choosing a language opens nothing |
-| `noauth.test.php` | 22 | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
-| `browser.test.mjs` | 62 | Real Chromium: end-to-end cryptography, complete interface journeys, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the layout on a phone-sized screen, and what a visitor without JavaScript is told |
+| `unit.test.php` | 104 | Functions in `src/bootstrap.php` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the expiry instants a creator may choose, language negotiation and dictionaries |
+| `api.test.php` | 81 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, burn after reading and the single reader it is promised to, deletion links, ownership, the access log and the headstones left behind, refused methods, error codes and the language of the response |
+| `security.test.php` | 52 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, injection, and the fact that choosing a language opens nothing |
+| `noauth.test.php` | 23 | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
+| `browser.test.mjs` | 68 | Real Chromium: end-to-end cryptography, complete interface journeys, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the layout on a phone-sized screen, and what a visitor without JavaScript is told |
 
 The PHP tests run **inside the application container**, under the `www-data` identity. They can therefore compare the HTTP response with what is actually written to the database — that is how we check that a deletion token really is stored hashed, or that a payload is never decrypted server-side.
 
@@ -45,6 +45,10 @@ The last group opens a **phone-sized context** (360×640, touch, then 667×375 f
 The language is **set explicitly on both sides**: the Chromium context through `locale: 'fr-FR'`, the HTTP client of `lib.php` through an `Accept-Language: fr` header on every request. The interface now follows the language requested, and the server's fallback serves English — leaving the language to chance would make every label the tests assert unpredictable.
 
 To test the fallback itself, build a silent client: `new Http($base, language: null)` sends no language header at all. Tests that check a translation additionally open their own Chromium context, without a session, otherwise `login.php` would redirect to the creation page.
+
+## On GitHub
+
+`.github/workflows/tests.yml` plays these suites on every pull request — SQLite, MariaDB, nginx, and the oldest and newest PHP — along with the test bench's own journey (`containers/stashbin.sh test`), which the runner does not cover.
 
 ## Two design points
 
@@ -74,5 +78,7 @@ Available assertions: `assert_true`, `assert_eq`, `assert_contains`, `assert_not
 A test set that never fails proves nothing. This one has been validated by mutation: twenty-eight regressions were introduced into the code one at a time, and **all twenty-eight were caught** — CSRF check removed, creation opened to anonymous visitors, read-once secret not destroyed, deletion token stored in the clear, size limit removed, purging disabled, HTML escaping neutralised, CSP weakened, cookie without `HttpOnly`, session not regenerated on sign-in, PBKDF2 iterations lowered to 1,000, URL key reduced to 64 bits, `load_lang()` stripped of its path guard, `?lang=` ignored by negotiation, `Vary: Accept-Language` removed, a key missing from the English translation, an API error stripped of its stable code, JavaScript comparing the error message rather than the code, the previous stylesheet put back (four of the five phone-sized tests fail), the inventory's ownership filter removed, the access log left unwritten, a burned secret deleted outright instead of leaving a headstone, a chosen expiry accepted in the past, its upper bound removed, a single-use secret served before being claimed, the access log's cap bound as text rather than as an integer, the no-store header dropped, and X-Forwarded-For believed without a trusted proxy.
 
 That last one deserves a word: it is exactly the regression the first translation produced. `showError()` rested on `err.message === 'introuvable'`, which stopped working the moment the message could be in English. The contract is now the `code` field, and a browser test checks it.
+
+The fixes that followed the December 2026 audit went through the same exercise: thirty-seven more regressions, one or more per fix. One slipped by at first — a schema never migrated — and what it revealed was worse than itself: a suite that crashed outright exited with `0`, and counted as passed.
 
 It is worth repeating the exercise after adding a feature: break it deliberately and check that at least one test notices.

@@ -43,12 +43,23 @@ switch ($command) {
             fwrite(STDERR, "Usage: php bin/user.php add <user>\n");
             exit(1);
         }
+        // The sign-in form trims what is typed: a name kept with a space around
+        // it could never be entered again.
+        $username = trim($username);
+        if ($username === '' || preg_match('/[[:cntrl:]]/', $username)) {
+            fwrite(STDERR, "This name is empty or contains control characters.\n");
+            exit(1);
+        }
         $hash = password_hash(prompt_password("Password for \"$username\""), PASSWORD_DEFAULT);
         try {
             db()->prepare('INSERT INTO users (username, pass_hash, created) VALUES (?, ?, ?)')
                 ->execute([$username, $hash, time()]);
-        } catch (PDOException) {
-            fwrite(STDERR, "User \"$username\" already exists.\n");
+        } catch (PDOException $e) {
+            // 23000 is the constraint on the name. Anything else is the
+            // database itself, and blaming the name would hide it.
+            fwrite(STDERR, (string) $e->getCode() === '23000'
+                ? "User \"$username\" already exists.\n"
+                : "The account could not be created: {$e->getMessage()}\n");
             exit(1);
         }
         echo "User \"$username\" created.\n";

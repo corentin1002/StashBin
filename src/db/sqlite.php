@@ -16,6 +16,88 @@
 // this file and never from a request.
 declare(strict_types=1);
 
+$jsonBool = static fn (string $column, string $path): string
+    => "CASE WHEN json_valid($column) THEN json_extract($column, '$path') END";
+
+$migrate = static function (PDO $pdo) use ($jsonBool): void {
+    $pdo->exec('CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL UNIQUE,
+        pass_hash TEXT NOT NULL,
+        created INTEGER NOT NULL
+    )');
+    // A secret whose owner's account is deleted keeps working: the links
+    // handed out are still valid, they simply stop appearing in anyone's
+    // list.
+    $pdo->exec('CREATE TABLE IF NOT EXISTS pastes (
+        id TEXT PRIMARY KEY,
+        payload TEXT NOT NULL,
+        burn INTEGER NOT NULL DEFAULT 0,
+        delete_hash TEXT NOT NULL,
+        created INTEGER NOT NULL,
+        expires INTEGER,
+        owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        gone INTEGER,
+        gone_cause TEXT,
+        pwd INTEGER NOT NULL DEFAULT 0
+    )');
+    // One row per access to a secret's payload. Deleting the secret for
+    // good takes its log with it.
+    $pdo->exec('CREATE TABLE IF NOT EXISTS paste_reads (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        paste_id TEXT NOT NULL REFERENCES pastes(id) ON DELETE CASCADE,
+        at INTEGER NOT NULL,
+        outcome TEXT NOT NULL,
+        ip TEXT,
+        agent TEXT
+    )');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS paste_reads_by_paste ON paste_reads (paste_id, at)');
+    // Finds the readers still to be forgotten without going through the
+    // ones that already are.
+    $pdo->exec('CREATE INDEX IF NOT EXISTS paste_reads_by_reader ON paste_reads (ip, at)');
+
+    // Columns added after the first version. SQLite only allows ADD COLUMN
+    // with a NULL default when a REFERENCES clause is involved, which is
+    // what these all are.
+    $existing = array_column($pdo->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
+    $added = [
+        'owner_id'   => 'INTEGER REFERENCES users(id) ON DELETE SET NULL',
+        'gone'       => 'INTEGER',
+        'gone_cause' => 'TEXT',
+    ];
+    foreach ($added as $column => $definition) {
+        if (!in_array($column, $existing, true)) {
+            $pdo->exec("ALTER TABLE pastes ADD COLUMN $column $definition");
+        }
+    }
+    // Filled in once, from the payloads already there; api.php writes it
+    // from then on.
+    if (!in_array('pwd', $existing, true)) {
+        $pdo->exec('ALTER TABLE pastes ADD COLUMN pwd INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('UPDATE pastes SET pwd = 1 WHERE ' . $jsonBool('payload', '$.pwd') . ' = 1');
+    }
+
+    // What purge_expired() looks for, on every creation: secrets still alive
+    // past their time, then ownerless ones. Without these it read the whole
+    // table, ciphertexts included, since the date is stored after them.
+    $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_expiry ON pastes (gone, expires)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_orphans ON pastes (owner_id, expires)');
+
+    // Everything the inventory lists, so that it never opens a row: the
+    // ciphertext sits in the middle of it, and SQLite has to go through
+    // that to reach the columns behind.
+    $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_owner
+                    ON pastes (owner_id, created, id, burn, expires, gone, gone_cause, pwd)');
+
+    // Failed sign-ins, for as long as they count against anyone.
+    $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        bucket TEXT NOT NULL,
+        at INTEGER NOT NULL
+    )');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS login_attempts_by_bucket ON login_attempts (bucket)');
+};
+
 return [
     'connect' => static function (array $db): PDO {
         $path = (string) ($db['path'] ?? '');
@@ -36,60 +118,23 @@ return [
     // predates the creator's inventory. There is no migration table: SQLite
     // describes its own schema, which is a more reliable answer to "which
     // version is this" than a number we would have to remember to bump.
-    'migrate' => static function (PDO $pdo): void {
-        $pdo->exec('CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL UNIQUE,
-            pass_hash TEXT NOT NULL,
-            created INTEGER NOT NULL
-        )');
-        // A secret whose owner's account is deleted keeps working: the links
-        // handed out are still valid, they simply stop appearing in anyone's
-        // list.
-        $pdo->exec('CREATE TABLE IF NOT EXISTS pastes (
-            id TEXT PRIMARY KEY,
-            payload TEXT NOT NULL,
-            burn INTEGER NOT NULL DEFAULT 0,
-            delete_hash TEXT NOT NULL,
-            created INTEGER NOT NULL,
-            expires INTEGER,
-            owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-            gone INTEGER,
-            gone_cause TEXT
-        )');
-        // One row per access to a secret's payload. Deleting the secret for
-        // good takes its log with it.
-        $pdo->exec('CREATE TABLE IF NOT EXISTS paste_reads (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            paste_id TEXT NOT NULL REFERENCES pastes(id) ON DELETE CASCADE,
-            at INTEGER NOT NULL,
-            outcome TEXT NOT NULL,
-            ip TEXT,
-            agent TEXT
-        )');
-        $pdo->exec('CREATE INDEX IF NOT EXISTS paste_reads_by_paste ON paste_reads (paste_id, at)');
-
-        // Columns added after the first version. SQLite only allows ADD COLUMN
-        // with a NULL default when a REFERENCES clause is involved, which is
-        // what these all are.
-        $existing = array_column($pdo->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
-        $added = [
-            'owner_id'   => 'INTEGER REFERENCES users(id) ON DELETE SET NULL',
-            'gone'       => 'INTEGER',
-            'gone_cause' => 'TEXT',
-        ];
-        foreach ($added as $column => $definition) {
-            if (!in_array($column, $existing, true)) {
-                $pdo->exec("ALTER TABLE pastes ADD COLUMN $column $definition");
-            }
+    'migrate' => static function (PDO $pdo) use ($migrate): void {
+        // One migration at a time, and all of it or nothing: the first requests
+        // after an update arrive together, and each would add the same column.
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $migrate($pdo);
+            $pdo->exec('COMMIT');
+        } catch (Throwable $e) {
+            $pdo->exec('ROLLBACK');
+            throw $e;
         }
     },
 
     // json_extract() returns SQLite's own 1 and 0 for a JSON true and false,
     // and raises on the empty string a headstone carries — hence the guard,
-    // without which the inventory would die on its first finished secret.
-    'json_bool' => static fn (string $column, string $path): string
-        => "CASE WHEN json_valid($column) THEN json_extract($column, '$path') END",
+    // without which reading the flag would die on the first finished secret.
+    'json_bool' => $jsonBool,
 
     // SQLite compares by storage class, and an integer is *always* smaller
     // than a string: PDO binds parameters as text, so "COUNT(*) < ?" is true

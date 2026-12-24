@@ -44,7 +44,18 @@ return [
     'view.password_label'    => 'Password',
     'view.decrypt'           => 'Decrypt',
     'view.burned_notice'     => '⚠️ This secret has just been destroyed: this page is the only copy. It will not be available again.',
+    'view.log_notice'        => 'The date you read it, your IP address and your browser are shown to whoever created this secret.',
     'view.copy_content'      => 'Copy the content',
+
+    // --- Deletion page ------------------------------------------------------
+    'delete.page_title'    => 'StashBin — Delete a secret',
+    'delete.warning'       => '⚠️ This secret is about to be deleted for good: its sharing link will stop working.',
+    'delete.confirm'       => 'Delete this secret',
+    'delete.noscript'      => '⚠️ JavaScript is disabled. The deletion token sits after the # of the link, where only a script can read it. You can also delete this secret from “My secrets”.',
+    'delete.deleted'       => 'Secret deleted: the ciphertext has been wiped.',
+    'delete.not_found'     => 'This secret does not exist any more.',
+    'delete.bad_token'     => 'This deletion link is not valid: the secret has not been touched.',
+    'delete.bad_csrf'      => 'Session expired: open the deletion link again.',
 
     // --- Inventory page -----------------------------------------------------
     'secrets.page_title'      => 'StashBin — My secrets',
@@ -71,6 +82,9 @@ return [
     'secrets.clear'           => 'Clear history ({count} finished)',
     'secrets.cleared_one'     => 'One finished entry removed from your history.',
     'secrets.cleared_many'    => '{count} finished entries removed from your history.',
+    'secrets.newer'           => 'Newer',
+    'secrets.older'           => 'Older',
+    'secrets.page'            => 'Page {page} of {pages}',
     'secrets.access_log'      => 'Accesses ({count})',
     'secrets.access_none'     => 'No access recorded.',
     'secrets.access_when'     => 'Date',
@@ -89,6 +103,7 @@ return [
     'login.submit'          => 'Sign in',
     'login.expired'         => 'Session expired, try again.',
     'login.bad_credentials' => 'Incorrect credentials.',
+    'login.throttled'       => 'Too many failed attempts. Try again in {minutes} minutes.',
 
     // --- JavaScript strings -------------------------------------------------
     'js.encrypting'           => 'Encrypting…',
@@ -102,6 +117,9 @@ return [
     'js.bad_expiry'           => 'Choose a date and time in the future.',
     'js.burn_already_fetched' => '⚠️ This read-once secret has already been fetched: this page is your only chance to decrypt it.',
     'js.missing_key'          => 'Invalid link: the identifier or the decryption key (after the #) is missing.',
+    'js.damaged_key'          => 'Damaged link: the decryption key (after the #) is incomplete or altered. The secret has not been touched: ask for the exact link.',
+    'js.insecure_context'     => 'This browser offers no cryptography on this page: it has to be served over HTTPS.',
+    'js.missing_token'        => 'Incomplete link: the deletion token (after the #) is missing.',
     'js.not_found'            => 'This secret does not exist any more (expired, deleted, or already read).',
     'js.error'                => 'Error: {error}',
     'js.server_error'         => 'server error',
@@ -109,12 +127,12 @@ return [
     // --- API messages -------------------------------------------------------
     'error.invalid_id'         => 'invalid identifier',
     'error.not_found'          => 'not found',
-    'error.bad_delete_token'   => 'invalid deletion token',
     'error.unauthorized'       => 'authentication required',
     'error.bad_csrf'           => 'invalid CSRF token',
     'error.too_large'          => 'content too large',
     'error.bad_request'        => 'invalid request',
     'error.incomplete_payload' => 'incomplete payload',
+    'error.bad_payload'        => 'invalid payload',
     'error.unknown_expiration' => 'unknown lifetime',
     'error.bad_expiry'         => 'invalid expiry date',
     'error.method_not_allowed' => 'method not allowed',

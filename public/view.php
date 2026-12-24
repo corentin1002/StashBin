@@ -24,6 +24,10 @@ vary_language();
     <p class="warn"><?= e(t('view.noscript')) ?></p>
   </noscript>
 
+  <?php if (auth_enabled()): ?>
+  <p class="muted" id="log-notice"><?= e(t('view.log_notice')) ?></p>
+  <?php endif; ?>
+
   <section id="burn-confirm" class="hidden">
     <p class="warn"><?= t_html('view.burn_warning', [
         '{emphasis}' => '<strong>' . e(t('view.burn_emphasis')) . '</strong>',

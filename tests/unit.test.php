@@ -97,6 +97,14 @@ test('requires authentication as long as nothing disables it', function () {
     assert_true(auth_enabled(), 'auth_enabled() follows the configuration');
 });
 
+test('only a literal false opens the instance', function () {
+    assert_eq(false, auth_required(['auth' => false]), 'the documented way to open it');
+    foreach ([true, 1, 'true', 'yes', 0, '', null, 'false'] as $value) {
+        assert_eq(true, auth_required(['auth' => $value]), 'still locked with ' . var_export($value, true));
+    }
+    assert_eq(true, auth_required([]), 'still locked when the key is missing');
+});
+
 test('is_authorized() requires an open session when authentication is on', function () {
     assert_true(!is_authorized(), 'no session, hence no right to create');
 });
@@ -288,7 +296,7 @@ test('creates the expected schema', function () {
 
 test('the pastes table carries the expected columns', function () {
     $cols = array_column(db()->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
-    $expected = ['id', 'payload', 'burn', 'delete_hash', 'created', 'expires', 'owner_id', 'gone', 'gone_cause'];
+    $expected = ['id', 'payload', 'burn', 'delete_hash', 'created', 'expires', 'owner_id', 'gone', 'gone_cause', 'pwd'];
     foreach ($expected as $col) {
         assert_true(in_array($col, $cols, true), "\"$col\" column");
     }
@@ -363,6 +371,19 @@ test('keeps a secret expiring on the very second', function () use ($seed, $exis
     assert_true($exists('purge-limite'), 'the bound is exclusive');
 });
 
+test('looks expired secrets up instead of reading the whole table', function () {
+    // The table holds the ciphertexts: going through it on every creation gets
+    // slower with every secret stored, however few have expired.
+    foreach ([
+        "UPDATE pastes SET payload = '' WHERE expires IS NOT NULL AND expires < 1 AND gone IS NULL AND owner_id IS NOT NULL",
+        'DELETE FROM pastes WHERE expires IS NOT NULL AND expires < 1 AND owner_id IS NULL',
+    ] as $sql) {
+        $plan = implode(' / ', array_column(db()->query("EXPLAIN QUERY PLAN $sql")->fetchAll(), 'detail'));
+        assert_matches('/SEARCH pastes USING (COVERING )?INDEX .*expires</', $plan, 'found by date');
+        assert_not_contains('SCAN pastes', $plan, 'no full read');
+    }
+});
+
 test('an owned secret leaves a headstone instead of a hole', function () use ($exists) {
     // Its creator has a list to look at: the row stays so that it can say what
     // became of the secret, stripped of the ciphertext.
@@ -413,7 +434,7 @@ test('adds the missing columns to an older database', function () use ($legacy) 
     $pdo = $legacy();
     migrate_schema($pdo);
     $cols = array_column($pdo->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
-    foreach (['owner_id', 'gone', 'gone_cause'] as $col) {
+    foreach (['owner_id', 'gone', 'gone_cause', 'pwd'] as $col) {
         assert_true(in_array($col, $cols, true), "\"$col\" added");
     }
 });
@@ -441,8 +462,39 @@ test('the secrets already stored survive the migration', function () use ($legac
     assert_eq(null, $row['gone'], 'still considered live');
 });
 
+test('the password flag of the secrets already stored is read from their payload', function () use ($legacy) {
+    $pdo = $legacy();
+    $insert = $pdo->prepare('INSERT INTO pastes (id, payload, burn, delete_hash, created) VALUES (?, ?, 0, ?, 1000)');
+    foreach (['number' => '{"pwd":1}', 'boolean' => '{"pwd":true}', 'without' => '{"pwd":0}', 'headstone' => ''] as $id => $payload) {
+        $insert->execute([$id, $payload, 'h']);
+    }
+    migrate_schema($pdo);
+    assert_eq(
+        ['boolean' => 1, 'headstone' => 0, 'number' => 1, 'without' => 0],
+        $pdo->query('SELECT id, pwd FROM pastes ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR),
+        'both spellings understood, an empty payload survived'
+    );
+});
+
+test('an up-to-date database is recognised, and an older one is not', function () use ($legacy) {
+    $pdo = $legacy();
+    assert_true(!schema_ready($pdo), 'the original schema needs migrating');
+    migrate_schema($pdo);
+    assert_true(schema_ready($pdo), 'and no longer does afterwards');
+    assert_true(!schema_ready(new PDO('sqlite::memory:')), 'an empty database does too');
+});
+
+test('a migration that fails leaves the database as it was', function () use ($legacy) {
+    $pdo = $legacy();
+    // Something in the way of the last table: everything before it must go.
+    $pdo->exec('CREATE VIEW login_attempts AS SELECT 1 AS x');
+    assert_throws(fn () => migrate_schema($pdo), 'the failure is reported');
+    $cols = array_column($pdo->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
+    assert_eq(['id', 'payload', 'burn', 'delete_hash', 'created', 'expires'], $cols, 'no half-migrated table');
+});
+
 test('migrating a second time changes nothing', function () use ($legacy) {
-    // db() calls it on every request: it has to be harmless once it is done.
+    // Two requests can both find the schema out of date and queue up for it.
     $pdo = $legacy();
     migrate_schema($pdo);
     $before = $pdo->query('PRAGMA table_info(pastes)')->fetchAll();
@@ -531,8 +583,16 @@ test('an untrusted X-Forwarded-For is ignored, whatever it claims', function () 
 test('a trusted proxy names the reader, not itself', function () {
     // Without this, every access behind a TLS terminator is logged as coming
     // from the proxy, and the log says nothing at all.
-    assert_eq('203.0.113.9', pick_client_ip('10.0.0.2', '203.0.113.9', true), 'the client, first in the chain');
-    assert_eq('203.0.113.9', pick_client_ip('10.0.0.2', ' 203.0.113.9 , 10.0.0.1 ', true), 'spacing and proxies ignored');
+    assert_eq('203.0.113.9', pick_client_ip('10.0.0.2', '203.0.113.9', true), 'the client the proxy saw');
+    assert_eq('2001:db8::9', pick_client_ip('10.0.0.2', '2001:db8::9', true), 'over IPv6 as well');
+});
+
+test('a reader cannot slip an address in ahead of the one the proxy saw', function () {
+    // nginx's usual $proxy_add_x_forwarded_for appends: a client sending the
+    // header itself ends up on the left, and its real address on the right.
+    assert_eq('203.0.113.9', pick_client_ip('10.0.0.2', '1.2.3.4, 203.0.113.9', true), 'the forged entry is ignored');
+    assert_eq('203.0.113.9', pick_client_ip('10.0.0.2', ' 1.2.3.4 ,5.6.7.8,  203.0.113.9 ', true), 'however many there are');
+    assert_eq('10.0.0.2', pick_client_ip('10.0.0.2', '1.2.3.4, junk', true), 'never falls back to a claimed one');
 });
 
 test('a forged X-Forwarded-For falls back rather than being recorded', function () {
@@ -560,6 +620,83 @@ test('X-Forwarded-Proto counts only from a trusted proxy', function () {
     assert_true(pick_https(null, 'https', true), 'honoured when one is');
     assert_true(pick_https(null, ' HTTPS ', true), 'case and spacing forgiven');
     assert_true(!pick_https(null, 'http', true), 'and it has to actually say https');
+});
+
+// ---------------------------------------------------------------------------
+group('Failed sign-ins — login_buckets()');
+
+test('an IPv6 client is counted by its network, not its address', function () {
+    // A single machine owns a whole /64 and can use a new address every time.
+    $address = static fn (string $ip): string => array_keys(login_buckets('alice', $ip))[0];
+    assert_eq($address('2001:db8:1:2::1'), $address('2001:db8:1:2:ffff::9'), 'same network, same count');
+    assert_true($address('2001:db8:1:2::1') !== $address('2001:db8:1:3::1'), 'another network, another count');
+    assert_true($address('192.0.2.1') !== $address('192.0.2.2'), 'IPv4 addresses are told apart');
+});
+
+// ---------------------------------------------------------------------------
+group('The browser a reader declares — clean_agent()');
+
+test('is kept to 200 characters, never cut in the middle of one', function () {
+    assert_eq('Mozilla/5.0', clean_agent('  Mozilla/5.0 '), 'an ordinary one is kept as it is');
+    assert_eq(str_repeat('é', 200), clean_agent(str_repeat('é', 300)), 'characters, not bytes');
+    assert_eq(null, clean_agent('   '), 'nothing declared, nothing recorded');
+});
+
+test('is always text the database accepts', function () {
+    assert_eq('Bad??Agent', clean_agent("Bad\xff\xfeAgent"), 'stray bytes replaced');
+});
+
+test('needs no extension the README does not ask for', function () {
+    // mbstring is absent from some hosts, and its absence only showed once a
+    // real browser opened a secret.
+    foreach (['src/*.php', 'src/*/*.php', 'public/*.php', 'bin/*.php'] as $pattern) {
+        foreach (glob(dirname(__DIR__) . "/$pattern") as $file) {
+            assert_true(!preg_match('/\bmb_\w+\(/', file_get_contents($file)), basename($file) . ' calls no mb_* function');
+        }
+    }
+});
+
+// ---------------------------------------------------------------------------
+group('Credentials — verify_credentials()');
+
+$account = static function (string $name, string $hash): void {
+    db()->prepare('INSERT INTO users (username, pass_hash, created) VALUES (?, ?, ?)')->execute([$name, $hash, time()]);
+};
+
+test('opens the right account with the right password, and nothing else', function () use ($account) {
+    $account('cred-alice', password_hash('correct horse', PASSWORD_DEFAULT));
+    assert_eq('cred-alice', verify_credentials('cred-alice', 'correct horse')['username'] ?? null, 'right pair accepted');
+    assert_eq(null, verify_credentials('cred-alice', 'wrong'), 'wrong password');
+    assert_eq(null, verify_credentials('cred-nobody', 'correct horse'), 'unknown account');
+});
+
+test('an unknown account takes as long to refuse as a wrong password', function () use ($account) {
+    // The message was already the same; the clock was what told them apart.
+    $account('cred-timing', password_hash('correct horse', PASSWORD_DEFAULT));
+    $fastest = static function (string $name): float {
+        $best = INF;
+        for ($i = 0; $i < 3; $i++) {
+            $start = hrtime(true);
+            verify_credentials($name, 'wrong');
+            $best = min($best, (hrtime(true) - $start) / 1e6);
+        }
+        return $best;
+    };
+    $ratio = $fastest('cred-timing-unknown') / $fastest('cred-timing');
+    assert_true($ratio > 0.5 && $ratio < 2, sprintf('comparable durations (ratio %.2f)', $ratio));
+});
+
+test('an account hashed at an older cost is brought up to date as it signs in', function () use ($account) {
+    // PHP 8.4 went from 10 to 12: a cheaper hash answers faster than the
+    // default one, and that difference names the account.
+    $account('cred-old', password_hash('correct horse', PASSWORD_BCRYPT, ['cost' => 5]));
+    $stored = static fn (): string => db()->query("SELECT pass_hash FROM users WHERE username = 'cred-old'")->fetchColumn();
+    $before = $stored();
+    verify_credentials('cred-old', 'wrong');
+    assert_eq($before, $stored(), 'a wrong password changes nothing');
+    assert_true(verify_credentials('cred-old', 'correct horse') !== null, 'the old hash still opens the account');
+    assert_true(!password_needs_rehash($stored(), PASSWORD_DEFAULT), 'and has been replaced');
+    assert_true(verify_credentials('cred-old', 'correct horse') !== null, 'by one that opens it too');
 });
 
 // ---------------------------------------------------------------------------
