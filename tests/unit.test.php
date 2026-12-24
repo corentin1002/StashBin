@@ -539,8 +539,16 @@ test('an untrusted X-Forwarded-For is ignored, whatever it claims', function () 
 test('a trusted proxy names the reader, not itself', function () {
     // Without this, every access behind a TLS terminator is logged as coming
     // from the proxy, and the log says nothing at all.
-    assert_eq('203.0.113.9', pick_client_ip('10.0.0.2', '203.0.113.9', true), 'the client, first in the chain');
-    assert_eq('203.0.113.9', pick_client_ip('10.0.0.2', ' 203.0.113.9 , 10.0.0.1 ', true), 'spacing and proxies ignored');
+    assert_eq('203.0.113.9', pick_client_ip('10.0.0.2', '203.0.113.9', true), 'the client the proxy saw');
+    assert_eq('2001:db8::9', pick_client_ip('10.0.0.2', '2001:db8::9', true), 'over IPv6 as well');
+});
+
+test('a reader cannot slip an address in ahead of the one the proxy saw', function () {
+    // nginx's usual $proxy_add_x_forwarded_for appends: a client sending the
+    // header itself ends up on the left, and its real address on the right.
+    assert_eq('203.0.113.9', pick_client_ip('10.0.0.2', '1.2.3.4, 203.0.113.9', true), 'the forged entry is ignored');
+    assert_eq('203.0.113.9', pick_client_ip('10.0.0.2', ' 1.2.3.4 ,5.6.7.8,  203.0.113.9 ', true), 'however many there are');
+    assert_eq('10.0.0.2', pick_client_ip('10.0.0.2', '1.2.3.4, junk', true), 'never falls back to a claimed one');
 });
 
 test('a forged X-Forwarded-For falls back rather than being recorded', function () {

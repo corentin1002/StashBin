@@ -63,6 +63,10 @@ return [
     // otherwise choose what the access log says about them. Set it to true
     // behind a TLS-terminating proxy — without it the session cookie is not
     // marked Secure, and every access is logged as coming from the proxy.
+    //
+    // Only the last address in X-Forwarded-For is read: it is the one your
+    // proxy added itself. Behind two proxies in a row, have the outer one's
+    // answer carried over by the inner one (nginx: the realip module).
     'trust_proxy' => false,
 
     // How many accesses are recorded per secret. Anyone holding a link can

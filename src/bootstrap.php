@@ -268,12 +268,14 @@ function trust_proxy(): bool
 function pick_client_ip(?string $remote, ?string $forwarded, bool $trusted): ?string
 {
     if ($trusted && $forwarded !== null) {
-        // The first entry is the client; what follows are the proxies it went
-        // through. An entry that is not an address is discarded rather than
-        // recorded, since it can only be a forgery or a mistake.
-        $first = trim(explode(',', $forwarded)[0]);
-        if (filter_var($first, FILTER_VALIDATE_IP) !== false) {
-            return $first;
+        // The last entry is the only one our own proxy wrote: a proxy appends
+        // the address it saw to whatever header it received, so everything to
+        // the left is what the client claimed. An entry that is not an address
+        // is discarded rather than recorded.
+        $hops = explode(',', $forwarded);
+        $last = trim(end($hops));
+        if (filter_var($last, FILTER_VALIDATE_IP) !== false) {
+            return $last;
         }
     }
     return ($remote === null || $remote === '') ? null : $remote;
