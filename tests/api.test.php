@@ -590,6 +590,36 @@ test('the reading page tells the reader what is recorded about them', function (
 });
 
 // ---------------------------------------------------------------------------
+group('Accounts from the command line — bin/user.php');
+
+test('an account added with spaces around its name can sign in', function () use ($base) {
+    [$code, $output] = run_cli('user.php', ['add', '  cli-spaces '], "a long password\n");
+    assert_eq(0, $code, "created: $output");
+    assert_eq(302, (new Http($base))->attemptLogin('cli-spaces', 'a long password')->status, 'signed in');
+    assert_eq(0, run_cli('user.php', ['del', 'cli-spaces'])[0], 'stored under the trimmed name');
+});
+
+test('a name that is nothing but spaces is refused', function () {
+    [$code, $output] = run_cli('user.php', ['add', '   '], "a long password\n");
+    assert_eq(1, $code, 'refused');
+    assert_contains('empty', $output, 'for the right reason');
+});
+
+test('an existing name and an unreachable database are two different errors', function () use ($user) {
+    [$code, $output] = run_cli('user.php', ['add', $user], "a long password\n");
+    assert_eq(1, $code, 'a taken name is refused');
+    assert_contains('already exists', $output, 'and named as such');
+
+    // A path nobody can create, whichever engine the suite runs on.
+    [$code, $output] = run_cli('user.php', ['add', 'cli-nowhere'], "a long password\n", [
+        'STASHBIN_DB_DRIVER' => 'sqlite', 'STASHBIN_DB' => '/proc/nowhere/base.sqlite',
+    ]);
+    assert_eq(1, $code, 'a failure all the same');
+    assert_not_contains('already exists', $output, 'but not blamed on the name');
+    assert_contains('could not be created', $output, 'reported for what it is');
+});
+
+// ---------------------------------------------------------------------------
 group('HTTP methods');
 
 foreach (['PUT', 'DELETE', 'PATCH'] as $method) {
