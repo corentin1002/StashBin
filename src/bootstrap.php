@@ -611,7 +611,15 @@ function check_csrf(string $token): bool
 // internal paths — under a 200, since the headers were already out, so a crash
 // read as a success and a race condition hid behind it for as long as it did.
 // The detail belongs in the server's log and nowhere else.
+//
+// On the command line there is no visitor to spare, and a caller that reads the
+// exit code: handling an exception makes PHP leave with 0, which reported a
+// failed cron job, or a test suite that crashed halfway, as a success.
 set_exception_handler(static function (Throwable $e): void {
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, 'StashBin: ' . $e->getMessage() . "\n");
+        exit(1);
+    }
     error_log('StashBin: ' . $e);
     if (!headers_sent()) {
         http_response_code(500);

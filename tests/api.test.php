@@ -348,6 +348,16 @@ test('bin/purge.php wipes expired secrets with nobody visiting', function () use
     assert_true($row($alive)['payload'] !== '', 'a live secret is left alone');
 });
 
+test('a purge that cannot reach the database fails, and says so', function () {
+    // Cron only looks at the exit code.
+    [$code, $output] = run_cli('purge.php', [], '', [
+        'STASHBIN_DB_DRIVER' => 'sqlite', 'STASHBIN_DB' => '/proc/nowhere/base.sqlite',
+    ]);
+    assert_true($code !== 0, 'the exit code reports the failure');
+    assert_contains('StashBin: ', $output, 'with the reason');
+    assert_not_contains('internal_error', $output, 'not the answer meant for a browser');
+});
+
 // ---------------------------------------------------------------------------
 group('Burn after reading');
 
