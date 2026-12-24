@@ -328,9 +328,17 @@ function start_session(): void
     session_start();
 }
 
+// Only a literal false opens the instance. Anything else — 1, "true", a key
+// deleted by accident — is a mistake in the file, and a mistake must leave the
+// door shut: comparing to true instead would open creation to everyone.
+function auth_required(array $config): bool
+{
+    return ($config['auth'] ?? true) !== false;
+}
+
 function auth_enabled(): bool
 {
-    return config()['auth'] === true;
+    return auth_required(config());
 }
 
 function current_user(): ?array

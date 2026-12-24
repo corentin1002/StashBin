@@ -97,6 +97,14 @@ test('requires authentication as long as nothing disables it', function () {
     assert_true(auth_enabled(), 'auth_enabled() follows the configuration');
 });
 
+test('only a literal false opens the instance', function () {
+    assert_eq(false, auth_required(['auth' => false]), 'the documented way to open it');
+    foreach ([true, 1, 'true', 'yes', 0, '', null, 'false'] as $value) {
+        assert_eq(true, auth_required(['auth' => $value]), 'still locked with ' . var_export($value, true));
+    }
+    assert_eq(true, auth_required([]), 'still locked when the key is missing');
+});
+
 test('is_authorized() requires an open session when authentication is on', function () {
     assert_true(!is_authorized(), 'no session, hence no right to create');
 });

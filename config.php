@@ -47,7 +47,8 @@ return [
     // false opens creation to any visitor: only do this on an instance whose
     // access is already restricted some other way (internal network,
     // authenticating proxy). Everything else is unchanged — encryption still
-    // happens in the browser and the server still reads nothing.
+    // happens in the browser and the server still reads nothing. Only the
+    // literal false does this: any other value keeps the door shut.
     'auth' => true,
 
     // Maximum size of the encrypted payload accepted (in bytes).
