@@ -143,8 +143,8 @@ if ($method === 'POST') {
     $deleteToken = rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '=');
 
     $stmt = db()->prepare(
-        'INSERT INTO pastes (id, payload, burn, delete_hash, created, expires, owner_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO pastes (id, payload, burn, delete_hash, created, expires, owner_id, pwd)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $stmt->execute([
         $id,
@@ -154,6 +154,7 @@ if ($method === 'POST') {
         time(),
         $expires,
         $user['id'] ?? null,
+        $payload['pwd'] ? 1 : 0,
     ]);
 
     json_out(201, ['id' => $id, 'delete_token' => $deleteToken]);

@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $done = $swept > 0 ? 'cleared' : null;
     } elseif (field($_POST, 'action') === 'delete') {
         $stmt = db()->prepare(
-            "UPDATE pastes SET payload = '', gone = ?, gone_cause = 'deleted'
+            "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'deleted'
              WHERE id = ? AND owner_id = ? AND gone IS NULL"
         );
         $stmt->execute([time(), $id, $user['id']]);
@@ -82,16 +82,14 @@ $stmt = db()->prepare(
     // this page has no use for, and hundreds of ciphertexts would be read into
     // memory to display a list of dates.
     //
-    // Whether a password guards the secret is already in that payload, in the
-    // clear — the reader has to be told before being asked for one — so the
-    // flag is lifted out in SQL instead of becoming a column of its own. Every
-    // engine reads a JSON boolean its own way, and a secret at rest has no
-    // payload left to read at all, so that expression comes from the driver.
+    // "pwd" repeats a flag the payload carries in the clear — the reader has to
+    // be told before being asked for a password. Lifting it out of there meant
+    // reading every ciphertext to draw a list of dates; the copy says nothing
+    // more, and is wiped along with the payload.
     //
     // "read_count" rather than the "reads" this once was: MariaDB reserves that
     // word, and a query is not worth quoting identifiers over.
-    'SELECT p.id, p.burn, p.created, p.expires, p.gone, p.gone_cause,
-            ' . sql('json_bool', 'p.payload', '$.pwd') . ' AS pwd,
+    'SELECT p.id, p.burn, p.created, p.expires, p.gone, p.gone_cause, p.pwd,
             COUNT(r.id) AS read_count
        FROM pastes p LEFT JOIN paste_reads r ON r.paste_id = p.id AND r.outcome = ?
       WHERE p.owner_id = ?

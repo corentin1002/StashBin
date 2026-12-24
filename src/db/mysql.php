@@ -12,6 +12,10 @@ declare(strict_types=1);
 // reader somebody else's ciphertext. The same goes for account names.
 $table = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin';
 
+$jsonBool = static fn (string $column, string $path): string
+    => "CASE WHEN JSON_VALID($column)
+             THEN JSON_UNQUOTE(JSON_EXTRACT($column, '$path')) IN ('true', '1') END";
+
 return [
     'connect' => static function (array $db): PDO {
         $dsn = ['charset=' . ($db['charset'] ?? 'utf8mb4')];
@@ -61,7 +65,7 @@ return [
     //
     // A new table is created whole; what was added to a table afterwards also
     // goes through $index below, for the databases that already had it.
-    'migrate' => static function (PDO $pdo) use ($table): void {
+    'migrate' => static function (PDO $pdo) use ($table, $jsonBool): void {
         // MariaDB has "IF NOT EXISTS" for an index, MySQL does not: asking the
         // catalogue is what both understand.
         $index = static function (string $on, string $name, string $columns) use ($pdo): void {
@@ -99,6 +103,7 @@ return [
             owner_id INT UNSIGNED NULL,
             gone BIGINT NULL,
             gone_cause VARCHAR(32) NULL,
+            pwd TINYINT NOT NULL DEFAULT 0,
             PRIMARY KEY (id),
             UNIQUE KEY pastes_seq (seq),
             KEY pastes_owner (owner_id),
@@ -117,6 +122,15 @@ return [
             KEY paste_reads_by_paste (paste_id, at),
             CONSTRAINT paste_reads_paste FOREIGN KEY (paste_id) REFERENCES pastes (id) ON DELETE CASCADE
         ) ' . $table);
+        // Filled in once, from the payloads already there; api.php writes it
+        // from then on.
+        $known = $pdo->query("SELECT COUNT(*) FROM information_schema.columns
+                               WHERE table_schema = DATABASE() AND table_name = 'pastes' AND column_name = 'pwd'");
+        if ((int) $known->fetchColumn() === 0) {
+            $pdo->exec('ALTER TABLE pastes ADD COLUMN pwd TINYINT NOT NULL DEFAULT 0');
+            $pdo->exec('UPDATE pastes SET pwd = 1 WHERE ' . $jsonBool('payload', '$.pwd') . ' = 1');
+        }
+        $index('pastes', 'pastes_by_owner', 'owner_id, created');
         $index('paste_reads', 'paste_reads_by_reader', 'ip, at');
 
         // What purge_expired() looks for, on every creation: see sqlite.php.
@@ -140,9 +154,7 @@ return [
     //
     // The guard is the same as SQLite's, for the same reason: a headstone's
     // payload is the empty string, which is not JSON.
-    'json_bool' => static fn (string $column, string $path): string
-        => "CASE WHEN JSON_VALID($column)
-                 THEN JSON_UNQUOTE(JSON_EXTRACT($column, '$path')) IN ('true', '1') END",
+    'json_bool' => $jsonBool,
 
     'integer' => static fn (string $expression): string => "CAST($expression AS SIGNED)",
 

@@ -34,8 +34,8 @@ test('the schema is created on first use', function () {
             "\"$table\" table present"
         );
     }
-    assert_eq(9, db()->query('SELECT id, payload, burn, delete_hash, created, expires, owner_id,
-                                     gone, gone_cause FROM pastes LIMIT 1')->columnCount(),
+    assert_eq(10, db()->query('SELECT id, payload, burn, delete_hash, created, expires, owner_id,
+                                     gone, gone_cause, pwd FROM pastes LIMIT 1')->columnCount(),
         'every column of a secret');
     assert_eq(6, db()->query('SELECT id, paste_id, at, outcome, ip, agent
                                 FROM paste_reads LIMIT 1')->columnCount(),
@@ -531,6 +531,33 @@ test('replaying the link of a spent secret is recorded as such', function () use
     assert_eq('served', $log[0]['outcome'], 'the first was served');
     assert_eq('gone', $log[1]['outcome'], 'the second found nothing');
     assert_eq('TropTard/1.0', $log[1]['agent'], 'and we know what asked for it');
+});
+
+test('nothing about the password outlives the secret, however it ends', function () use ($http, $token) {
+    // The flag copies what the payload says in the clear, and has to go when
+    // the payload does: a headstone tells dates and accesses, nothing else.
+    $flag = static fn (string $id): int
+        => (int) db()->query('SELECT pwd FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
+    $make = static fn (): array => $http->createSecret([
+        'burn' => true,
+        'payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 1, 'ct' => 'C'],
+    ], $token)->json();
+    preg_match('/name="csrf" value="([^"]+)"/', $http->get('/secrets.php')->body, $m);
+
+    foreach ([
+        'read' => fn (array $d) => $http->get('/api.php?id=' . $d['id']),
+        'deleted by its link' => fn (array $d) => $http->deleteByToken($d['id'], $d['delete_token']),
+        'deleted from the inventory' => fn (array $d) => $http->post('/secrets.php', ['csrf' => $m[1], 'id' => $d['id'], 'action' => 'delete']),
+        'expired' => function (array $d): void {
+            db()->prepare('UPDATE pastes SET expires = 1 WHERE id = ?')->execute([$d['id']]);
+            purge_expired();
+        },
+    ] as $how => $end) {
+        $d = $make();
+        assert_eq(1, $flag($d['id']), 'set while the secret lives');
+        $end($d);
+        assert_eq(0, $flag($d['id']), "wiped once $how");
+    }
 });
 
 test('a burned secret leaves a headstone, not a hole', function () use ($http, $token) {

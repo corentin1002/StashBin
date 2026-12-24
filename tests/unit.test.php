@@ -296,7 +296,7 @@ test('creates the expected schema', function () {
 
 test('the pastes table carries the expected columns', function () {
     $cols = array_column(db()->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
-    $expected = ['id', 'payload', 'burn', 'delete_hash', 'created', 'expires', 'owner_id', 'gone', 'gone_cause'];
+    $expected = ['id', 'payload', 'burn', 'delete_hash', 'created', 'expires', 'owner_id', 'gone', 'gone_cause', 'pwd'];
     foreach ($expected as $col) {
         assert_true(in_array($col, $cols, true), "\"$col\" column");
     }
@@ -434,7 +434,7 @@ test('adds the missing columns to an older database', function () use ($legacy) 
     $pdo = $legacy();
     migrate_schema($pdo);
     $cols = array_column($pdo->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
-    foreach (['owner_id', 'gone', 'gone_cause'] as $col) {
+    foreach (['owner_id', 'gone', 'gone_cause', 'pwd'] as $col) {
         assert_true(in_array($col, $cols, true), "\"$col\" added");
     }
 });
@@ -460,6 +460,20 @@ test('the secrets already stored survive the migration', function () use ($legac
     assert_eq(1, (int) $row['burn'], 'burn flag untouched');
     assert_eq(null, $row['owner_id'], 'no owner invented for it');
     assert_eq(null, $row['gone'], 'still considered live');
+});
+
+test('the password flag of the secrets already stored is read from their payload', function () use ($legacy) {
+    $pdo = $legacy();
+    $insert = $pdo->prepare('INSERT INTO pastes (id, payload, burn, delete_hash, created) VALUES (?, ?, 0, ?, 1000)');
+    foreach (['number' => '{"pwd":1}', 'boolean' => '{"pwd":true}', 'without' => '{"pwd":0}', 'headstone' => ''] as $id => $payload) {
+        $insert->execute([$id, $payload, 'h']);
+    }
+    migrate_schema($pdo);
+    assert_eq(
+        ['boolean' => 1, 'headstone' => 0, 'number' => 1, 'without' => 0],
+        $pdo->query('SELECT id, pwd FROM pastes ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR),
+        'both spellings understood, an empty payload survived'
+    );
 });
 
 test('migrating a second time changes nothing', function () use ($legacy) {

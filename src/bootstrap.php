@@ -312,7 +312,7 @@ function valid_payload(array $payload): bool
 function claim_burned(string $id): bool
 {
     $owned = db()->prepare(
-        "UPDATE pastes SET payload = '', gone = ?, gone_cause = 'burned'
+        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'burned'
          WHERE id = ? AND gone IS NULL AND owner_id IS NOT NULL"
     );
     $owned->execute([time(), $id]);
@@ -334,7 +334,7 @@ function claim_burned(string $id): bool
 function entomb(string $id, string $cause): void
 {
     db()->prepare(
-        "UPDATE pastes SET payload = '', gone = ?, gone_cause = ?
+        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = ?
          WHERE id = ? AND gone IS NULL AND owner_id IS NOT NULL"
     )->execute([time(), $cause, $id]);
     db()->prepare('DELETE FROM pastes WHERE id = ? AND owner_id IS NULL')->execute([$id]);
@@ -366,7 +366,7 @@ function purge_expired(): int
 {
     $now = time();
     $owned = db()->prepare(
-        "UPDATE pastes SET payload = '', gone = ?, gone_cause = 'expired'
+        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'expired'
          WHERE expires IS NOT NULL AND expires < ? AND gone IS NULL AND owner_id IS NOT NULL"
     );
     $owned->execute([$now, $now]);
