@@ -83,6 +83,16 @@ test('logout.php redirects to the creation page', function () use ($base) {
     assert_contains('index.php', (string) $res->header('Location'), 'not towards login.php');
 });
 
+test('an open instance has no administration, rather than one open to all', function () use ($base) {
+    foreach (['/admin.php', '/users.php', '/invitations.php', '/account.php', '/invite.php'] as $page) {
+        foreach (['GET', 'POST'] as $method) {
+            $res = (new Http($base))->request($method, $page);
+            assert_eq(302, $res->status, "$method $page");
+            assert_contains('index.php', (string) $res->header('Location'), 'towards creation');
+        }
+    }
+});
+
 // ---------------------------------------------------------------------------
 group('Deletion by the token alone');
 
@@ -192,8 +202,10 @@ test('the session cookie stays HttpOnly and SameSite', function () use ($base) {
 });
 
 test('nothing outside public/ is served', function () use ($base) {
-    $res = (new Http($base))->request('GET', '/../config.php', rawPath: true);
-    assert_not_contains('STASHBIN_AUTH', $res->body, 'the configuration stays offline');
+    foreach (['/config.php', '/../config.php', '/src/bootstrap.php'] as $path) {
+        $status = (new Http($base))->request('GET', $path, rawPath: true)->status;
+        assert_true($status >= 400, "$path stays offline (HTTP $status)");
+    }
 });
 
 exit(summary('Open instance (without authentication)'));

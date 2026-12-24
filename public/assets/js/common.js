@@ -1,0 +1,88 @@
+// What several pages share: copy buttons, passwords that can be shown, dates in
+// the reader's own timezone.
+import { t } from './i18n.js';
+
+// The button answers in place of its own label, which is why it is announced.
+for (const btn of document.querySelectorAll('button.copy')) btn.setAttribute('aria-live', 'polite');
+
+document.addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('button.copy');
+  if (!btn) return;
+  const el = document.getElementById(btn.dataset.copy);
+  // Kept once: a second press must not take the answer for the label.
+  btn.dataset.label ??= btn.textContent;
+  let answer = 'copied';
+  try {
+    await navigator.clipboard.writeText(el.tagName === 'INPUT' ? el.value : el.textContent);
+  } catch {
+    // Refused by the browser: the text is left selected, ready to be copied.
+    getSelection().selectAllChildren(el);
+    if (el.tagName === 'INPUT') el.select();
+    answer = 'copy_failed';
+  }
+  btn.textContent = t(answer);
+  clearTimeout(btn.restoring);
+  btn.restoring = setTimeout(() => { btn.textContent = btn.dataset.label; }, answer === 'copied' ? 1500 : 4000);
+});
+
+// Shows what a password field holds, so that what guards the secret can be
+// read back before it is set for good. The field's own type carries the state:
+// nothing else has to remember it. The button shows no word to swap — the
+// stylesheet picks its glyph from aria-pressed — so only the name it is
+// announced and hovered by is rewritten here.
+export function nameReveal(btn, shown) {
+  const label = shown ? t('hide_password') : t('show_password');
+  btn.setAttribute('aria-pressed', String(shown));
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+}
+
+document.addEventListener('click', (ev) => {
+  const btn = ev.target.closest('button.reveal');
+  if (!btn) return;
+  const field = document.getElementById(btn.dataset.reveal);
+  const shown = field.type === 'text';
+  field.type = shown ? 'password' : 'text';
+  nameReveal(btn, !shown);
+});
+
+// --- Dates ------------------------------------------------------------------
+
+// Instants are stored and served in UTC, because the server has no way of
+// knowing where the reader is. The browser does, so it rewrites them here, in
+// the language the page is already being served in. Without this script the
+// dates stay readable — the element's own text is the UTC rendering, and says
+// so.
+for (const el of document.querySelectorAll('time[data-stamp]')) {
+  const at = new Date(Number(el.dataset.stamp) * 1000);
+  if (Number.isNaN(at.getTime())) continue;
+  el.textContent = at.toLocaleString(document.documentElement.lang || undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
+
+// The menu opens without a script; closing it by pressing elsewhere takes one.
+const menu = document.querySelector('details.menu');
+if (menu) {
+  document.addEventListener('click', (ev) => {
+    if (!menu.contains(ev.target)) menu.open = false;
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || !menu.open) return;
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  });
+}
+
+// Recent browsers open and close a dialog from the markup alone; this does it
+// for the others.
+if (!('command' in HTMLButtonElement.prototype)) {
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[commandfor]');
+    if (!btn) return;
+    const dialog = document.getElementById(btn.getAttribute('commandfor'));
+    if (btn.getAttribute('command') === 'show-modal') dialog.showModal();
+    else dialog.close();
+  });
+}

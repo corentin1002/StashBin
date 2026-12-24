@@ -1,0 +1,169 @@
+<?php
+// Creating, listing, managing and deleting accounts.
+declare(strict_types=1);
+
+// The sign-in form trims what is typed, so a name with a space around it could
+// never be entered again: callers trim first.
+function valid_username(string $name): bool
+{
+    return $name !== '' && $name === trim($name) && strlen($name) <= 190
+        && preg_match('/^[^[:cntrl:]]+$/u', $name) === 1;
+}
+
+// Creates an account and returns its identifier, or null when the name is taken.
+// An empty hash opens nothing: the account waits for its invitation.
+//
+// The very first account is an administrator, or nobody would ever be one.
+function create_account(string $username, string $passHash = '', bool $admin = false): ?int
+{
+    $first = count_accounts() === 0;
+    try {
+        db()->prepare('INSERT INTO users (username, pass_hash, created, is_admin) VALUES (?, ?, ?, ?)')
+            ->execute([$username, $passHash, time(), $admin || $first ? 1 : 0]);
+    } catch (PDOException $e) {
+        // 23000 is the constraint on the name; anything else is the database
+        // itself, and blaming the name would hide it.
+        if ((string) $e->getCode() === '23000') {
+            return null;
+        }
+        throw $e;
+    }
+    return (int) db()->lastInsertId();
+}
+
+// Removes an account. The links it handed out keep working, but what only its
+// inventory could show goes with it: finished entries, and who read the rest.
+function delete_account(int $id): void
+{
+    atomically(static function () use ($id): void {
+        withdraw_invitations_of($id);
+        db()->prepare('DELETE FROM paste_reads WHERE paste_id IN (SELECT id FROM pastes WHERE owner_id = ?)')
+            ->execute([$id]);
+        db()->prepare('DELETE FROM pastes WHERE owner_id = ? AND gone IS NOT NULL')->execute([$id]);
+        db()->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
+    });
+}
+
+// Changes an account, whoever asks: the rights of an administrator are checked by
+// manage_account(), and bin/user.php has none to check. Says whether the action
+// exists.
+//
+// Losing the administration, or the account, also withdraws the links that
+// account issued. Closing it ends its sessions for good.
+function change_account(int $id, string $action): bool
+{
+    $change = [
+        'promote' => 'is_admin = 1',
+        'demote'  => 'is_admin = 0',
+        'disable' => 'disabled = 1, session_epoch = session_epoch + 1,
+                      invite_hash = NULL, invite_expires = NULL, invite_by = NULL',
+        'enable'  => 'disabled = 0',
+        'delete'  => null,
+    ];
+    if (!array_key_exists($action, $change)) {
+        return false;
+    }
+    if ($action === 'delete') {
+        delete_account($id);
+        return true;
+    }
+    return atomically(static function () use ($id, $action, $change): bool {
+        db()->prepare("UPDATE users SET $change[$action] WHERE id = ?")->execute([$id]);
+        if ($action === 'demote' || $action === 'disable') {
+            withdraw_invitations_of($id);
+        }
+        return true;
+    });
+}
+
+// Runs $act if $actor is an administrator and $target somebody else's account;
+// null otherwise.
+//
+// Never on their own account: whoever acts is an administrator and stays one, so
+// there is always one left without anything having to be counted.
+function as_administrator(int $actor, int $target, callable $act): mixed
+{
+    if ($actor === $target) {
+        return null;
+    }
+    return atomically(static function () use ($actor, $target, $act): mixed {
+        // A write that changes nothing, to hold both rows before reading them:
+        // two administrators demoting each other at the same moment would
+        // otherwise both be entitled to, and leave none.
+        db()->prepare('UPDATE users SET is_admin = is_admin WHERE id IN (?, ?)')->execute([$actor, $target]);
+        $stmt = db()->prepare(
+            'SELECT COUNT(*) FROM users WHERE id = ? OR (id = ? AND is_admin = 1 AND disabled = 0)'
+        );
+        $stmt->execute([$target, $actor]);
+        $entitled = (int) $stmt->fetchColumn() === 2;
+        $stmt->closeCursor();
+        return $entitled ? $act() : null;
+    });
+}
+
+// Carries out what an administrator asked about somebody else's account, and
+// says whether anything was done.
+function manage_account(int $actor, int $target, string $action): bool
+{
+    return as_administrator($actor, $target, static fn (): bool => change_account($target, $action)) === true;
+}
+
+// Issues a link for somebody else's account. Null when that cannot be done, a
+// disabled account included: its link would open nothing.
+function invite_account(int $actor, int $target): ?string
+{
+    return as_administrator($actor, $target, static function () use ($actor, $target): ?string {
+        $stmt = db()->prepare('SELECT disabled FROM users WHERE id = ?');
+        $stmt->execute([$target]);
+        $disabled = (int) $stmt->fetchColumn() === 1;
+        $stmt->closeCursor();
+        return $disabled ? null : issue_invitation($target, $actor);
+    });
+}
+
+function account_name(int $id): ?string
+{
+    $stmt = db()->prepare('SELECT username FROM users WHERE id = ?');
+    $stmt->execute([$id]);
+    $name = $stmt->fetchColumn();
+    $stmt->closeCursor();
+    return $name === false ? null : $name;
+}
+
+function count_accounts(): int
+{
+    return (int) db()->query('SELECT COUNT(*) FROM users')->fetchColumn();
+}
+
+// Every account, with how many secrets it has — and nothing else about them:
+// which ones, and who read them, is their owner's business.
+function list_accounts(): array
+{
+    $totals = [];
+    foreach (db()->query(
+        'SELECT owner_id, COUNT(*) AS total, COUNT(gone) AS finished
+           FROM pastes WHERE owner_id IS NOT NULL GROUP BY owner_id'
+    )->fetchAll() as $row) {
+        $totals[$row['owner_id']] = $row;
+    }
+    return array_map(static function (array $row) use ($totals): array {
+        $total = (int) ($totals[$row['id']]['total'] ?? 0);
+        return [
+            'id'         => (int) $row['id'],
+            'username'   => $row['username'],
+            'created'    => (int) $row['created'],
+            'last_login' => $row['last_login'] === null ? null : (int) $row['last_login'],
+            'admin'      => (int) $row['is_admin'] === 1,
+            'disabled'   => (int) $row['disabled'] === 1,
+            // No password yet, and what became of the link to choose one.
+            'pending'    => (int) $row['pending'] === 1,
+            'invitation' => invitation_state($row['invite_expires'] === null ? null : (int) $row['invite_expires']),
+            'total'      => $total,
+            'live'       => $total - (int) ($totals[$row['id']]['finished'] ?? 0),
+        ];
+    }, db()->query(
+        "SELECT id, username, created, is_admin, disabled, last_login, invite_expires,
+                CASE WHEN pass_hash = '' THEN 1 ELSE 0 END AS pending
+           FROM users ORDER BY username"
+    )->fetchAll());
+}

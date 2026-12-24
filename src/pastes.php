@@ -1,0 +1,163 @@
+<?php
+// The life of a secret: accepted, read, claimed, deleted. The server only ever
+// handles an opaque payload.
+declare(strict_types=1);
+
+// Validates an expiry instant chosen by the creator, given as a Unix timestamp
+// in seconds. Returns null when it cannot be used, which the caller turns into
+// a 400: never a silently corrected value, since a secret outliving what its
+// author asked for is the one mistake that matters here.
+//
+// The upper bound is the end of year 9999, which is what a date input can
+// express — a guard against a mistyped year, not a policy: "never" is on offer
+// in the list above it.
+function custom_expiry(mixed $value, int $now): ?int
+{
+    // JSON integers arrive as int; a numeric string is accepted rather than
+    // refused on a technicality, but "12abc" or a float is not.
+    if (is_string($value) && preg_match('/^\d{1,12}$/', $value)) {
+        $value = (int) $value;
+    }
+    if (!is_int($value) || $value <= $now || $value > 253402300799) {
+        return null;
+    }
+    return $value;
+}
+
+// Whether each field of a payload has the type the reader's browser needs. The
+// server understands none of the values, but it can tell that no browser could
+// decrypt them — and it is better said to the author now than discovered by the
+// recipient.
+//
+// "iter" is bounded because it is work imposed on whoever opens the link.
+function valid_payload(array $payload): bool
+{
+    foreach (['iv', 'salt', 'ct'] as $field) {
+        if (!is_string($payload[$field])) {
+            return false;
+        }
+    }
+    return is_int($payload['v'])
+        && is_int($payload['iter']) && $payload['iter'] >= 1 && $payload['iter'] <= 10_000_000
+        && in_array($payload['pwd'], [0, 1, true, false], true);
+}
+
+function find_paste(string $id): ?array
+{
+    $stmt = db()->prepare('SELECT * FROM pastes WHERE id = ?');
+    $stmt->execute([$id]);
+    $paste = $stmt->fetch();
+    // Releases the read transaction this statement holds open. Under WAL, a
+    // connection still reading cannot take the write lock once another has
+    // committed — it fails with "database is locked", and busy_timeout does
+    // not retry that particular refusal. Every write that follows a read
+    // depends on this line.
+    $stmt->closeCursor();
+    return $paste === false ? null : $paste;
+}
+
+// Stores a payload as it was received, already encoded.
+//
+// @return array{string,string} its identifier, and the token that deletes it
+function create_paste(string $payload, bool $burn, bool $password, ?int $expires, ?int $owner): array
+{
+    $id = random_token(12);
+    $deleteToken = random_token(18);
+    db()->prepare(
+        'INSERT INTO pastes (id, payload, burn, delete_hash, created, expires, owner_id, pwd)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    )->execute([
+        $id,
+        $payload,
+        $burn ? 1 : 0,
+        hash('sha256', $deleteToken),
+        time(),
+        $expires,
+        $owner,
+        $password ? 1 : 0,
+    ]);
+    return [$id, $deleteToken];
+}
+
+// Claims a single-use secret for the request that is about to serve it, and
+// says whether it won. Exactly one caller can: the write is the only atomic
+// point in a request, so its row count — not a check performed earlier — is
+// what decides.
+//
+// Reading the row, serving it, then destroying it looks equivalent and is not.
+// The gap between the read and the destruction is a whole PHP request wide, and
+// every reader arriving inside it sees a live secret: twenty simultaneous
+// readers used to walk away with seventeen copies of a secret promised to one.
+function claim_burned(string $id): bool
+{
+    $owned = db()->prepare(
+        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'burned'
+         WHERE id = ? AND gone IS NULL AND owner_id IS NOT NULL"
+    );
+    $owned->execute([time(), $id]);
+    if ($owned->rowCount() === 1) {
+        return true;
+    }
+    // No owner: the row is removed outright, and the same reasoning applies —
+    // whoever the DELETE reports as having removed it is the one reader.
+    $orphan = db()->prepare('DELETE FROM pastes WHERE id = ? AND gone IS NULL AND owner_id IS NULL');
+    $orphan->execute([$id]);
+    return $orphan->rowCount() === 1;
+}
+
+// Wipes the ciphertext but keeps the row, so that the creator's list can still
+// say what became of the secret and when. A secret nobody owns has no list to
+// appear in: it goes for good, and its access log with it.
+//
+// Idempotent: a secret already at rest keeps the cause that put it there.
+function entomb(string $id, string $cause): void
+{
+    db()->prepare(
+        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = ?
+         WHERE id = ? AND gone IS NULL AND owner_id IS NOT NULL"
+    )->execute([time(), $cause, $id]);
+    db()->prepare('DELETE FROM pastes WHERE id = ? AND owner_id IS NULL')->execute([$id]);
+}
+
+// Deletes a secret on the strength of the token its creator was handed. Returns
+// "deleted", "not_found" or "bad_token".
+function delete_by_token(string $id, string $token): string
+{
+    $stmt = db()->prepare('SELECT delete_hash FROM pastes WHERE id = ? AND gone IS NULL');
+    $stmt->execute([$id]);
+    $hash = $stmt->fetchColumn();
+    // See find_paste(): a statement left open would make the write below fail.
+    $stmt->closeCursor();
+    if ($hash === false) {
+        return 'not_found';
+    }
+    if (!hash_equals($hash, hash('sha256', $token))) {
+        return 'bad_token';
+    }
+    entomb($id, 'deleted');
+    return 'deleted';
+}
+
+// Records an access to a secret's payload: served, or already gone — a replayed
+// link is precisely what the creator wants to know about. The probe that
+// precedes a burn-after-reading confirmation is not an access and is not
+// recorded.
+//
+// Nothing is written for a secret without an owner: nobody would ever read it.
+// The INSERT ... SELECT makes that condition part of the write itself, so a
+// vanished row cannot leave a dangling log entry behind.
+// Bounded on purpose. Anyone holding a link can call the API, and each call
+// used to write a row carrying 200 characters of their choosing — including on
+// a secret long gone, since a replayed link is worth recording. Unbounded, that
+// is a stranger filling the disk and burying the entries their owner cares
+// about. The first accesses are the ones that answer "did they read it?", so
+// the cap keeps those and drops the flood.
+function record_read(string $id, string $outcome): void
+{
+    db()->prepare(
+        'INSERT INTO paste_reads (paste_id, at, outcome, ip, agent)
+         SELECT id, ?, ?, ?, ? FROM pastes
+          WHERE id = ? AND owner_id IS NOT NULL
+            AND (SELECT COUNT(*) FROM paste_reads WHERE paste_id = ?) < ' . sql('integer', '?')
+    )->execute([time(), $outcome, client_ip(), client_agent(), $id, $id, config()['access_log_max']]);
+}

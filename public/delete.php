@@ -21,38 +21,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     http_response_code(['deleted' => 200, 'not_found' => 404][$outcome] ?? 403);
 }
 ?>
-<!doctype html>
-<html lang="<?= e(locale()) ?>">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e(t('delete.page_title')) ?></title>
-<link rel="stylesheet" href="assets/style.css">
-</head>
-<body data-i18n="<?= e(client_strings()) ?>">
-<main>
-  <header><h1>🔐 StashBin</h1></header>
+<?= page_start('delete.page_title', width: 'reading') ?>
+  <h1><?= e(t('delete.heading')) ?></h1>
 
   <?php if ($outcome !== null): ?>
-  <p class="<?= $outcome === 'deleted' ? 'warn' : 'error' ?>" id="delete-outcome"><?= e(t('delete.' . $outcome)) ?></p>
+  <p class="<?= $outcome === 'deleted' ? 'ok' : 'error' ?>" id="delete-outcome"><?= e(t('delete.' . $outcome)) ?></p>
   <?php else: ?>
   <p class="warn"><?= e(t('delete.warning')) ?></p>
-  <h2 class="ident"><?= e($id) ?></h2>
+  <pre><?= e($id) ?></pre>
   <!-- The token sits after the "#", which browsers do not send: it reaches the
        server when the button is pressed, and never its access log. Only a
        script can read it there, hence the button it has to enable. -->
   <noscript>
     <p class="warn"><?= e(t('delete.noscript')) ?></p>
   </noscript>
-  <form id="delete-form" method="post" action="delete.php<?= e(lang_param()) ?>">
+  <form id="delete-form" method="post" action="delete.php<?= e(lang_param()) ?>" data-hash-token="missing_token" class="stack">
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <input type="hidden" name="id" value="<?= e($id) ?>">
-    <input type="hidden" name="token" id="delete-token">
-    <button type="submit" id="delete-btn" disabled><?= e(t('delete.confirm')) ?></button>
-    <p class="error hidden" id="delete-error"></p>
+    <input type="hidden" name="token">
+    <p class="error hidden" id="delete-error" data-hash-error></p>
+    <div class="actions">
+      <button type="submit" id="delete-btn" class="danger wide" disabled><?= e(t('delete.confirm')) ?></button>
+    </div>
   </form>
   <?php endif; ?>
-</main>
-<script src="assets/stashbin.js"></script>
-</body>
-</html>
+<?= page_end('token-form') ?>

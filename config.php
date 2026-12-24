@@ -10,6 +10,7 @@
 //                    any other value requires it
 //   STASHBIN_LOCALE  fallback language
 //   STASHBIN_TRUST_PROXY   same spelling as STASHBIN_AUTH
+//   STASHBIN_MAIL_FROM     sender of the invitations
 //
 //   STASHBIN_DB_DRIVER, _HOST, _PORT, _NAME, _USER, _PASS, _SOCKET, _CHARSET
 //                    the "db" setting below, one connection detail per
@@ -88,6 +89,17 @@ return [
     'login_max_failures' => 10,
     'login_max_failures_account' => 50,
     'login_window' => 900,
+
+    // Hours an invitation, or a password reset link, stays usable.
+    'invitation_hours' => 72,
+
+    // Address invitations are sent from, such as 'stashbin@example.org'. Empty,
+    // nothing is ever sent: links are copied and handed over by hand.
+    //
+    // Messages go through the mail program PHP is set up with (sendmail_path in
+    // php.ini). The server has to be allowed to send for that domain, or they
+    // end up as spam.
+    'mail_from' => '',
 
     // Entries shown at a time in a creator's inventory.
     'secrets_per_page' => 50,

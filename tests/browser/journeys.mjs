@@ -1,0 +1,374 @@
+// Creating, reading and deleting a secret, end to end.
+import {
+  BASE,
+  assertEq,
+  assertTrue,
+  browser,
+  context,
+  createSecret,
+  dateValue,
+  group,
+  login,
+  page,
+  readSecret,
+  statusSays,
+  test,
+  timeValue,
+} from './setup.mjs';
+
+group('Full journey in the browser');
+
+await test('creating then reading a secret returns the original text', async () => {
+  const text = 'The server must never see this sentence — 🔐';
+  const { share } = await createSecret(page, { text });
+  assertTrue(share.includes('#'), `the link carries the key in its fragment: ${share}`);
+  assertEq(text, await readSecret(context, share), 'decrypted text identical');
+});
+
+await test('neither the key, the password nor the text is ever sent to the server', async () => {
+  const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
+  const sent = [];
+  own.on('request', (req) => sent.push(`${req.url()}\n${JSON.stringify(req.headers())}\n${req.postData() ?? ''}`));
+  const p = await own.newPage();
+  await login(p);
+  const { share } = await createSecret(p, { text: 'sentence-to-look-for', password: 'password-to-look-for' });
+  assertEq('sentence-to-look-for', await readSecret(own, share, { password: 'password-to-look-for' }), 'created and read');
+  await own.close();
+
+  const key = share.split('#')[1];
+  assertTrue(key.length > 30, 'the key is in the fragment');
+  assertTrue(sent.some((r) => r.includes('"ct"')), 'the ciphertext was seen leaving');
+  for (const [what, secret] of [['key', key], ['password', 'password-to-look-for'], ['text', 'sentence-to-look-for']]) {
+    assertEq(0, sent.filter((r) => r.includes(secret)).length, `requests carrying the ${what}`);
+  }
+});
+
+await test('a password-protected secret demands that password', async () => {
+  const text = 'doubly protected';
+  const { share } = await createSecret(page, { text, password: 'secret phrase' });
+
+  const p = await context.newPage();
+  await p.goto(share);
+  await p.waitForSelector('#password-prompt:not(.hidden)', { timeout: 20000 });
+  assertTrue(await p.isHidden('#content'), 'the content stays hidden while the password is missing');
+  await p.close();
+
+  assertEq(text, await readSecret(context, share, { password: 'secret phrase' }), 'correct password');
+});
+
+await test('a wrong password shows an error without revealing the secret', async () => {
+  const { share } = await createSecret(page, { text: 'unreachable', password: 'the right one' });
+  const p = await context.newPage();
+  await p.goto(share);
+  await p.waitForSelector('#password-prompt:not(.hidden)', { timeout: 20000 });
+  await p.fill('#paste-password', 'the wrong one');
+  await p.click('#password-form button[type="submit"]');
+  await p.waitForSelector('#decrypt-error:not(.hidden)', { timeout: 20000 });
+  assertTrue(await p.isHidden('#content'), 'the secret stays hidden');
+  assertEq('Mot de passe incorrect.', (await p.textContent('#decrypt-error')).trim(), 'message shown');
+  await p.close();
+});
+
+await test('the password chosen at creation can be shown, then hidden again', async () => {
+  await page.goto(`${BASE}/index.php`);
+  await page.fill('#password', 'la phrase entière');
+  const toggle = page.locator('button.reveal[data-reveal="password"]');
+
+  assertTrue(await page.isVisible('.reveal .icon-show'), 'the eye is offered, not the struck-out one');
+
+  await toggle.click();
+  assertEq('text', await page.getAttribute('#password', 'type'), 'the field shows what was typed');
+  assertEq('true', await toggle.getAttribute('aria-pressed'), 'the button announces that state');
+  assertEq('Masquer', await toggle.getAttribute('aria-label'), 'and offers to hide it again');
+  assertTrue(await page.isVisible('.reveal .icon-hide'), 'the struck-out eye takes over');
+  assertTrue(await page.isHidden('.reveal .icon-show'), 'one glyph at a time');
+
+  await toggle.click();
+  assertEq('password', await page.getAttribute('#password', 'type'), 'masked again');
+  assertEq('false', await toggle.getAttribute('aria-pressed'), 'the button follows');
+  assertEq('Afficher', await toggle.getAttribute('aria-label'), 'first name back');
+  assertTrue(await page.isVisible('.reveal .icon-show'), 'and the first glyph with it');
+  assertEq('la phrase entière', await page.inputValue('#password'), 'the value never moved');
+});
+
+await test('the next secret starts with its password empty and masked', async () => {
+  await page.goto(`${BASE}/index.php`);
+  await page.fill('#secret', 'un premier secret');
+  await page.fill('#password', 'révélé');
+  const toggle = page.locator('button.reveal[data-reveal="password"]');
+  await toggle.click();
+  await page.click('#submit-btn');
+  await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+
+  await page.click('#new-paste');
+  assertEq('', await page.inputValue('#secret'), 'text cleared');
+  assertEq('', await page.inputValue('#password'), 'password cleared');
+  assertEq('password', await page.getAttribute('#password', 'type'), 'and hidden again');
+  assertEq('Afficher', await toggle.getAttribute('aria-label'), 'the button says so too');
+  assertTrue(await page.isVisible('.reveal .icon-show'), 'and shows it');
+});
+
+await test('a link without a fragment reports the missing key', async () => {
+  const { share } = await createSecret(page, { text: 'no key' });
+  const p = await context.newPage();
+  await p.goto(share.split('#')[0]);
+  await statusSays(p, 'clé de déchiffrement');
+  await p.close();
+});
+
+// ---------------------------------------------------------------------------
+group('Burn after reading, seen from the browser');
+
+await test('a confirmation screen precedes consuming the secret', async () => {
+  const { share } = await createSecret(page, { text: 'single use', burn: true });
+  const p = await context.newPage();
+  await p.goto(share);
+  await p.waitForSelector('#burn-confirm:not(.hidden)', { timeout: 20000 });
+  assertTrue(await p.isHidden('#content'), 'the secret is not revealed yet');
+  await p.close();
+
+  // The secret must therefore still be readable after merely opening the page.
+  assertEq('single use', await readSecret(context, share, { confirmBurn: true }), 'revealed after confirmation');
+});
+
+await test('a damaged link never costs a single-use secret its only read', async () => {
+  // Fetching is what destroys the secret: a key no decryption could ever use
+  // has to be turned away before that, not after.
+  const { share } = await createSecret(page, { text: 'rescapé', burn: true });
+  for (const [what, damaged] of [
+    ['cut short', share.slice(0, -3)],
+    ['followed by a full stop', `${share}.`],
+    ['with a foreign character', `${share.slice(0, -1)}%`],
+  ]) {
+    const p = await context.newPage();
+    await p.goto(damaged);
+    await p.waitForFunction(() => document.getElementById('status').textContent.includes('Lien abîmé'), null, { timeout: 5000 });
+    assertTrue(await p.isHidden('#burn-confirm'), `${what}: no button to destroy it with`);
+    await p.close();
+  }
+  assertEq('rescapé', await readSecret(context, share, { confirmBurn: true }), 'the exact link still works');
+});
+
+await test('a browser without cryptography never consumes the secret either', async () => {
+  // What a page served over plain HTTP gets: no crypto.subtle at all.
+  const { share } = await createSecret(page, { text: 'toujours là', burn: true });
+  const bare = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
+  await bare.addInitScript(() => Object.defineProperty(crypto, 'subtle', { value: undefined }));
+  const p = await bare.newPage();
+  await p.goto(share);
+  await p.waitForFunction(() => document.getElementById('status').textContent.includes('HTTPS'), null, { timeout: 5000 });
+  assertTrue(await p.isHidden('#burn-confirm'), 'nothing to click');
+
+  await login(p);
+  await p.fill('#secret', 'x');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#create-error:not(.hidden)', { timeout: 5000 });
+  assertTrue((await p.textContent('#create-error')).includes('HTTPS'), 'creation names the reason too');
+  await bare.close();
+
+  assertEq('toujours là', await readSecret(context, share, { confirmBurn: true }), 'the secret survived');
+});
+
+await test('after confirmation, the secret is no longer reachable', async () => {
+  const { share } = await createSecret(page, { text: 'volatile', burn: true });
+  assertEq('volatile', await readSecret(context, share, { confirmBurn: true }), 'first read');
+
+  const p = await context.newPage();
+  await p.goto(share);
+  await statusSays(p, 'n’existe pas ou plus');
+  await p.close();
+});
+
+await test('a single-use secret with a password warns that this is the only chance, then that it is gone', async () => {
+  const { share } = await createSecret(page, { text: 'both at once', password: 'phrase', burn: true });
+  const p = await context.newPage();
+  await p.goto(share);
+  await p.click('#reveal-btn');
+  await statusSays(p, 'votre seule chance');
+  assertTrue(await p.isVisible('#status'), 'shown beside the password field');
+  await p.fill('#paste-password', 'phrase');
+  await p.click('#password-form button[type="submit"]');
+  await p.waitForSelector('#content:not(.hidden)', { timeout: 20000 });
+  assertTrue(await p.isVisible('#burned-notice'), 'said to have been destroyed');
+  assertEq('both at once', await p.textContent('#secret-text'), 'and decrypted');
+  await p.close();
+});
+
+// ---------------------------------------------------------------------------
+group('Copying, and where the keyboard goes');
+
+await test('each copy button copies what it stands beside', async () => {
+  const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR', permissions: ['clipboard-read', 'clipboard-write'] });
+  const p = await own.newPage();
+  await login(p);
+  const { share, remove } = await createSecret(p, { text: 'à copier' });
+  const copied = () => p.evaluate(() => navigator.clipboard.readText());
+  const button = p.locator('[data-copy="share-link"]');
+  await button.click();
+  await button.click();
+  await p.waitForFunction(() => document.querySelector('[data-copy="share-link"]').textContent.includes('Copié'));
+  assertEq(share, await copied(), 'the sharing link');
+  await p.click('[data-copy="delete-link"]');
+  await p.waitForFunction(() => document.querySelector('[data-copy="delete-link"]').textContent.includes('Copié'));
+  assertEq(remove, await copied(), 'the deletion link');
+  await p.waitForFunction(() => document.querySelector('[data-copy="share-link"]').textContent === 'Copier', null, { timeout: 5000 });
+  await p.goto(share);
+  await p.waitForSelector('#content:not(.hidden)', { timeout: 20000 });
+  await p.click('[data-copy="secret-text"]');
+  await p.waitForFunction(() => document.querySelector('[data-copy="secret-text"]').textContent.includes('Copié'));
+  assertEq('à copier', await copied(), 'the text itself');
+  await own.close();
+});
+
+await test('a copy the browser refuses is reported, with the text selected', async () => {
+  const p = await context.newPage();
+  await p.addInitScript(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('refused')); });
+  const { share } = await createSecret(p, { text: 'x' });
+  await p.click('[data-copy="share-link"]');
+  await p.waitForFunction(() => document.querySelector('[data-copy="share-link"]').textContent.includes('Échec'));
+  const selected = await p.evaluate(() => {
+    const field = document.getElementById('share-link');
+    return field.value.slice(field.selectionStart, field.selectionEnd);
+  });
+  assertEq(share, selected, 'ready to be copied by hand');
+  await p.close();
+});
+
+await test('the keyboard follows what appears, instead of starting over from the top', async () => {
+  const focused = (p) => p.evaluate(() => document.activeElement.id);
+  const { share } = await createSecret(page, { text: 'suivi', burn: true });
+  assertEq('created', await focused(page), 'on the confirmation');
+  await page.keyboard.press('Tab');
+  assertEq('share-link', await focused(page), 'then the link to share');
+  await page.click('#new-paste');
+  assertEq('secret', await focused(page), 'back to the form');
+  const p = await context.newPage();
+  await p.goto(share);
+  await p.click('#reveal-btn');
+  await p.waitForSelector('#content:not(.hidden)', { timeout: 20000 });
+  assertEq('content', await focused(p), 'and on the secret once revealed');
+  await p.close();
+});
+
+// ---------------------------------------------------------------------------
+group('Deletion link, seen from the browser');
+
+await test('the creator can delete their secret through the link provided', async () => {
+  const text = 'to be deleted';
+  const { share, remove } = await createSecret(page, { text });
+  assertEq(text, await readSecret(context, share), 'readable before deletion');
+
+  const p = await context.newPage();
+  const sent = [];
+  p.on('request', (req) => sent.push(req.url()));
+  await p.goto(remove);
+  assertEq(text, await readSecret(context, share), 'opening the link has deleted nothing');
+  await p.click('#delete-btn');
+  await p.waitForSelector('#delete-outcome');
+  assertTrue((await p.textContent('#delete-outcome')).includes('Secret supprimé'), 'deletion confirmed');
+  const token = remove.split('#')[1];
+  assertTrue(token.length === 24 && !sent.some((url) => url.includes(token)), 'the token is in no address requested');
+  await p.close();
+
+  const q = await context.newPage();
+  await q.goto(share);
+  await statusSays(q, 'n’existe pas ou plus');
+  await q.close();
+});
+
+await test('a deletion link without its token says so and offers no button', async () => {
+  const { remove } = await createSecret(page, { text: 'jeton perdu' });
+  const p = await context.newPage();
+  await p.goto(remove.split('#')[0]);
+  await p.waitForSelector('#delete-error:not(.hidden)', { timeout: 5000 });
+  assertTrue((await p.textContent('#delete-error')).includes('jeton de suppression'), 'the reason is named');
+  assertTrue(await p.isDisabled('#delete-btn'), 'nothing to press');
+  await p.close();
+});
+
+// ---------------------------------------------------------------------------
+group('Expiry chosen by the creator');
+
+await test('the date and time fields appear only once "specific date" is picked', async () => {
+  await page.goto(`${BASE}/index.php`);
+  assertTrue(!(await page.isVisible('#expire-date')), 'hidden under the ordinary lifetimes');
+  await page.selectOption('#expire', 'custom');
+  assertTrue(await page.isVisible('#expire-date'), 'a calendar for the date');
+  assertTrue(await page.isVisible('#expire-time'), 'and a clock for the time');
+  await page.selectOption('#expire', '1h');
+  assertTrue(!(await page.isVisible('#expire-date')), 'and folded away again');
+});
+
+await test('they open on today, at the time it is', async () => {
+  // An empty pair of fields would have to be filled twice over; what the
+  // visitor usually changes is the day, not the minute.
+  await page.goto(`${BASE}/index.php`);
+  await page.selectOption('#expire', 'custom');
+  const [date, time] = await Promise.all([page.inputValue('#expire-date'), page.inputValue('#expire-time')]);
+  const soon = new Date(Date.now() + 60000);
+  assertEq(dateValue(soon), date, "today's date");
+  // Rounded up to the next whole minute, so the offer is never already past.
+  const drift = Math.abs(new Date(`${date}T${time}`).getTime() - soon.getTime());
+  assertTrue(drift < 61000, `within a minute of now (got ${time})`);
+  assertTrue(new Date(`${date}T${time}`).getTime() > Date.now(), 'and in the future');
+});
+
+await test('a secret that never expires is warned about before it is created', async () => {
+  await page.goto(`${BASE}/index.php`);
+  const warned = () => page.isVisible('#forever-warning');
+  assertTrue(!(await warned()), 'nothing to warn about under the default lifetime');
+  await page.selectOption('#expire', 'never');
+  assertTrue(await warned(), 'warned as soon as it is picked');
+  assertTrue((await page.textContent('#forever-warning')).includes('n’expirera jamais'), 'in plain words');
+  await page.selectOption('#expire', 'custom');
+  assertTrue(!(await warned()), 'gone with a date');
+  await page.selectOption('#expire', '1d');
+  assertTrue(!(await warned()), 'or with a lifetime');
+});
+
+await test('a secret expires at the instant its creator picked', async () => {
+  // The field speaks the visitor's timezone; what the list shows is UTC. Both
+  // must denote the same instant, which is what this checks.
+  const when = new Date(Date.now() + 3 * 3600 * 1000);
+  when.setSeconds(0, 0);
+  const { share } = await createSecret(page, { text: 'à durée choisie', expire: 'custom', at: when });
+  assertEq('à durée choisie', await readSecret(context, share), 'readable in the meantime');
+
+  await page.goto(`${BASE}/secrets.php`);
+  const id = new URL(share).searchParams.get('id');
+  // The instant travels in the element's datetime attribute; its text is
+  // whatever the reader's timezone makes of it.
+  const shown = await page.locator('article.secret').filter({ hasText: id }).first()
+    .locator('.facts time').nth(1).getAttribute('datetime');
+  assertEq(when.getTime(), new Date(shown).getTime(), 'the list holds the instant that was picked');
+});
+
+await test('a date already past never reaches the encryption', async () => {
+  // Two lines of defence, and both are exercised here: the input carries a
+  // "min", so the browser itself refuses to submit; and the script checks the
+  // instant before encrypting, for the browsers that render datetime-local as a
+  // plain text field and validate nothing.
+  await page.goto(`${BASE}/index.php`);
+  await page.fill('#secret', 'jamais chiffré');
+  await page.selectOption('#expire', 'custom');
+  const past = new Date(Date.now() - 86400000);
+  await page.fill('#expire-date', dateValue(past));
+  await page.fill('#expire-time', timeValue(past));
+
+  await page.click('#submit-btn');
+  await page.waitForTimeout(500);
+  assertTrue(!(await page.isVisible('#result')), 'the browser refuses the form outright');
+
+  // Same submission, with native validation out of the way.
+  await page.evaluate(() => { document.getElementById('create-form').noValidate = true; });
+  await page.click('#submit-btn');
+  await page.waitForSelector('#create-error:not(.hidden)', { timeout: 20000 });
+  const error = await page.textContent('#create-error');
+  assertTrue(error.includes('à venir'), `the visitor is told what to fix (got: ${error})`);
+  assertTrue(!(await page.isVisible('#result')), 'and still nothing was created');
+  // The fields are put back on a usable instant rather than left at fault.
+  assertTrue(
+    new Date(`${await page.inputValue('#expire-date')}T${await page.inputValue('#expire-time')}`).getTime() > Date.now(),
+    'the fields are reset to something usable',
+  );
+});

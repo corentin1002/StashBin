@@ -156,6 +156,7 @@ start_app() {
     fi
 
     podman run -d --name "$APP" --network "$NET" ${db_env[@]+"${db_env[@]}"} "$@" \
+        -e STASHBIN_MAIL_FROM=stashbin@example.org \
         -v "$REPO:/var/www/stashbin:ro,z" \
         -v "$VOL:/var/lib/stashbin:z" \
         "$image" >/dev/null || die "Could not start the container."
@@ -166,6 +167,11 @@ start_app() {
         sleep 0.25
         (( i == 60 )) && { podman logs --tail 20 "$APP" >&2; die "The application is not answering."; }
     done
+
+    # The image has no mail program: this one keeps the last message, and
+    # refuses a recipient the tests use for that.
+    podman exec -i "$APP" sh -c 'cat > /usr/sbin/sendmail && chmod 755 /usr/sbin/sendmail' \
+        < "$REPO/tests/fake-sendmail.sh" || die "Could not install the stand-in mail program."
 
     printf '%s\n' "$USER_PASS" | podman exec -i -u www-data "$APP" \
         php /var/www/stashbin/bin/user.php add "$USER_NAME" >/dev/null 2>&1 \
@@ -217,7 +223,7 @@ run_browser_suite() {
     # browsers consider secure. Without this, crypto.subtle is unavailable and
     # nothing can be encrypted.
     #
-    # The script is copied next to the dependencies: ES modules resolve by
+    # The scripts are copied next to the dependencies: ES modules resolve by
     # walking up the tree, and /app is mounted read-only.
     podman run --rm --network "container:$APP" \
         -v "$REPO:/app:ro,z" \
@@ -225,7 +231,7 @@ run_browser_suite() {
         -e "STASHBIN_USER=$USER_NAME" \
         -e "STASHBIN_PASS=$USER_PASS" \
         "$BROWSER_IMAGE" \
-        sh -c 'cp /app/tests/browser.test.mjs /opt/harness/ && node /opt/harness/browser.test.mjs'
+        sh -c 'cp -r /app/tests/browser.test.mjs /app/tests/browser /opt/harness/ && node /opt/harness/browser.test.mjs'
 }
 
 # ---------------------------------------------------------------------------

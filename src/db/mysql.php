@@ -70,7 +70,10 @@ return [
         // together, and each would add the same column. DDL cannot be rolled
         // back here, so a lock by name stands in for a transaction. It goes
         // away with the connection if anything below fails.
-        $pdo->query("SELECT GET_LOCK(CONCAT('stashbin:', DATABASE()), 30)")->fetchAll();
+        $locked = $pdo->query("SELECT GET_LOCK(CONCAT('stashbin:', DATABASE()), 30)")->fetchAll(PDO::FETCH_COLUMN);
+        if ((int) ($locked[0] ?? 0) !== 1) {
+            throw new RuntimeException('Another request is still updating the database schema.');
+        }
 
         // MariaDB has "IF NOT EXISTS" for an index, MySQL does not: asking the
         // catalogue is what both understand.
@@ -83,11 +86,30 @@ return [
             }
         };
 
+        // The same for a column. Says whether it had to be added.
+        $column = static function (string $on, string $name, string $definition) use ($pdo): bool {
+            $known = $pdo->prepare('SELECT COUNT(*) FROM information_schema.columns
+                                     WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?');
+            $known->execute([$on, $name]);
+            if ((int) $known->fetchColumn() !== 0) {
+                return false;
+            }
+            $pdo->exec("ALTER TABLE $on ADD COLUMN $name $definition");
+            return true;
+        };
+
         $pdo->exec('CREATE TABLE IF NOT EXISTS users (
             id INT UNSIGNED NOT NULL AUTO_INCREMENT,
             username VARCHAR(190) NOT NULL,
             pass_hash VARCHAR(255) NOT NULL,
             created BIGINT NOT NULL,
+            is_admin TINYINT NOT NULL DEFAULT 0,
+            disabled TINYINT NOT NULL DEFAULT 0,
+            last_login BIGINT NULL,
+            invite_hash CHAR(64) NULL,
+            invite_expires BIGINT NULL,
+            invite_by INT UNSIGNED NULL,
+            session_epoch INT UNSIGNED NOT NULL DEFAULT 0,
             PRIMARY KEY (id),
             UNIQUE KEY users_username (username)
         ) ' . $table);
@@ -112,7 +134,6 @@ return [
             pwd TINYINT NOT NULL DEFAULT 0,
             PRIMARY KEY (id),
             UNIQUE KEY pastes_seq (seq),
-            KEY pastes_owner (owner_id),
             CONSTRAINT pastes_owner FOREIGN KEY (owner_id) REFERENCES users (id) ON DELETE SET NULL
         ) ' . $table);
         // One row per access to a secret's payload. Deleting the secret for
@@ -130,10 +151,7 @@ return [
         ) ' . $table);
         // Filled in once, from the payloads already there; api.php writes it
         // from then on.
-        $known = $pdo->query("SELECT COUNT(*) FROM information_schema.columns
-                               WHERE table_schema = DATABASE() AND table_name = 'pastes' AND column_name = 'pwd'");
-        if ((int) $known->fetchColumn() === 0) {
-            $pdo->exec('ALTER TABLE pastes ADD COLUMN pwd TINYINT NOT NULL DEFAULT 0');
+        if ($column('pastes', 'pwd', 'TINYINT NOT NULL DEFAULT 0')) {
             $pdo->exec('UPDATE pastes SET pwd = 1 WHERE ' . $jsonBool('payload', '$.pwd') . ' = 1');
         }
         $index('pastes', 'pastes_by_owner', 'owner_id, created');
@@ -143,6 +161,20 @@ return [
         $index('pastes', 'pastes_by_expiry', 'gone, expires');
         $index('pastes', 'pastes_orphans', 'owner_id, expires');
 
+        // What an account needs to be managed from the interface: see sqlite.php,
+        // including for who becomes an administrator. The nested SELECT is there
+        // because MySQL will not read the table it is updating.
+        $column('users', 'disabled', 'TINYINT NOT NULL DEFAULT 0');
+        $column('users', 'last_login', 'BIGINT NULL');
+        $column('users', 'invite_hash', 'CHAR(64) NULL');
+        $column('users', 'invite_expires', 'BIGINT NULL');
+        $column('users', 'invite_by', 'INT UNSIGNED NULL');
+        $column('users', 'session_epoch', 'INT UNSIGNED NOT NULL DEFAULT 0');
+        if ($column('users', 'is_admin', 'TINYINT NOT NULL DEFAULT 0')) {
+            $pdo->exec('UPDATE users SET is_admin = 1
+                         WHERE (SELECT total FROM (SELECT COUNT(*) AS total FROM users) AS counted) = 1');
+        }
+
         // Failed sign-ins, for as long as they count against anyone.
         $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -150,6 +182,13 @@ return [
             at BIGINT NOT NULL,
             PRIMARY KEY (id),
             KEY login_attempts_by_bucket (bucket)
+        ) ' . $table);
+
+        // When a thing last happened: see milestone().
+        $pdo->exec('CREATE TABLE IF NOT EXISTS milestones (
+            name VARCHAR(32) NOT NULL,
+            at BIGINT NOT NULL,
+            PRIMARY KEY (name)
         ) ' . $table);
 
         $pdo->query("SELECT RELEASE_LOCK(CONCAT('stashbin:', DATABASE()))")->fetchAll();
@@ -167,4 +206,15 @@ return [
     'integer' => static fn (string $expression): string => "CAST($expression AS SIGNED)",
 
     'sequence' => 'seq',
+
+    'version' => static function (PDO $pdo): string {
+        $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
+        return stripos($version, 'mariadb') === false ? "MySQL $version" : "MariaDB $version";
+    },
+
+    'size' => static function (PDO $pdo): ?int {
+        $size = $pdo->query('SELECT SUM(data_length + index_length) FROM information_schema.tables
+                              WHERE table_schema = DATABASE()')->fetchColumn();
+        return $size === null ? null : (int) $size;
+    },
 ];
