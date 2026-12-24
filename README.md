@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 323 tests, a few minutes
+./tests/run.sh              # 327 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -80,8 +80,8 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 101 | Functions in `src/bootstrap.php`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 79 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Unit | 104 | Functions in `src/bootstrap.php`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| API | 80 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 52 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 23 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Browser | 68 | Real Chromium: end-to-end cryptography, interface journeys, language served |

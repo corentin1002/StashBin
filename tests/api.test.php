@@ -375,6 +375,16 @@ test('an ordinary secret survives several reads', function () use ($http, $token
     }
 });
 
+test('a browser with an unreadable name does not cost the secret', function () use ($http, $token) {
+    // The log is written after the secret is claimed: failing there destroyed
+    // it without anybody having seen it.
+    $id = $http->createSecret(['burn' => true], $token)->json()['id'];
+    $res = $http->request('GET', '/api.php?id=' . $id, null, ['User-Agent' => "Odd\xff\xfe" . str_repeat('é', 300)]);
+    assert_eq(200, $res->status, 'served all the same');
+    $agent = db()->query('SELECT agent FROM paste_reads WHERE paste_id = ' . db()->quote($id))->fetchColumn();
+    assert_contains('Odd??', (string) $agent, 'and logged as best it can be');
+});
+
 test('a single-use secret is served to exactly one of twenty simultaneous readers', function () use ($http, $token) {
     // Reading the row, serving it, then destroying it leaves a window a whole
     // request wide, and every reader arriving inside it used to receive a copy

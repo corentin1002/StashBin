@@ -258,7 +258,6 @@ final class Http
         }
         $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $headerSize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
-        curl_close($ch);
 
         $headers = [];
         foreach (explode("\r\n", substr($raw, 0, $headerSize)) as $line) {
@@ -303,7 +302,6 @@ final class Http
                 'body' => (string) curl_multi_getcontent($ch),
             ];
             curl_multi_remove_handle($multi, $ch);
-            curl_close($ch);
         }
         curl_multi_close($multi);
 

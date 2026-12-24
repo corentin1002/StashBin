@@ -491,8 +491,20 @@ function request_is_https(): bool
 // application preloading the link.
 function client_agent(): ?string
 {
-    $agent = trim((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
-    return $agent === '' ? null : mb_substr($agent, 0, 200);
+    return clean_agent((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+}
+
+// The header holds whatever bytes the reader sent. MariaDB refuses the ones that
+// are not UTF-8, and a refusal here comes after a single-use secret has been
+// claimed: it would be lost to a log entry. No mb_* function either — mbstring
+// is an extension a host may lack, and that cost just as much.
+function clean_agent(string $agent): ?string
+{
+    if (!preg_match('//u', $agent)) {
+        $agent = (string) preg_replace('/[^\x20-\x7E]/', '?', $agent);
+    }
+    preg_match('/^.{0,200}/us', trim($agent), $m);
+    return $m[0] === '' ? null : $m[0];
 }
 
 function start_session(): void

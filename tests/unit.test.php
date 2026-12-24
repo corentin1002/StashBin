@@ -634,6 +634,29 @@ test('an IPv6 client is counted by its network, not its address', function () {
 });
 
 // ---------------------------------------------------------------------------
+group('The browser a reader declares — clean_agent()');
+
+test('is kept to 200 characters, never cut in the middle of one', function () {
+    assert_eq('Mozilla/5.0', clean_agent('  Mozilla/5.0 '), 'an ordinary one is kept as it is');
+    assert_eq(str_repeat('é', 200), clean_agent(str_repeat('é', 300)), 'characters, not bytes');
+    assert_eq(null, clean_agent('   '), 'nothing declared, nothing recorded');
+});
+
+test('is always text the database accepts', function () {
+    assert_eq('Bad??Agent', clean_agent("Bad\xff\xfeAgent"), 'stray bytes replaced');
+});
+
+test('needs no extension the README does not ask for', function () {
+    // mbstring is absent from some hosts, and its absence only showed once a
+    // real browser opened a secret.
+    foreach (['src/*.php', 'src/*/*.php', 'public/*.php', 'bin/*.php'] as $pattern) {
+        foreach (glob(dirname(__DIR__) . "/$pattern") as $file) {
+            assert_true(!preg_match('/\bmb_\w+\(/', file_get_contents($file)), basename($file) . ' calls no mb_* function');
+        }
+    }
+});
+
+// ---------------------------------------------------------------------------
 group('Credentials — verify_credentials()');
 
 $account = static function (string $name, string $hash): void {
