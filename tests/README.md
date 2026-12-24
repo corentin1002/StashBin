@@ -79,4 +79,6 @@ A test set that never fails proves nothing. This one has been validated by mutat
 
 That last one deserves a word: it is exactly the regression the first translation produced. `showError()` rested on `err.message === 'introuvable'`, which stopped working the moment the message could be in English. The contract is now the `code` field, and a browser test checks it.
 
+The fixes that followed the December 2026 audit went through the same exercise: thirty-seven more regressions, one or more per fix. One slipped by at first — a schema never migrated — and what it revealed was worse than itself: a suite that crashed outright exited with `0`, and counted as passed.
+
 It is worth repeating the exercise after adding a feature: break it deliberately and check that at least one test notices.

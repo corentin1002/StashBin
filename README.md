@@ -86,7 +86,7 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 | Open instance | 23 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Browser | 68 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
-The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: twenty-eight regressions deliberately introduced into the code, twenty-eight caught. See [`tests/README.md`](tests/README.md).
+The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: sixty-five regressions deliberately introduced into the code, sixty-five caught. See [`tests/README.md`](tests/README.md).
 
 ### With PHP alone
 
