@@ -598,6 +598,17 @@ await test('the header navigates between creation and inventory', async () => {
   assertEq(1, await page.locator('#create-form').count(), 'back on the creation form');
 });
 
+await test('the sign-out button closes the session', async () => {
+  const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
+  const p = await own.newPage();
+  await login(p);
+  await p.click('nav.actions button');
+  await p.waitForURL('**/login.php*');
+  await p.goto(`${BASE}/index.php`);
+  assertTrue(p.url().includes('login.php'), 'creation asks to sign in again');
+  await own.close();
+});
+
 await test('a secret just created heads the list, never read', async () => {
   const { share } = await createSecret(page, { text: 'à inventorier' });
   const id = idOf(share);

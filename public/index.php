@@ -30,11 +30,14 @@ $expirations = config()['expirations'];
     <p class="muted"><?= t_html('create.logged_in', [
         '{user}' => '<strong>' . e($user['username']) . '</strong>',
     ]) ?></p>
-    <!-- Links, not buttons: these navigate, and a middle click or a new tab
-         must keep working. Only their appearance is that of a button. -->
+    <!-- A link where it navigates, so that a middle click or a new tab keeps
+         working; a form where it changes something. Both look the same. -->
     <nav class="actions">
       <a class="btn" href="secrets.php<?= e(lang_param()) ?>"><?= e(t('create.my_secrets')) ?></a>
-      <a class="btn" href="logout.php<?= e(lang_param()) ?>"><?= e(t('create.logout')) ?></a>
+      <form method="post" action="logout.php<?= e(lang_param()) ?>">
+        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+        <button type="submit" class="quiet"><?= e(t('create.logout')) ?></button>
+      </form>
     </nav>
     <?php else: ?>
     <p class="muted"><?= e(t('create.no_auth_notice')) ?></p>

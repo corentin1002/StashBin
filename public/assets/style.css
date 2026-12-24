@@ -113,6 +113,8 @@ button { margin-top: 1.25rem; color: #fff; background: var(--accent); }
 }
 
 .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+.actions form { margin: 0; }
+.actions button { margin-top: 0; }
 
 /* A tap leaves the hovered shade stuck on the button until something else is
    touched: there is no pointer to move away. */

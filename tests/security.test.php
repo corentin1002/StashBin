@@ -163,8 +163,17 @@ test('signing out closes the session', function () use ($base, $user, $pass) {
     $c = new Http($base);
     $c->login($user, $pass);
     assert_eq(200, $c->get('/index.php')->status, 'session open');
-    $c->get('/logout.php');
+    $c->post('/logout.php', ['csrf' => $c->csrfToken()]);
     assert_eq(302, $c->get('/index.php')->status, 'session closed');
+});
+
+test('nobody can be signed out by a link, or by another site', function () use ($base, $user, $pass) {
+    $c = new Http($base);
+    $c->login($user, $pass);
+    $c->get('/logout.php');
+    assert_eq(200, $c->get('/index.php')->status, 'following a link changes nothing');
+    $c->post('/logout.php', ['csrf' => str_repeat('0', 64)]);
+    assert_eq(200, $c->get('/index.php')->status, 'nor does a form without the right token');
 });
 
 $forgive = static fn () => db()->exec('DELETE FROM login_attempts');
