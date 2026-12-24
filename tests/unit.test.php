@@ -371,6 +371,19 @@ test('keeps a secret expiring on the very second', function () use ($seed, $exis
     assert_true($exists('purge-limite'), 'the bound is exclusive');
 });
 
+test('looks expired secrets up instead of reading the whole table', function () {
+    // The table holds the ciphertexts: going through it on every creation gets
+    // slower with every secret stored, however few have expired.
+    foreach ([
+        "UPDATE pastes SET payload = '' WHERE expires IS NOT NULL AND expires < 1 AND gone IS NULL AND owner_id IS NOT NULL",
+        'DELETE FROM pastes WHERE expires IS NOT NULL AND expires < 1 AND owner_id IS NULL',
+    ] as $sql) {
+        $plan = implode(' / ', array_column(db()->query("EXPLAIN QUERY PLAN $sql")->fetchAll(), 'detail'));
+        assert_matches('/SEARCH pastes USING (COVERING )?INDEX .*expires</', $plan, 'found by date');
+        assert_not_contains('SCAN pastes', $plan, 'no full read');
+    }
+});
+
 test('an owned secret leaves a headstone instead of a hole', function () use ($exists) {
     // Its creator has a list to look at: the row stays so that it can say what
     // became of the secret, stripped of the ciphertext.

@@ -119,6 +119,10 @@ return [
         ) ' . $table);
         $index('paste_reads', 'paste_reads_by_reader', 'ip, at');
 
+        // What purge_expired() looks for, on every creation: see sqlite.php.
+        $index('pastes', 'pastes_by_expiry', 'gone, expires');
+        $index('pastes', 'pastes_orphans', 'owner_id, expires');
+
         // Failed sign-ins, for as long as they count against anyone.
         $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

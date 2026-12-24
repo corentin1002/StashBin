@@ -87,6 +87,12 @@ return [
             }
         }
 
+        // What purge_expired() looks for, on every creation: secrets still alive
+        // past their time, then ownerless ones. Without these it read the whole
+        // table, ciphertexts included, since the date is stored after them.
+        $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_expiry ON pastes (gone, expires)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_orphans ON pastes (owner_id, expires)');
+
         // Failed sign-ins, for as long as they count against anyone.
         $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
