@@ -37,8 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $user = verify_credentials($username, $_POST['password'] ?? '');
             if ($user !== null) {
                 release_login_attempt($attempt);
-                session_regenerate_id(true);
-                $_SESSION['user_id'] = $user['id'];
+                open_session($user);
                 header('Location: index.php' . lang_param());
                 exit;
             }

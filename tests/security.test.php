@@ -136,6 +136,29 @@ test('the session identifier changes on sign-in (anti-fixation)', function () us
     assert_true($m1[1] !== $m2[1], 'identifier regenerated after authentication');
 });
 
+test('changing a password closes the sessions opened with the old one', function () use ($base) {
+    $name = 'change-de-mot-de-passe';
+    $set = static fn (string $password) => db()->prepare('UPDATE users SET pass_hash = ? WHERE username = ?')
+        ->execute([password_hash($password, PASSWORD_DEFAULT), $name]);
+    db()->prepare('DELETE FROM users WHERE username = ?')->execute([$name]);
+    db()->prepare('INSERT INTO users (username, pass_hash, created) VALUES (?, ?, ?)')->execute([$name, 'x', time()]);
+    $set('the old password');
+
+    $thief = new Http($base);
+    $csrf = $thief->login($name, 'the old password');
+    assert_eq(200, $thief->get('/index.php')->status, 'session open');
+
+    $set('the new password');
+    assert_eq(302, $thief->get('/index.php')->status, 'the pages no longer know it');
+    assert_eq(401, $thief->createSecret([], $csrf)->status, 'nor does the API');
+
+    $owner = new Http($base);
+    $owner->login($name, 'the new password');
+    assert_eq(200, $owner->get('/index.php')->status, 'the new password opens a session as usual');
+    db()->prepare('DELETE FROM users WHERE username = ?')->execute([$name]);
+    assert_eq(302, $owner->get('/index.php')->status, 'and a deleted account has none');
+});
+
 test('signing out closes the session', function () use ($base, $user, $pass) {
     $c = new Http($base);
     $c->login($user, $pass);

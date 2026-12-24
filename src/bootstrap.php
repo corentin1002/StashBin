@@ -441,15 +441,39 @@ function auth_enabled(): bool
     return auth_required(config());
 }
 
+// What ties a session to the password that opened it. A digest of the stored
+// hash rather than the hash itself, which has no business in a session file.
+function session_fingerprint(string $passHash): string
+{
+    return hash('sha256', $passHash);
+}
+
+// Turns the current session into one that belongs to this account. A new
+// identifier, so that one planted before signing in is worth nothing after.
+function open_session(array $user): void
+{
+    start_session();
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = $user['id'];
+    $_SESSION['fingerprint'] = session_fingerprint($user['pass_hash']);
+}
+
+// Changing a password has to put out whoever was using the old one: a session
+// opened under it stops being recognised, on every machine at once.
 function current_user(): ?array
 {
     start_session();
     if (empty($_SESSION['user_id'])) {
         return null;
     }
-    $stmt = db()->prepare('SELECT id, username FROM users WHERE id = ?');
+    $stmt = db()->prepare('SELECT id, username, pass_hash FROM users WHERE id = ?');
     $stmt->execute([$_SESSION['user_id']]);
-    return $stmt->fetch() ?: null;
+    $user = $stmt->fetch();
+    $stmt->closeCursor();
+    if (!$user || !hash_equals(session_fingerprint($user['pass_hash']), (string) ($_SESSION['fingerprint'] ?? ''))) {
+        return null;
+    }
+    return ['id' => $user['id'], 'username' => $user['username']];
 }
 
 // The right to create and delete a secret. With authentication disabled there
