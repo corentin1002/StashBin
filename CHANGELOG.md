@@ -51,6 +51,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Security headers: strict CSP, `X-Content-Type-Options`, `Referrer-Policy`, `HttpOnly`/`SameSite` cookies.
 - English `README.md` with a French translation alongside it in `README.fr.md`, kept in step by three consistency tests (identical section structure, identical announced test counts, mutual links).
 - The inventory is shown fifty entries at a time (`secrets_per_page`), and asks the database for the accesses of a whole page at once instead of once per entry.
+- The test suites and the test bench's journey run on GitHub for every pull request, through the same commands as locally.
 
 ### Fixed
 

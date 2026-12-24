@@ -46,6 +46,10 @@ The language is **set explicitly on both sides**: the Chromium context through `
 
 To test the fallback itself, build a silent client: `new Http($base, language: null)` sends no language header at all. Tests that check a translation additionally open their own Chromium context, without a session, otherwise `login.php` would redirect to the creation page.
 
+## On GitHub
+
+`.github/workflows/tests.yml` plays these suites on every pull request — SQLite, MariaDB, nginx, and the oldest and newest PHP — along with the test bench's own journey (`containers/stashbin.sh test`), which the runner does not cover.
+
 ## Two design points
 
 **The browser shares the application container's network namespace.** `crypto.subtle` only exists in a "secure context": HTTPS, or a loopback origin. By serving the application on `127.0.0.1` from the browser's point of view, we get a secure context without making a certificate or passing Chromium a bypass flag. It is also the concrete demonstration that **HTTPS is not advice but a condition of operation**: without a secure context, StashBin cannot encrypt anything at all.
