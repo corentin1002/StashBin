@@ -66,6 +66,12 @@ return [
     // A new table is created whole; what was added to a table afterwards also
     // goes through $index below, for the databases that already had it.
     'migrate' => static function (PDO $pdo) use ($table, $jsonBool): void {
+        // One migration at a time: the first requests after an update arrive
+        // together, and each would add the same column. DDL cannot be rolled
+        // back here, so a lock by name stands in for a transaction. It goes
+        // away with the connection if anything below fails.
+        $pdo->query("SELECT GET_LOCK(CONCAT('stashbin:', DATABASE()), 30)")->fetchAll();
+
         // MariaDB has "IF NOT EXISTS" for an index, MySQL does not: asking the
         // catalogue is what both understand.
         $index = static function (string $on, string $name, string $columns) use ($pdo): void {
@@ -145,6 +151,8 @@ return [
             PRIMARY KEY (id),
             KEY login_attempts_by_bucket (bucket)
         ) ' . $table);
+
+        $pdo->query("SELECT RELEASE_LOCK(CONCAT('stashbin:', DATABASE()))")->fetchAll();
     },
 
     // JSON_EXTRACT() returns JSON, so a boolean comes back as the text "true"

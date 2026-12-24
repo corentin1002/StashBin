@@ -476,8 +476,25 @@ test('the password flag of the secrets already stored is read from their payload
     );
 });
 
+test('an up-to-date database is recognised, and an older one is not', function () use ($legacy) {
+    $pdo = $legacy();
+    assert_true(!schema_ready($pdo), 'the original schema needs migrating');
+    migrate_schema($pdo);
+    assert_true(schema_ready($pdo), 'and no longer does afterwards');
+    assert_true(!schema_ready(new PDO('sqlite::memory:')), 'an empty database does too');
+});
+
+test('a migration that fails leaves the database as it was', function () use ($legacy) {
+    $pdo = $legacy();
+    // Something in the way of the last table: everything before it must go.
+    $pdo->exec('CREATE VIEW login_attempts AS SELECT 1 AS x');
+    assert_throws(fn () => migrate_schema($pdo), 'the failure is reported');
+    $cols = array_column($pdo->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
+    assert_eq(['id', 'payload', 'burn', 'delete_hash', 'created', 'expires'], $cols, 'no half-migrated table');
+});
+
 test('migrating a second time changes nothing', function () use ($legacy) {
-    // db() calls it on every request: it has to be harmless once it is done.
+    // Two requests can both find the schema out of date and queue up for it.
     $pdo = $legacy();
     migrate_schema($pdo);
     $before = $pdo->query('PRAGMA table_info(pastes)')->fetchAll();

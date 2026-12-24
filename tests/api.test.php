@@ -657,6 +657,32 @@ foreach (['PUT', 'DELETE', 'PATCH'] as $method) {
 }
 
 // ---------------------------------------------------------------------------
+group('Updating an instance that is already in use');
+
+test('the first requests after an update migrate the database once, together, and lose nothing', function () use ($http, $token) {
+    $id = $http->createSecret(['payload' => [
+        'v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 1, 'ct' => 'KEPT',
+    ]], $token)->json()['id'];
+
+    // Back to the previous version's schema.
+    $on = db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' ON pastes' : '';
+    foreach (['pastes_by_owner', 'pastes_by_expiry', 'pastes_orphans'] as $index) {
+        db()->exec("DROP INDEX $index$on");
+    }
+    db()->exec('ALTER TABLE pastes DROP COLUMN pwd');
+    db()->exec('DROP TABLE login_attempts');
+    assert_true(!schema_ready(db()), 'an older database');
+
+    foreach ($http->parallelGet('/api.php?id=' . $id, 12) as $r) {
+        assert_eq(200, $r['status'], 'every simultaneous request is served: ' . $r['body']);
+        assert_contains('KEPT', $r['body'], 'with the secret intact');
+    }
+    assert_true(schema_ready(db()), 'the schema is up to date');
+    $flag = db()->query('SELECT pwd FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
+    assert_eq(1, (int) $flag, 'and the password flag was recovered from the payload');
+});
+
+// ---------------------------------------------------------------------------
 group('Language of the response');
 
 test('an error carries a stable code and a translated message', function () use ($http) {

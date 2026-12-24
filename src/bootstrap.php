@@ -84,9 +84,28 @@ function db(): PDO
     static $pdo = null;
     if ($pdo === null) {
         $pdo = db_driver()['connect'](db_settings(config()['db']));
-        migrate_schema($pdo);
+        if (!schema_ready($pdo)) {
+            migrate_schema($pdo);
+        }
     }
     return $pdo;
+}
+
+// Whether migrate_schema() has already been through, asked with a single query
+// that reads nothing. Creating tables "if they do not exist" is cheap in a file,
+// but over a network it is a round trip and a lock for each, on every request.
+//
+// The question names what the migration adds LAST: finding that means all the
+// rest is there. Whoever adds something to the schema has to add it before, and
+// have this look for it.
+function schema_ready(PDO $pdo): bool
+{
+    try {
+        $pdo->query('SELECT p.pwd, a.bucket FROM pastes p, login_attempts a LIMIT 0')->closeCursor();
+        return true;
+    } catch (PDOException) {
+        return false;
+    }
 }
 
 // Creates what is missing, on an empty database as well as on one that predates
