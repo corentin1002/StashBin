@@ -236,6 +236,8 @@ tr:last-child td { border-bottom: none; }
 td.stamp { font-family: ui-monospace, monospace; }
 td.agent { min-width: 16rem; white-space: normal; color: var(--muted); }
 
+.pager { align-items: center; margin-top: 1.5rem; }
+
 /* The sweep sits above the list, where what it clears is in view. */
 .sweep { margin: 0; }
 .sweep button { margin-top: 0; }

@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 315 tests, a few minutes
+./tests/run.sh              # 320 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -82,7 +82,7 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 |---|--:|---|
 | Unit | 99 | Functions in `src/bootstrap.php`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
 | API | 78 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 47 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| Security | 52 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 23 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Browser | 68 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
@@ -207,6 +207,7 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `trust_proxy` | `false` | Whether `X-Forwarded-For` and `X-Forwarded-Proto` may be believed. Turn it on **only** behind a proxy you control — and do turn it on there, or the session cookie loses its `Secure` flag and every access is logged as the proxy's |
 | `access_log_max` | `100` | Accesses recorded per secret, after which later ones are dropped. Anyone holding a link can cause a row to be written |
 | `access_log_days` | `90` | Days a reader's IP address and browser are kept; the date and the outcome stay. `null` keeps them as long as the entry |
+| `secrets_per_page` | `50` | Entries shown at a time in a creator's inventory |
 | `login_max_failures` / `login_max_failures_account` | `10` / `50` | Failed sign-ins tolerated from one address, and against one account whatever the address, before the next ones get a `429`. Behind a proxy, set `trust_proxy` too, or all visitors share one count |
 | `login_window` | `900` | How long a failed sign-in counts, in seconds |
 | `default_locale` | `en` | Language served when the browser's is not translated |

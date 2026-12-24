@@ -51,6 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Redirect after the write, so that reloading the page does not replay it.
     $query = array_filter([
         'lang' => isset($_GET['lang']) ? locale() : null,
+        'page' => (int) field($_GET, 'page') > 1 ? (string) (int) field($_GET, 'page') : null,
         'done' => $done,
         'n' => $swept > 0 ? (string) $swept : null,
     ]);
@@ -75,47 +76,86 @@ if ($done === 'cleared') {
 purge_expired();
 forget_readers();
 
-// Only served reads count towards "read n times": a replayed link that found
-// nothing is an event of its own, and it belongs in the log, not in the tally.
+// Entries whose secret is gone — expired, deleted or read once. They pile up on
+// their own as secrets expire, hence the sweep, which takes them all away
+// whatever page is being looked at.
 $stmt = db()->prepare(
-    // Columns named one by one rather than "p.*": the payload is the one thing
-    // this page has no use for, and hundreds of ciphertexts would be read into
-    // memory to display a list of dates.
-    //
-    // "pwd" repeats a flag the payload carries in the clear — the reader has to
-    // be told before being asked for a password. Lifting it out of there meant
-    // reading every ciphertext to draw a list of dates; the copy says nothing
-    // more, and is wiped along with the payload.
-    //
-    // "read_count" rather than the "reads" this once was: MariaDB reserves that
-    // word, and a query is not worth quoting identifiers over.
-    'SELECT p.id, p.burn, p.created, p.expires, p.gone, p.gone_cause, p.pwd,
-            COUNT(r.id) AS read_count
-       FROM pastes p LEFT JOIN paste_reads r ON r.paste_id = p.id AND r.outcome = ?
-      WHERE p.owner_id = ?
-      GROUP BY p.id
-      ORDER BY p.created DESC, p.' . sql('sequence') . ' DESC'
+    'SELECT COUNT(*) AS total, COUNT(gone) AS finished FROM pastes WHERE owner_id = ?'
 );
-$stmt->execute(['served', $user['id']]);
+$stmt->execute([$user['id']]);
+['total' => $total, 'finished' => $finished] = $stmt->fetch();
+$stmt->closeCursor();
+
+// A page past the end shows the last one: deleting the only entry of a page, or
+// sweeping, must not land on an empty list.
+$perPage = max(1, (int) (config()['secrets_per_page'] ?? 50));
+$pages = max(1, (int) ceil($total / $perPage));
+$page = min($pages, max(1, (int) field($_GET, 'page')));
+
+// Columns named one by one rather than "*": the payload is the one thing this
+// page has no use for. "pwd" repeats a flag the payload carries in the clear —
+// the reader has to be told before being asked for a password. Lifting it out
+// of there meant reading every ciphertext to draw a list of dates; the copy
+// says nothing more, and is wiped along with the payload.
+//
+// Bound as numbers rather than passed to execute(), which hands every parameter
+// over as text: quoted, a LIMIT is a syntax error on MySQL.
+$stmt = db()->prepare(
+    'SELECT id, burn, created, expires, gone, gone_cause, pwd FROM pastes
+      WHERE owner_id = ?
+      ORDER BY created DESC, ' . sql('sequence') . ' DESC
+      LIMIT ? OFFSET ?'
+);
+$stmt->bindValue(1, $user['id'], PDO::PARAM_INT);
+$stmt->bindValue(2, $perPage, PDO::PARAM_INT);
+$stmt->bindValue(3, ($page - 1) * $perPage, PDO::PARAM_INT);
+$stmt->execute();
 $secrets = $stmt->fetchAll();
 
-// Bounded like the writing side, and for databases written before it was:
-// an entry flooded by a stranger must not turn its owner's page into a
-// thousand rows of their user agent.
-//
-// The cap is bound as a number rather than passed to execute(), which hands
-// every parameter over as text: quoted, a LIMIT is a syntax error on MySQL
-// the moment the statement is prepared by PDO rather than by the server.
-$logs = db()->prepare(
-    'SELECT at, outcome, ip, agent FROM paste_reads WHERE paste_id = ? ORDER BY at DESC LIMIT ?'
-);
-$logs->bindValue(2, (int) config()['access_log_max'], PDO::PARAM_INT);
+// Everything known about the accesses to the entries of this page, in two
+// queries rather than one per entry: over a network, those add up.
+$readCounts = [];
+$accessesOf = [];
+if ($secrets !== []) {
+    $ids = array_column($secrets, 'id');
+    $marks = implode(', ', array_fill(0, count($ids), '?'));
 
-// Entries whose secret is gone — expired, deleted or read once. They pile up on
-// their own as secrets expire, hence the sweep.
-$finished = count(array_filter($secrets, static fn (array $s): bool => $s['gone'] !== null));
+    // Only served reads count towards "read n times": a replayed link that
+    // found nothing is an event of its own, and it belongs in the log.
+    //
+    // "read_count" rather than "reads": MariaDB reserves that word, and a query
+    // is not worth quoting identifiers over.
+    $stmt = db()->prepare(
+        "SELECT paste_id, COUNT(*) AS read_count FROM paste_reads
+          WHERE outcome = 'served' AND paste_id IN ($marks) GROUP BY paste_id"
+    );
+    $stmt->execute($ids);
+    $readCounts = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+
+    // Bounded like the writing side, and for databases written before it was:
+    // an entry flooded by a stranger must not turn its owner's page into a
+    // thousand rows of their user agent.
+    $stmt = db()->prepare(
+        "SELECT paste_id, at, outcome, ip, agent FROM (
+             SELECT paste_id, at, outcome, ip, agent, id,
+                    ROW_NUMBER() OVER (PARTITION BY paste_id ORDER BY at DESC, id DESC) AS place
+               FROM paste_reads WHERE paste_id IN ($marks)
+         ) AS ranked
+          WHERE place <= " . sql('integer', '?') . '
+          ORDER BY at DESC, id DESC'
+    );
+    $stmt->execute([...$ids, config()['access_log_max']]);
+    foreach ($stmt->fetchAll() as $access) {
+        $accessesOf[$access['paste_id']][] = $access;
+    }
+}
 
 $csrf = csrf_token();
+
+// A page of this list, keeping the language it is being read in.
+$pageLink = static fn (int $n): string
+    => 'secrets.php?' . http_build_query(['page' => $n]) . lang_param('&');
+$here = $pageLink($page);
 ?>
 <!doctype html>
 <html lang="<?= e(locale()) ?>">
@@ -156,7 +196,7 @@ $csrf = csrf_token();
 
   <?php foreach ($secrets as $secret): ?>
   <?php
-    $reads = (int) $secret['read_count'];
+    $reads = (int) ($readCounts[$secret['id']] ?? 0);
     if ($secret['gone'] !== null) {
         $state = t('secrets.state_' . ($secret['gone_cause'] ?? 'deleted'));
     } elseif ($reads === 0) {
@@ -166,9 +206,7 @@ $csrf = csrf_token();
     } else {
         $state = t('secrets.state_read_many', ['count' => $reads]);
     }
-    $logs->bindValue(1, $secret['id']);
-    $logs->execute();
-    $accesses = $logs->fetchAll();
+    $accesses = $accessesOf[$secret['id']] ?? [];
   ?>
   <article class="secret<?= $secret['gone'] !== null ? ' gone' : '' ?>">
     <!-- The identifier is all there is to name an entry by: nothing describes
@@ -229,7 +267,7 @@ $csrf = csrf_token();
       <?php endif; ?>
     </details>
 
-    <form method="post" action="secrets.php<?= e(lang_param()) ?>">
+    <form method="post" action="<?= e($here) ?>">
       <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
       <input type="hidden" name="id" value="<?= e($secret['id']) ?>">
       <?php if ($secret['gone'] === null): ?>
@@ -240,6 +278,18 @@ $csrf = csrf_token();
     </form>
   </article>
   <?php endforeach; ?>
+
+  <?php if ($pages > 1): ?>
+  <nav class="actions pager">
+    <?php if ($page > 1): ?>
+    <a class="btn" rel="prev" href="<?= e($pageLink($page - 1)) ?>"><?= e(t('secrets.newer')) ?></a>
+    <?php endif; ?>
+    <span class="muted"><?= e(t('secrets.page', ['page' => $page, 'pages' => $pages])) ?></span>
+    <?php if ($page < $pages): ?>
+    <a class="btn" rel="next" href="<?= e($pageLink($page + 1)) ?>"><?= e(t('secrets.older')) ?></a>
+    <?php endif; ?>
+  </nav>
+  <?php endif; ?>
 </main>
 <script src="assets/stashbin.js"></script>
 </body>

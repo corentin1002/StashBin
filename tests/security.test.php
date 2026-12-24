@@ -426,6 +426,87 @@ test('the access log records the address the server saw, not the one claimed', f
 });
 
 // ---------------------------------------------------------------------------
+group('An inventory longer than a page');
+
+// An account of its own, seeded directly: the entries the other tests left
+// behind would make every count below a guess.
+$librarianName = 'inventaire-long';
+db()->prepare('DELETE FROM users WHERE username = ?')->execute([$librarianName]);
+db()->prepare('INSERT INTO users (username, pass_hash, created) VALUES (?, ?, ?)')
+    ->execute([$librarianName, password_hash('motdepasselong', PASSWORD_DEFAULT), time()]);
+$librarianId = (int) db()->lastInsertId();
+$perPage = config()['secrets_per_page'];
+$insert = db()->prepare('INSERT INTO pastes (id, payload, burn, delete_hash, created, owner_id) VALUES (?, ?, 0, ?, ?, ?)');
+// All in the same second: insertion order alone has to tell them apart.
+for ($i = 1; $i <= $perPage + 2; $i++) {
+    $insert->execute([sprintf('longlist%04d', $i), '{}', 'h', 1_700_000_000, $librarianId]);
+}
+$librarian = new Http($base);
+$librarian->login($librarianName, 'motdepasselong');
+$listed = static function (string $path) use ($librarian): array {
+    preg_match_all('/<h2 class="ident">([^<]+)</', $librarian->get($path)->body, $m);
+    return $m[1];
+};
+
+test('every entry appears on exactly one page, newest first', function () use ($listed, $perPage) {
+    $first = $listed('/secrets.php');
+    $second = $listed('/secrets.php?page=2');
+    assert_eq($perPage, count($first), 'a full first page');
+    assert_eq(['longlist0002', 'longlist0001'], $second, 'the oldest two on the second');
+    assert_eq(sprintf('longlist%04d', $perPage + 2), $first[0], 'the newest heads the list');
+    assert_eq([], array_intersect($first, $second), 'nothing shown twice');
+});
+
+test('a page number that makes no sense still shows entries', function () use ($listed, $perPage) {
+    assert_eq(2, count($listed('/secrets.php?page=99')), 'past the end: the last page');
+    foreach (['0', '-3', 'abc', '1e9999', ''] as $page) {
+        assert_true(count($listed('/secrets.php?page=' . $page)) > 0, "\"$page\" shows a page");
+    }
+    assert_eq($perPage, count($listed('/secrets.php?page[]=2')), 'an array is no page number');
+});
+
+test('reads and accesses are attributed to the right entry', function () use ($librarian) {
+    // Recent dates: the readers of old accesses are forgotten.
+    $log = db()->prepare("INSERT INTO paste_reads (paste_id, at, outcome, ip, agent) VALUES (?, ?, ?, '192.0.2.1', ?)");
+    $log->execute(['longlist0001', time() - 90, 'served', 'Agent-One']);
+    $log->execute(['longlist0002', time() - 80, 'served', 'Agent-Two-A']);
+    $log->execute(['longlist0002', time() - 70, 'served', 'Agent-Two-B']);
+    $log->execute(['longlist0002', time() - 60, 'gone', 'Agent-Two-C']);
+
+    [, $two, $one] = explode('<article', $librarian->get('/secrets.php?page=2')->body);
+    assert_contains('Consulté une fois', $one, 'one read');
+    assert_contains('Agent-One', $one, 'its reader');
+    assert_not_contains('Agent-Two', $one, 'and nobody else\'s');
+    assert_contains('Consulté 2 fois', $two, 'a replayed link is not a read');
+    assert_true(strpos($two, 'Agent-Two-C') < strpos($two, 'Agent-Two-A'), 'latest access first');
+});
+
+test('a log flooded before it was capped is cut on display, for that entry alone', function () use ($librarian) {
+    $max = config()['access_log_max'];
+    db()->beginTransaction();
+    $log = db()->prepare("INSERT INTO paste_reads (paste_id, at, outcome, agent) VALUES ('longlist0002', ?, 'gone', 'Flood')");
+    for ($i = 0; $i < $max + 20; $i++) {
+        $log->execute([time() + $i]);
+    }
+    db()->commit();
+    $page = $librarian->get('/secrets.php?page=2')->body;
+    assert_eq($max, substr_count($page, '>Flood<'), 'no more rows than the cap');
+    assert_contains('Agent-One', $page, 'the other entry keeps its own');
+});
+
+test('acting on an entry comes back to the page it was on', function () use ($librarian) {
+    $page = $librarian->get('/secrets.php?page=2')->body;
+    preg_match('/name="csrf" value="([^"]+)"/', $page, $m);
+    assert_contains('action="secrets.php?page=2"', $page, 'the form knows its page');
+    $res = $librarian->post('/secrets.php?page=2', ['csrf' => $m[1], 'id' => 'longlist0001', 'action' => 'delete']);
+    assert_contains('page=2', (string) $res->header('Location'), 'sent back there');
+    assert_contains('(1 terminés)', $librarian->get('/secrets.php')->body, 'and the sweep counts it from any page');
+});
+
+db()->prepare('DELETE FROM pastes WHERE owner_id = ?')->execute([$librarianId]);
+db()->prepare('DELETE FROM users WHERE id = ?')->execute([$librarianId]);
+
+// ---------------------------------------------------------------------------
 group('Injection');
 
 test('an identifier containing SQL does not disturb the query', function () use ($http) {

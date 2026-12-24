@@ -89,6 +89,9 @@ return [
     'login_max_failures_account' => 50,
     'login_window' => 900,
 
+    // Entries shown at a time in a creator's inventory.
+    'secrets_per_page' => 50,
+
     // Lifetimes on offer (key => seconds, null = unlimited).
     'expirations' => [
         '1h'    => 3600,
