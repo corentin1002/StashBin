@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 299 tests, quelques minutes
+./tests/run.sh              # 305 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -81,10 +81,10 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 | Suite | Tests | Portée |
 |---|--:|---|
 | Unitaire | 97 | Fonctions de `src/bootstrap.php` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 68 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| API | 71 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
 | Sécurité | 47 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
-| Instance ouverte | 22 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
-| Navigateur | 65 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Instance ouverte | 23 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
+| Navigateur | 67 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble a été éprouvé par mutation : vingt-huit régressions introduites volontairement dans le code, vingt-huit détectées. Voir [`tests/README.md`](tests/README.md).
 
@@ -289,7 +289,8 @@ containers/         banc d'essai multi-versions (voir containers/README.md)
 public/             document root : pages, API, assets
 ├── index.php       création de secret (authentifié)
 ├── view.php        lecture publique
-├── api.php         API JSON (création, lecture, suppression)
+├── api.php         API JSON (création, lecture)
+├── delete.php      page de confirmation derrière le lien de suppression
 ├── secrets.php     inventaire du créateur : états et journal des accès
 ├── login.php       connexion
 └── assets/         chiffrement WebCrypto + styles
@@ -314,7 +315,7 @@ data/               base SQLite (créée automatiquement ; inutilisée sur serve
 
 - Le serveur ne voit **jamais** le contenu en clair, la clé, ni le mot de passe optionnel.
 - Créer un secret exige un compte ; lire n'exige que le lien (+ mot de passe éventuel).
-- Supprimer exige d'être connecté **et**, soit de posséder le jeton remis au créateur, soit d'être le propriétaire du secret. L'un ne vaut jamais l'autre : un lien de suppression qui fuit est inutilisable par un inconnu, et un inconnu connecté ne peut pas supprimer ce qui ne lui appartient pas.
+- Supprimer exige d'être connecté **et**, soit de posséder le jeton remis au créateur, soit d'être le propriétaire du secret. L'un ne vaut jamais l'autre : un lien de suppression qui fuit est inutilisable par un inconnu, et un inconnu connecté ne peut pas supprimer ce qui ne lui appartient pas. Ouvrir le lien de suppression ne supprime rien : il mène à une page avec un bouton, et le jeton voyage derrière le `#`, si bien que ni un aperçu de lien ni un journal d'accès ne s'en emparent.
 - Ces deux dernières règles tombent — et seulement elles — si l'exploitant met `'auth' => false` : c'est un choix explicite, jamais le défaut livré.
 - **Ce que le serveur sait**, et il vaut mieux le savoir : quel compte a créé quel secret, et pour chaque accès la date, l'adresse IP du lecteur telle que vue par le serveur web, et le navigateur qu'il déclare. Rien ne décrit le contenu — pas même une étiquette — et ce journal existe pour répondre à « est-ce qu'il l'a lu ? ». Il vit tant que l'entrée reste dans la liste de son créateur. Une instance sans authentification n'enregistre rien de tout ça : ni propriétaire, ni journal.
 - Un secret à usage unique est revendiqué par une écriture conditionnelle avant d'être servi, pour que des lecteurs simultanés ne puissent pas en repartir chacun avec une copie.

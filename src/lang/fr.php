@@ -53,6 +53,16 @@ return [
     'view.burned_notice'     => '⚠️ Ce secret vient d\'être détruit : cette page est la seule copie. Il ne sera plus accessible.',
     'view.copy_content'      => 'Copier le contenu',
 
+    // --- Deletion page ------------------------------------------------------
+    'delete.page_title'    => 'StashBin — Supprimer un secret',
+    'delete.warning'       => '⚠️ Ce secret va être supprimé définitivement : son lien de partage cessera de fonctionner.',
+    'delete.confirm'       => 'Supprimer ce secret',
+    'delete.noscript'      => '⚠️ JavaScript est désactivé. Le jeton de suppression se trouve après le # du lien, que seul un script peut lire. Vous pouvez aussi supprimer ce secret depuis « Mes secrets ».',
+    'delete.deleted'       => 'Secret supprimé : le contenu chiffré a été effacé.',
+    'delete.not_found'     => 'Ce secret n\'existe pas ou plus.',
+    'delete.bad_token'     => 'Ce lien de suppression n\'est pas valide : le secret n\'a pas été touché.',
+    'delete.bad_csrf'      => 'Session expirée : rouvrez le lien de suppression.',
+
     // --- Inventory page -----------------------------------------------------
     'secrets.page_title'      => 'StashBin — Mes secrets',
     'secrets.heading'         => 'Mes secrets',
@@ -112,6 +122,7 @@ return [
     'js.missing_key'          => 'Lien invalide : il manque l’identifiant ou la clé de déchiffrement (après le #).',
     'js.damaged_key'          => 'Lien abîmé : la clé de déchiffrement (après le #) est incomplète ou altérée. Le secret n’a pas été touché : demandez le lien exact.',
     'js.insecure_context'     => 'Ce navigateur n’offre aucun chiffrement sur cette page : elle doit être servie en HTTPS.',
+    'js.missing_token'        => 'Lien incomplet : il manque le jeton de suppression (après le #).',
     'js.not_found'            => 'Ce secret n’existe pas ou plus (expiré, supprimé, ou déjà lu).',
     'js.error'                => 'Erreur : {error}',
     'js.server_error'         => 'erreur serveur',
@@ -119,7 +130,6 @@ return [
     // --- API messages -------------------------------------------------------
     'error.invalid_id'         => 'identifiant invalide',
     'error.not_found'          => 'introuvable',
-    'error.bad_delete_token'   => 'jeton de suppression invalide',
     'error.unauthorized'       => 'authentification requise',
     'error.bad_csrf'           => 'jeton CSRF invalide',
     'error.too_large'          => 'contenu trop volumineux',

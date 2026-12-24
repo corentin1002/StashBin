@@ -340,6 +340,25 @@ function entomb(string $id, string $cause): void
     db()->prepare('DELETE FROM pastes WHERE id = ? AND owner_id IS NULL')->execute([$id]);
 }
 
+// Deletes a secret on the strength of the token its creator was handed. Returns
+// "deleted", "not_found" or "bad_token".
+function delete_by_token(string $id, string $token): string
+{
+    $stmt = db()->prepare('SELECT delete_hash FROM pastes WHERE id = ? AND gone IS NULL');
+    $stmt->execute([$id]);
+    $hash = $stmt->fetchColumn();
+    // See api.php: a statement left open would make the write below fail.
+    $stmt->closeCursor();
+    if ($hash === false) {
+        return 'not_found';
+    }
+    if (!hash_equals($hash, hash('sha256', $token))) {
+        return 'bad_token';
+    }
+    entomb($id, 'deleted');
+    return 'deleted';
+}
+
 // Retires expired secrets (called on every creation; traffic is low). They stop
 // being readable the moment they expire, wherever they are read from: this only
 // decides what is left behind.

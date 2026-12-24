@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 299 tests, a few minutes
+./tests/run.sh              # 305 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -81,10 +81,10 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 | Suite | Tests | Scope |
 |---|--:|---|
 | Unit | 97 | Functions in `src/bootstrap.php`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 68 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| API | 71 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 47 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
-| Open instance | 22 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 65 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Open instance | 23 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
+| Browser | 67 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: twenty-eight regressions deliberately introduced into the code, twenty-eight caught. See [`tests/README.md`](tests/README.md).
 
@@ -289,7 +289,8 @@ containers/         multi-version test bench (see containers/README.md)
 public/             document root: pages, API, assets
 ├── index.php       secret creation (authenticated)
 ├── view.php        public reading
-├── api.php         JSON API (create, read, delete)
+├── api.php         JSON API (create, read)
+├── delete.php      confirmation page behind the deletion link
 ├── secrets.php     the creator's inventory: states and access log
 ├── login.php       sign-in
 └── assets/         WebCrypto encryption + styles
@@ -314,7 +315,7 @@ data/               SQLite database (created automatically; unused on a server)
 
 - The server **never** sees the plaintext, the key, or the optional password.
 - Creating a secret requires an account; reading one only requires the link (plus the password, if any).
-- Deleting requires being signed in **and** either holding the token handed to the creator, or being the owner of the secret. Neither credential grants the other: a leaked deletion link is unusable by a stranger, and a signed-in stranger cannot delete what is not theirs.
+- Deleting requires being signed in **and** either holding the token handed to the creator, or being the owner of the secret. Neither credential grants the other: a leaked deletion link is unusable by a stranger, and a signed-in stranger cannot delete what is not theirs. Opening the deletion link deletes nothing: it leads to a page with a button, and the token travels behind the `#`, so neither a link preview nor an access log gets hold of it.
 - Those last two rules — and only those — fall away if the operator sets `'auth' => false`: an explicit choice, never the shipped default.
 - **What the server does know**, and it is worth knowing: which account created which secret, and for every access the date, the reader's IP address as the web server saw it and the browser it declared. Nothing describes the content — not even a label — and the log exists to answer "did they read it?". It is kept as long as the entry stays in its creator's list. An instance without authentication records none of it: no owner, no log.
 - A single-use secret is claimed by a conditional write before it is served, so that simultaneous readers cannot each walk away with a copy.

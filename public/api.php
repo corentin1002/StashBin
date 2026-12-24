@@ -14,6 +14,14 @@ if ($method === 'GET') {
         json_error(400, 'invalid_id');
     }
 
+    // Deletion links used to point here, and those already handed out still
+    // do. They are sent to the page that asks first; nothing is ever deleted
+    // by a GET, which any link preview sends.
+    if (isset($_GET['delete'])) {
+        header('Location: delete.php?id=' . $id . lang_param('&') . '#' . rawurlencode(field($_GET, 'delete')));
+        exit;
+    }
+
     $stmt = db()->prepare('SELECT * FROM pastes WHERE id = ?');
     $stmt->execute([$id]);
     $paste = $stmt->fetch();
@@ -42,26 +50,9 @@ if ($method === 'GET') {
         // creator learns their link was replayed after the fact. The metadata
         // probe counts here, and only here: view.php sends it before anything
         // else, so a reader arriving too late never gets as far as asking for
-        // the payload. Calling the deletion link is not a read.
-        if (!isset($_GET['delete'])) {
-            record_read($id, 'gone');
-        }
+        // the payload.
+        record_read($id, 'gone');
         json_error(404, 'not_found');
-    }
-
-    // Deletion through the creator's token — restricted to authenticated users:
-    // a deletion link that leaks is useless on its own. Without authentication,
-    // the token becomes the sole credential again.
-    if (isset($_GET['delete'])) {
-        if (!is_authorized()) {
-            header('Location: login.php' . lang_param());
-            exit;
-        }
-        if (!hash_equals($paste['delete_hash'], hash('sha256', field($_GET, 'delete')))) {
-            json_error(403, 'bad_delete_token');
-        }
-        entomb($id, 'deleted');
-        json_out(200, ['deleted' => true]);
     }
 
     // Metadata probe: lets a confirmation be shown before a read-once paste is

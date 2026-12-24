@@ -71,7 +71,7 @@ test('nothing PHP serves may be kept in a cache', function () use ($http) {
     // everyone who opened a link. Neither is worth keeping anywhere.
     $token = $http->csrfToken();
     $id = $http->createSecret([], $token)->json()['id'];
-    foreach (['/api.php?id=' . $id, '/secrets.php', '/index.php', '/login.php'] as $path) {
+    foreach (['/api.php?id=' . $id, '/delete.php?id=' . $id, '/secrets.php', '/index.php', '/login.php'] as $path) {
         $res = $http->get($path);
         assert_contains('no-store', (string) $res->header('Cache-Control'), "$path may not be stored");
     }
@@ -477,6 +477,7 @@ test('fields sent as arrays never crash a page', function () use ($http, $base) 
         'sign-in, credentials' => $anon->post('/login.php', "csrf=$anonCsrf&username[]=x&password[]=y"),
         'sign-in, bad UTF-8'   => $anon->post('/login.php', "csrf=$anonCsrf&username=%ff%fe&password=%00x"),
         'sign-out'             => $http->post('/logout.php', 'csrf[]=x'),
+        'deletion, fields'     => $http->post('/delete.php', "csrf=$csrf&id[]=x&token[]=y"),
         'inventory, token'     => $http->post('/secrets.php', 'csrf[]=x'),
         'inventory, fields'    => $http->post('/secrets.php', "csrf=$csrf&action[]=delete&id[]=x"),
         'inventory, notice'    => $http->get('/secrets.php?done[]=x&n[]=y'),

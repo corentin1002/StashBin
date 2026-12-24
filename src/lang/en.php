@@ -46,6 +46,16 @@ return [
     'view.burned_notice'     => '⚠️ This secret has just been destroyed: this page is the only copy. It will not be available again.',
     'view.copy_content'      => 'Copy the content',
 
+    // --- Deletion page ------------------------------------------------------
+    'delete.page_title'    => 'StashBin — Delete a secret',
+    'delete.warning'       => '⚠️ This secret is about to be deleted for good: its sharing link will stop working.',
+    'delete.confirm'       => 'Delete this secret',
+    'delete.noscript'      => '⚠️ JavaScript is disabled. The deletion token sits after the # of the link, where only a script can read it. You can also delete this secret from “My secrets”.',
+    'delete.deleted'       => 'Secret deleted: the ciphertext has been wiped.',
+    'delete.not_found'     => 'This secret does not exist any more.',
+    'delete.bad_token'     => 'This deletion link is not valid: the secret has not been touched.',
+    'delete.bad_csrf'      => 'Session expired: open the deletion link again.',
+
     // --- Inventory page -----------------------------------------------------
     'secrets.page_title'      => 'StashBin — My secrets',
     'secrets.heading'         => 'My secrets',
@@ -105,6 +115,7 @@ return [
     'js.missing_key'          => 'Invalid link: the identifier or the decryption key (after the #) is missing.',
     'js.damaged_key'          => 'Damaged link: the decryption key (after the #) is incomplete or altered. The secret has not been touched: ask for the exact link.',
     'js.insecure_context'     => 'This browser offers no cryptography on this page: it has to be served over HTTPS.',
+    'js.missing_token'        => 'Incomplete link: the deletion token (after the #) is missing.',
     'js.not_found'            => 'This secret does not exist any more (expired, deleted, or already read).',
     'js.error'                => 'Error: {error}',
     'js.server_error'         => 'server error',
@@ -112,7 +123,6 @@ return [
     // --- API messages -------------------------------------------------------
     'error.invalid_id'         => 'invalid identifier',
     'error.not_found'          => 'not found',
-    'error.bad_delete_token'   => 'invalid deletion token',
     'error.unauthorized'       => 'authentication required',
     'error.bad_csrf'           => 'invalid CSRF token',
     'error.too_large'          => 'content too large',

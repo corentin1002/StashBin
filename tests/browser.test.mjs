@@ -489,8 +489,15 @@ await test('the creator can delete their secret through the link provided', asyn
   assertEq(text, await readSecret(context, share), 'readable before deletion');
 
   const p = await context.newPage();
+  const sent = [];
+  p.on('request', (req) => sent.push(req.url()));
   await p.goto(remove);
-  assertTrue((await p.textContent('body')).includes('deleted'), 'deletion confirmed');
+  assertEq(text, await readSecret(context, share), 'opening the link has deleted nothing');
+  await p.click('#delete-btn');
+  await p.waitForSelector('#delete-outcome');
+  assertTrue((await p.textContent('#delete-outcome')).includes('Secret supprimé'), 'deletion confirmed');
+  const token = remove.split('#')[1];
+  assertTrue(token.length === 24 && !sent.some((url) => url.includes(token)), 'the token is in no address requested');
   await p.close();
 
   const q = await context.newPage();
@@ -498,6 +505,16 @@ await test('the creator can delete their secret through the link provided', asyn
   await q.waitForSelector('#status:not(.hidden)', { timeout: 20000 });
   assertTrue((await q.textContent('#status')).includes('n’existe pas ou plus'), 'secret now not found');
   await q.close();
+});
+
+await test('a deletion link without its token says so and offers no button', async () => {
+  const { remove } = await createSecret(page, { text: 'jeton perdu' });
+  const p = await context.newPage();
+  await p.goto(remove.split('#')[0]);
+  await p.waitForSelector('#delete-error:not(.hidden)', { timeout: 5000 });
+  assertTrue((await p.textContent('#delete-error')).includes('jeton de suppression'), 'the reason is named');
+  assertTrue(await p.isDisabled('#delete-btn'), 'nothing to press');
+  await p.close();
 });
 
 // ---------------------------------------------------------------------------
@@ -796,6 +813,13 @@ await test('the reading page says so too, instead of loading for ever', async ()
   await p.close();
 });
 
+await test('the deletion page says why its button stays off', async () => {
+  const p = await scriptlessPage(`/delete.php?id=${'a'.repeat(16)}#jeton`);
+  assertTrue((await p.locator('noscript p.warn').textContent()).includes('JavaScript'), 'the reason is named');
+  assertTrue(await p.isDisabled('#delete-btn'), 'no button that would do nothing');
+  await p.close();
+});
+
 await test('neither notice shows when a script does run', async () => {
   // <noscript> is inert with scripting on, but the pages are what has to prove
   // it: a notice permanently on screen would be worse than none.
@@ -972,7 +996,11 @@ const inventory = await phone.newPage();
 await inventory.goto(`${BASE}/secrets.php`);
 await inventory.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
 
+const removal = await phone.newPage();
+await removal.goto(guarded.remove);
+
 const phonePages = [
+  ['delete.php', removal],
   ['login.php', signin],
   ['index.php', author],
   ['view.php', reader],

@@ -341,6 +341,16 @@ final class Http
         return $this->csrfToken();
     }
 
+    /** Presses the button of the deletion page, as its script would. */
+    public function deleteByToken(string $id, string $deleteToken, ?string $csrf = null): Response
+    {
+        if ($csrf === null) {
+            preg_match('/name="csrf" value="([^"]+)"/', $this->get('/delete.php?id=' . $id)->body, $m);
+            $csrf = $m[1] ?? '';
+        }
+        return $this->post('/delete.php', ['csrf' => $csrf, 'id' => $id, 'token' => $deleteToken]);
+    }
+
     /** One sign-in attempt, whatever comes of it. Keep $csrf to reuse a form. */
     public function attemptLogin(string $user, string $password, ?string $csrf = null): Response
     {

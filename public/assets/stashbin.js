@@ -257,8 +257,8 @@ if (createForm) {
       document.getElementById('share-link').value =
         base.href + '?id=' + data.id + '#' + urlKey;
       document.getElementById('delete-link').value =
-        new URL('api.php', window.location.href).href +
-        '?id=' + data.id + '&delete=' + data.delete_token;
+        new URL('delete.php', window.location.href).href +
+        '?id=' + data.id + '#' + data.delete_token;
 
       createForm.classList.add('hidden');
       show('result');
@@ -284,6 +284,20 @@ if (createForm) {
     hide('result');
     createForm.classList.remove('hidden');
   });
+}
+
+// --- Deletion page ----------------------------------------------------------
+
+const deleteForm = document.getElementById('delete-form');
+if (deleteForm) {
+  const token = decodeURIComponent(window.location.hash.slice(1));
+  if (token) {
+    document.getElementById('delete-token').value = token;
+    document.getElementById('delete-btn').disabled = false;
+  } else {
+    setText('delete-error', t('missing_token'));
+    show('delete-error');
+  }
 }
 
 // --- Reading page -----------------------------------------------------------

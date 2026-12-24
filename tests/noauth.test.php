@@ -89,17 +89,26 @@ group('Deletion by the token alone');
 test('the deletion token is enough, with no session', function () use ($http, $token, $base) {
     $d = $http->createSecret([], $token)->json();
     $anon = new Http($base);
-    $res = $anon->get('/api.php?id=' . $d['id'] . '&delete=' . $d['delete_token']);
+    $res = $anon->deleteByToken($d['id'], $d['delete_token']);
     assert_eq(200, $res->status, 'deletion accepted');
-    assert_eq(true, $res->json()['deleted'], 'confirmation returned');
+    assert_contains('Secret supprimé', $res->body, 'confirmation shown');
     assert_eq(404, $http->get('/api.php?id=' . $d['id'])->status, 'secret really deleted');
 });
 
 test('a wrong token is still refused (403) and the secret survives', function () use ($http, $token) {
     $d = $http->createSecret([], $token)->json();
-    $res = $http->get('/api.php?id=' . $d['id'] . '&delete=' . str_repeat('x', 24));
+    $res = $http->deleteByToken($d['id'], str_repeat('x', 24));
     assert_eq(403, $res->status, 'invalid deletion token');
     assert_eq(200, $http->get('/api.php?id=' . $d['id'])->status, 'secret intact');
+});
+
+test('opening the deletion link is still not enough', function () use ($http, $token) {
+    // This is where it mattered most: with no session to ask for, any robot
+    // following the link used to delete the secret.
+    $d = $http->createSecret([], $token)->json();
+    $http->get('/api.php?id=' . $d['id'] . '&delete=' . $d['delete_token'], follow: true);
+    assert_eq(200, $http->get('/api.php?id=' . $d['id'])->status, 'secret intact');
+    assert_eq(403, $http->deleteByToken($d['id'], $d['delete_token'], 'wrong')->status, 'and the CSRF token is required');
 });
 
 // ---------------------------------------------------------------------------
