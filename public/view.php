@@ -5,55 +5,47 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 security_headers();
 vary_language();
 ?>
-<!doctype html>
-<html lang="<?= e(locale()) ?>">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e(t('view.page_title')) ?></title>
-<link rel="stylesheet" href="assets/style.css">
-</head>
-<body data-i18n="<?= e(client_strings()) ?>">
-<main>
-  <header><h1>🔐 StashBin</h1></header>
+<?= page_start('view.page_title', width: 'reading') ?>
+  <h1><?= e(t('view.heading')) ?></h1>
 
   <!-- Empty: "Loading…" is written by the script, so that a page without one
        does not promise something that will never arrive. -->
-  <p id="status"></p>
+  <p id="status" role="status"></p>
   <noscript>
     <p class="warn"><?= e(t('view.noscript')) ?></p>
   </noscript>
 
-  <?php if (auth_enabled()): ?>
-  <p class="muted" id="log-notice"><?= e(t('view.log_notice')) ?></p>
-  <?php endif; ?>
-
-  <section id="burn-confirm" class="hidden">
+  <section id="burn-confirm" class="card stack hidden">
     <p class="warn"><?= t_html('view.burn_warning', [
         '{emphasis}' => '<strong>' . e(t('view.burn_emphasis')) . '</strong>',
     ]) ?></p>
-    <button type="button" id="reveal-btn"><?= e(t('view.reveal')) ?></button>
+    <div class="actions">
+      <button type="button" id="reveal-btn" class="wide"><?= e(t('view.reveal')) ?></button>
+    </div>
   </section>
 
-  <section id="password-prompt" class="hidden">
-    <p><?= e(t('view.password_required')) ?></p>
-    <form id="password-form">
+  <section id="password-prompt" class="card hidden">
+    <form id="password-form" class="stack">
+      <p><?= e(t('view.password_required')) ?></p>
       <label><?= e(t('view.password_label')) ?>
         <input type="password" id="paste-password" required autofocus>
       </label>
-      <button type="submit"><?= e(t('view.decrypt')) ?></button>
-      <p class="error hidden" id="decrypt-error"></p>
+      <p class="error hidden" id="decrypt-error" role="alert"></p>
+      <div class="actions">
+        <button type="submit" class="wide"><?= e(t('view.decrypt')) ?></button>
+      </div>
     </form>
   </section>
 
-  <section id="content" class="hidden">
+  <section id="content" class="stack hidden" tabindex="-1" aria-label="<?= e(t('view.heading')) ?>">
     <p class="warn hidden" id="burned-notice"><?= e(t('view.burned_notice')) ?></p>
-    <div class="copy-row">
-      <button type="button" class="copy" data-copy="secret-text"><?= e(t('view.copy_content')) ?></button>
-    </div>
     <pre id="secret-text"></pre>
+    <div class="actions">
+      <button type="button" class="copy wide" data-copy="secret-text"><?= e(t('view.copy_content')) ?></button>
+    </div>
   </section>
-</main>
-<script src="assets/stashbin.js"></script>
-</body>
-</html>
+
+  <?php if (auth_enabled()): ?>
+  <p class="muted" id="log-notice"><?= e(t('view.log_notice')) ?></p>
+  <?php endif; ?>
+<?= page_end('view') ?>

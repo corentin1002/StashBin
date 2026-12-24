@@ -1,0 +1,149 @@
+<?php
+// src/config.php
+declare(strict_types=1);
+
+group('Configuration — config()');
+
+test('exposes the expected keys', function () {
+    $c = config();
+    foreach (['db', 'auth', 'max_size', 'expirations', 'default_expiration', 'session_name'] as $k) {
+        assert_true(array_key_exists($k, $c), "\"$k\" key present");
+    }
+});
+
+test('honours the STASHBIN_DB environment variable', function () {
+    assert_eq(getenv('STASHBIN_DB'), config()['db'], 'database path overridden');
+});
+
+test('offers the five lifetimes, "never" being unlimited', function () {
+    $e = config()['expirations'];
+    assert_eq(['1h', '1d', '1w', '1m', 'never'], array_keys($e), 'set of lifetimes');
+    assert_eq(3600, $e['1h'], 'one hour');
+    assert_eq(86400, $e['1d'], 'one day');
+    assert_eq(604800, $e['1w'], 'one week');
+    assert_eq(2592000, $e['1m'], 'one month');
+    assert_eq(null, $e['never'], '"never" is null, not 0');
+});
+
+test('the default lifetime is one of the lifetimes on offer', function () {
+    assert_true(
+        array_key_exists(config()['default_expiration'], config()['expirations']),
+        'default_expiration points at an existing lifetime'
+    );
+});
+
+test('settings are read once, and stay the same for the whole request', function () {
+    $before = config()['default_locale'];
+    putenv('STASHBIN_LOCALE=xx');
+    $during = config()['default_locale'];
+    putenv('STASHBIN_LOCALE');
+    assert_eq($before, $during, 'unmoved by a later change');
+});
+
+// ---------------------------------------------------------------------------
+group('Optional authentication — auth_enabled()');
+
+test('requires authentication as long as nothing disables it', function () {
+    assert_eq(true, config()['auth'], '"auth" key true by default');
+    assert_true(auth_enabled(), 'auth_enabled() follows the configuration');
+});
+
+test('only a literal false opens the instance', function () {
+    assert_eq(false, auth_required(['auth' => false]), 'the documented way to open it');
+    foreach ([true, 1, 'true', 'yes', 0, '', null, 'false'] as $value) {
+        assert_eq(true, auth_required(['auth' => $value]), 'still locked with ' . var_export($value, true));
+    }
+    assert_eq(true, auth_required([]), 'still locked when the key is missing');
+});
+
+test('is_authorized() requires an open session when authentication is on', function () {
+    assert_true(!is_authorized(), 'no session, hence no right to create');
+});
+
+// ---------------------------------------------------------------------------
+group('Environment overrides — env_overrides()');
+
+// config.php holds nothing but literal values: env_overrides() is what decides
+// whether the environment wins, and under what conditions.
+$base = ['db' => '/chemin/du/fichier.sqlite', 'auth' => true];
+
+test('STASHBIN_AUTH disables authentication on a negative value', function () use ($base) {
+    try {
+        foreach (['0', 'false', 'off', 'no', 'FALSE', 'Off'] as $value) {
+            putenv("STASHBIN_AUTH=$value");
+            assert_eq(false, env_overrides($base)['auth'], "\"$value\" disables authentication");
+        }
+    } finally {
+        putenv('STASHBIN_AUTH');
+    }
+});
+
+test('any other STASHBIN_AUTH value leaves authentication on', function () use ($base) {
+    // The trap: "0" is falsy in PHP, so a "?:" on the file's value would drag
+    // precisely the case meant to disable back to true.
+    try {
+        foreach (['1', 'true', 'on', 'aye', 'yes', 'maybe'] as $value) {
+            putenv("STASHBIN_AUTH=$value");
+            assert_eq(true, env_overrides($base)['auth'], "\"$value\" leaves authentication on");
+        }
+    } finally {
+        putenv('STASHBIN_AUTH');
+    }
+});
+
+test('an absent or empty variable overrides nothing', function () {
+    $file = ['db' => '/valeur/du/fichier.sqlite', 'auth' => false];
+    $saved = getenv('STASHBIN_DB');
+    try {
+        putenv('STASHBIN_DB');
+        putenv('STASHBIN_AUTH');
+        assert_eq($file, env_overrides($file), 'file values kept');
+        putenv('STASHBIN_DB=');
+        putenv('STASHBIN_AUTH=');
+        assert_eq($file, env_overrides($file), 'an empty variable does not overwrite the file');
+    } finally {
+        putenv('STASHBIN_AUTH');
+        putenv(is_string($saved) ? "STASHBIN_DB=$saved" : 'STASHBIN_DB');
+    }
+});
+
+test('STASHBIN_TRUST_PROXY follows the same rules as STASHBIN_AUTH', function () use ($base) {
+    try {
+        foreach (['0', 'false', 'off', 'no', 'FALSE'] as $value) {
+            putenv("STASHBIN_TRUST_PROXY=$value");
+            assert_eq(false, env_overrides($base)['trust_proxy'] ?? null, "\"$value\" trusts nothing");
+        }
+        foreach (['1', 'true', 'on', 'yes'] as $value) {
+            putenv("STASHBIN_TRUST_PROXY=$value");
+            assert_eq(true, env_overrides($base)['trust_proxy'] ?? null, "\"$value\" trusts the proxy");
+        }
+        putenv('STASHBIN_TRUST_PROXY');
+        assert_true(!array_key_exists('trust_proxy', env_overrides($base)), 'absent, it decides nothing');
+    } finally {
+        putenv('STASHBIN_TRUST_PROXY');
+    }
+});
+
+test('STASHBIN_DB replaces the database path', function () use ($base) {
+    $saved = getenv('STASHBIN_DB');
+    try {
+        putenv('STASHBIN_DB=/ailleurs/base.sqlite');
+        assert_eq('/ailleurs/base.sqlite', env_overrides($base)['db'], 'path overridden');
+    } finally {
+        putenv(is_string($saved) ? "STASHBIN_DB=$saved" : 'STASHBIN_DB');
+    }
+});
+
+test('STASHBIN_MAIL_FROM names the sender of emails', function () {
+    putenv('STASHBIN_MAIL_FROM=stashbin@example.org');
+    $config = env_overrides(['db' => 'x', 'mail_from' => '']);
+    putenv('STASHBIN_MAIL_FROM');
+    assert_eq('stashbin@example.org', $config['mail_from'], 'over the file');
+});
+
+test('STASHBIN_LOCALE names the fallback language', function () {
+    putenv('STASHBIN_LOCALE=FR');
+    $config = env_overrides(['db' => 'x', 'default_locale' => 'en']);
+    putenv('STASHBIN_LOCALE');
+    assert_eq('fr', $config['default_locale'], 'over the file, whatever the case');
+});

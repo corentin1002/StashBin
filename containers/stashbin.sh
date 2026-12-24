@@ -87,6 +87,19 @@ ensure_db() {
     die "The database is not answering."
 }
 
+# Hands each combination of the bench an empty database, as wiping the volume does
+# for SQLite.
+empty_bench_db() {
+    if [[ $DB == sqlite ]]; then
+        return 0
+    fi
+    podman exec "$DB_NAME" mariadb -u root -p"$DB_ROOT" -e "
+        DROP DATABASE IF EXISTS \`$DB_SCHEMA\`;
+        CREATE DATABASE \`$DB_SCHEMA\` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+        GRANT ALL PRIVILEGES ON \`$DB_SCHEMA\`.* TO '$DB_USER'@'%';" >/dev/null 2>&1 \
+        || die "Could not empty the bench's database."
+}
+
 # How the application is told to reach it. Nothing to say for SQLite, which is
 # a file the image already points at.
 db_args() {
@@ -179,8 +192,8 @@ cmd_user() {
 
     case "${1:-}" in
         "")
-            die "Usage: $0 user <add|passwd|del|list> [name]" ;;
-        add|passwd|del)
+            die "Usage: $0 user <add|passwd|del|promote|demote|disable|enable|list> [name]" ;;
+        add|passwd|del|promote|demote|disable|enable)
             [[ -n ${2:-} ]] || die "Usage: $0 user $1 <name>" ;;
         list)
             ;;
@@ -298,12 +311,15 @@ smoke() {
     local port=$1 b="http://127.0.0.1:$1" jar; jar=$(mktemp)
     local fails=()
 
-    local csrf; csrf=$(curl -s -c "$jar" "$b/login.php" \
-        | sed -n 's/.*name="csrf" value="\([^"]*\)".*/\1/p')
-    [[ -n $csrf ]] || { echo "no CSRF token found on login.php"; rm -f "$jar"; return 1; }
+    # Nobody can sign in to an empty instance: it gives the command instead.
+    curl -s "$b/login.php" | grep -q 'bin/user.php add' || fails+=("telling how to create the first account")
 
     printf 'testpassword\n' | podman exec -i -u www-data "$2" \
         php /var/www/stashbin/bin/user.php add smoke >/dev/null 2>&1 || true
+
+    local csrf; csrf=$(curl -s -c "$jar" "$b/login.php" \
+        | sed -n 's/.*name="csrf" value="\([^"]*\)".*/\1/p')
+    [[ -n $csrf ]] || { echo "no CSRF token found on login.php"; rm -f "$jar"; return 1; }
 
     local code; code=$(curl -s -b "$jar" -c "$jar" -o /dev/null -w '%{http_code}' \
         -d "csrf=$csrf&username=smoke&password=testpassword" "$b/login.php")
@@ -311,6 +327,9 @@ smoke() {
 
     code=$(curl -s -b "$jar" -o /dev/null -w '%{http_code}' "$b/index.php")
     [[ $code == 200 ]] || fails+=("index.php (HTTP $code)")
+
+    # The first account administers the instance.
+    curl -s -b "$jar" "$b/admin.php" | grep -q 'data-check="database" data-level="ok"' || fails+=("the health page")
 
     local token; token=$(curl -s -b "$jar" "$b/index.php" \
         | sed -n 's/.*csrf-token" content="\([^"]*\)".*/\1/p')
@@ -330,6 +349,8 @@ smoke() {
 
     curl -s "$b/api.php?id=%21%21" | grep -q '"code":"invalid_id"' || fails+=("rejecting an invalid identifier")
     curl -s -o /dev/null -w '%{http_code}' "$b/assets/style.css" | grep -q 200 || fails+=("serving static files")
+    # A browser refuses a module served under any other type.
+    curl -s -o /dev/null -w '%{content_type}' "$b/assets/js/crypto.js" | grep -q javascript || fails+=("the type of JavaScript modules")
     # --path-as-is: otherwise curl resolves the ".." itself and the server never
     # sees the attempt to climb out of public/.
     if curl -s --path-as-is "$b/../config.php" | grep -q 'STASHBIN_DB'; then
@@ -347,6 +368,11 @@ cmd_test() {
     for v in "${versions[@]}"; do contains "$v" "${VERSIONS[@]}" || die "Unknown version: \"$v\""; done
 
     local tport=${TEST_PORT:-8099} tname=$TEST_NAME tvol=$TEST_VOLUME
+    # Never the development instance's own database: the journey creates an
+    # account with a known password. Named once the server runs, so that a new
+    # one is still set up for development.
+    ensure_db
+    DB_SCHEMA=stashbin_bench
     port_busy "$tport" && die "Port $tport is busy. Run again with: TEST_PORT=9099 $0 test"
 
     local rows=() failed=0
@@ -354,6 +380,7 @@ cmd_test() {
         for s in "${SERVERS[@]}"; do
             printf '  %-4s %-7s ' "$v" "$s"
             podman volume rm -f "$tvol" >/dev/null 2>&1 || true
+            empty_bench_db
             local image; image=$(build "$v" "$s" 2>/dev/null)
             # Authentication always on: the journey smoke() plays starts with a
             # sign-in, whatever AUTH says in the environment.
@@ -376,6 +403,9 @@ cmd_test() {
         done
     done
     podman volume rm -f "$tvol" >/dev/null 2>&1 || true
+    if [[ $DB != sqlite ]]; then
+        podman exec "$DB_NAME" mariadb -u root -p"$DB_ROOT" -e "DROP DATABASE IF EXISTS \`$DB_SCHEMA\`" >/dev/null 2>&1 || true
+    fi
 
     info ""
     info "${BOLD}Summary${OFF}"
@@ -391,6 +421,8 @@ ${BOLD}StashBin — multi-version test bench${OFF}
   $0 user add <name>          create an account   (shorthand: $0 user <name>)
   $0 user passwd <name>       change its password
   $0 user del <name>          revoke the account
+  $0 user promote <name>      make it an administrator (also: demote,
+                              disable, enable)
   $0 user list                list the accounts
   $0 logs [-f]                container logs
   $0 down                     stop the instance

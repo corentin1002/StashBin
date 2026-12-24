@@ -38,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($user !== null) {
                 release_login_attempt($attempt);
                 open_session($user);
+                note_login((int) $user['id']);
                 header('Location: index.php' . lang_param());
                 exit;
             }
@@ -45,21 +46,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+
+// A form nobody can get through would not say why. Nothing is given away: an
+// account can only be created from the server itself.
+$empty = count_accounts() === 0;
 ?>
-<!doctype html>
-<html lang="<?= e(locale()) ?>">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e(t('login.page_title')) ?></title>
-<link rel="stylesheet" href="assets/style.css">
-</head>
-<body>
-<main class="narrow">
-  <h1>🔐 StashBin</h1>
-  <p class="muted"><?= e(t('login.intro')) ?></p>
-  <?php if ($error): ?><p class="error"><?= e($error) ?></p><?php endif; ?>
-  <form method="post" action="login.php<?= e(lang_param()) ?>">
+<?= page_start('login.page_title', width: 'narrow') ?>
+  <div>
+    <h1><?= e(t('login.heading')) ?></h1>
+    <p class="muted"><?= e(t('login.intro')) ?></p>
+  </div>
+  <?php if ($error): ?><p class="error" role="alert"><?= e($error) ?></p><?php endif; ?>
+  <?php if ($empty): ?>
+  <section class="card stack" id="first-account">
+    <p><strong><?= e(t('login.empty_heading')) ?></strong></p>
+    <p><?= e(t('login.empty_how')) ?></p>
+    <pre>php bin/user.php add <?= e(t('login.empty_name')) ?></pre>
+    <p><?= e(t('login.empty_then')) ?></p>
+  </section>
+  <?php else: ?>
+  <form method="post" action="login.php<?= e(lang_param()) ?>" class="card stack">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <label><?= e(t('login.username')) ?>
       <input type="text" name="username" required autofocus autocomplete="username">
@@ -69,6 +75,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </label>
     <button type="submit"><?= e(t('login.submit')) ?></button>
   </form>
-</main>
-</body>
-</html>
+  <?php endif; ?>
+<?= page_end() ?>

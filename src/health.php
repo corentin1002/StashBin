@@ -1,0 +1,142 @@
+<?php
+// The checks shown on the administration page.
+declare(strict_types=1);
+
+// Everything the checks below look at, gathered in one place so that they can
+// be given anything else in a test.
+function health_facts(): array
+{
+    try {
+        milestone('health');
+        $writable = true;
+    } catch (PDOException) {
+        $writable = false;
+    }
+    $root = (string) ($_SERVER['DOCUMENT_ROOT'] ?? '');
+    return [
+        'now'           => time(),
+        'https'         => request_is_https(),
+        'host'          => (string) ($_SERVER['HTTP_HOST'] ?? ''),
+        'remote'        => $_SERVER['REMOTE_ADDR'] ?? null,
+        'forwarded_for' => $_SERVER['HTTP_X_FORWARDED_FOR'] ?? null,
+        'trust_proxy'   => trust_proxy(),
+        'document_root' => $root === '' ? '' : (string) realpath($root),
+        'project_root'  => (string) realpath(dirname(__DIR__)),
+        'writable'      => $writable,
+        'schema'        => schema_ready(db()),
+        'post_max'      => ini_bytes((string) ini_get('post_max_size')),
+        'max_size'      => (int) config()['max_size'],
+        'cron'          => last_milestone('purge_cron'),
+        'mail_from'     => trim((string) (config()['mail_from'] ?? '')),
+        'mailer'        => mailer_present(),
+    ];
+}
+
+// "8M" as a number of bytes; 0 means no limit, as it does to PHP.
+function ini_bytes(string $value): int
+{
+    $unit = ['k' => 1024, 'm' => 1024 ** 2, 'g' => 1024 ** 3][strtolower(substr(trim($value), -1))] ?? 1;
+    return (int) $value * $unit;
+}
+
+// Judges each aspect of the installation: "ok", "warn" (it works, but) or
+// "error" (a promise is not kept). "message" names what to say about it, under
+// "health." in the dictionaries.
+//
+// @return array<string,array{level:string,message:string}>
+function health_checks(array $f): array
+{
+    $verdict = static fn (string $level, string $message): array => ['level' => $level, 'message' => $message];
+
+    // Browsers offer cryptography over HTTPS and on the machine itself, nowhere
+    // else: over plain HTTP nothing can be created or read.
+    $local = preg_match('/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/', $f['host']) === 1;
+    $https = $f['https'] || $local ? $verdict('ok', 'https_ok') : $verdict('error', 'https_missing');
+
+    // A proxy that is there and not declared makes every visitor share one
+    // address, in the access log and in the count of failed sign-ins. One that
+    // is declared and not there lets each visitor choose theirs.
+    $hops = explode(',', (string) $f['forwarded_for']);
+    $last = trim(end($hops));
+    if ($f['trust_proxy']) {
+        $proxy = $last === '' ? $verdict('error', 'proxy_absent') : $verdict('ok', 'proxy_trusted');
+    } else {
+        $proxy = $last !== '' && $last !== $f['remote']
+            ? $verdict('warn', 'proxy_undeclared')
+            : $verdict('ok', 'proxy_none');
+    }
+
+    $exposed = $f['document_root'] !== ''
+        && str_starts_with($f['project_root'] . '/', rtrim($f['document_root'], '/') . '/');
+
+    if ($f['cron'] === null) {
+        $cron = $verdict('warn', 'cron_never');
+    } else {
+        // Over a day rather than over the interval suggested: an operator is
+        // free to run it once a night.
+        $cron = $f['now'] - $f['cron'] > 26 * 3600 ? $verdict('error', 'cron_stopped') : $verdict('ok', 'cron_ok');
+    }
+
+    if ($f['mail_from'] === '') {
+        $mail = $verdict('ok', 'mail_off');
+    } elseif (!valid_email($f['mail_from'])) {
+        $mail = $verdict('error', 'mail_bad_sender');
+    } else {
+        $mail = $f['mailer'] ? $verdict('ok', 'mail_ok') : $verdict('error', 'mail_no_program');
+    }
+
+    return [
+        'https'    => $https,
+        'root'     => $exposed ? $verdict('error', 'root_exposed') : $verdict('ok', 'root_ok'),
+        'database' => !$f['writable'] ? $verdict('error', 'database_readonly')
+            : ($f['schema'] ? $verdict('ok', 'database_ok') : $verdict('error', 'database_schema')),
+        'proxy'    => $proxy,
+        'size'     => $f['post_max'] > 0 && $f['post_max'] < $f['max_size']
+            ? $verdict('warn', 'size_capped')
+            : $verdict('ok', 'size_ok'),
+        'cron'     => $cron,
+        'mail'     => $mail,
+    ];
+}
+
+function worst_level(array $checks): string
+{
+    $levels = array_column($checks, 'level');
+    return in_array('error', $levels, true) ? 'error' : (in_array('warn', $levels, true) ? 'warn' : 'ok');
+}
+
+// Totals only. The keys name their label, under "admin." in the dictionaries.
+function instance_overview(): array
+{
+    $secrets = db()->query('SELECT COUNT(*) AS total, COUNT(gone) AS finished FROM pastes')->fetch();
+    $size = db_driver()['size'](db());
+    return [
+        'php'      => PHP_VERSION,
+        'engine'   => db_driver()['version'](db()),
+        'size'     => $size === null ? t('secrets.unknown') : human_bytes($size),
+        'accounts' => count_accounts(),
+        'live'     => $secrets['total'] - $secrets['finished'],
+        'finished' => $secrets['finished'],
+        'accesses' => (int) db()->query('SELECT COUNT(*) FROM paste_reads')->fetchColumn(),
+    ];
+}
+
+// Shown, never edited: whoever takes over an administrator's session must not
+// be able to weaken the instance from there. Named one by one, so that a
+// setting that is itself a secret does not end up on the page by default.
+function visible_settings(): array
+{
+    $names = [
+        'auth', 'trust_proxy', 'max_size', 'default_expiration', 'access_log_max', 'access_log_days',
+        'login_max_failures', 'login_max_failures_account', 'login_window', 'invitation_hours', 'mail_from',
+        'secrets_per_page', 'default_locale', 'session_name',
+    ];
+    $settings = [];
+    foreach ($names as $name) {
+        $value = config()[$name] ?? null;
+        $settings[$name] = $name === 'max_size' ? human_bytes((int) $value)
+            : (is_string($value) ? $value : json_encode($value));
+    }
+    $settings['expirations'] = implode(', ', array_keys(config()['expirations']));
+    return $settings;
+}

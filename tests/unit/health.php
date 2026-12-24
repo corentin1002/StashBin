@@ -1,0 +1,119 @@
+<?php
+// src/health.php
+declare(strict_types=1);
+
+group('Health — health_checks()');
+
+$healthy = [
+    'now' => 1_000_000, 'https' => true, 'host' => 'stash.example', 'remote' => '203.0.113.7',
+    'forwarded_for' => null, 'trust_proxy' => false,
+    'document_root' => '/srv/stashbin/public', 'project_root' => '/srv/stashbin',
+    'writable' => true, 'schema' => true, 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2,
+    'cron' => 1_000_000 - 900, 'mail_from' => '', 'mailer' => false,
+];
+$verdict = static fn (string $check, array $facts): array => array_values(health_checks($facts + $healthy)[$check]);
+
+test('a sound installation is reported as such', function () use ($healthy) {
+    foreach (health_checks($healthy) as $name => $check) {
+        assert_eq('ok', $check['level'], $name);
+    }
+});
+
+test('plain HTTP is a problem, except on the machine itself', function () use ($verdict) {
+    assert_eq(['error', 'https_missing'], $verdict('https', ['https' => false]), 'ordinary host name');
+    foreach (['localhost', 'localhost:8080', '127.0.0.1:80', '[::1]:8080'] as $host) {
+        assert_eq(['ok', 'https_ok'], $verdict('https', ['https' => false, 'host' => $host]), $host);
+    }
+    assert_eq('error', $verdict('https', ['https' => false, 'host' => 'localhost.example'])[0], 'a name that only starts like it');
+});
+
+test('a document root above public/ is a problem', function () use ($verdict) {
+    assert_eq('error', $verdict('root', ['document_root' => '/srv/stashbin'])[0], 'the project itself');
+    assert_eq('error', $verdict('root', ['document_root' => '/srv'])[0], 'a parent');
+    assert_eq('error', $verdict('root', ['document_root' => '/'])[0], 'everything');
+    assert_eq('ok', $verdict('root', ['document_root' => '/srv/stash'])[0], 'a sibling with a similar name');
+});
+
+test('a proxy is reported when undeclared, or declared and absent', function () use ($verdict) {
+    assert_eq(['warn', 'proxy_undeclared'], $verdict('proxy', ['forwarded_for' => '198.51.100.4']), 'undeclared');
+    assert_eq('ok', $verdict('proxy', ['forwarded_for' => '1.2.3.4, 203.0.113.7'])[0], 'one that restores the address itself');
+    assert_eq(['error', 'proxy_absent'], $verdict('proxy', ['trust_proxy' => true]), 'declared, absent');
+    assert_eq(['ok', 'proxy_trusted'], $verdict('proxy', ['trust_proxy' => true, 'forwarded_for' => '198.51.100.4']), 'both');
+});
+
+test('a database that cannot be written, or is out of date, is a problem', function () use ($verdict) {
+    assert_eq(['error', 'database_readonly'], $verdict('database', ['writable' => false]), 'read only');
+    assert_eq(['error', 'database_schema'], $verdict('database', ['schema' => false]), 'old schema');
+});
+
+test('a php.ini limit below max_size is pointed out', function () use ($verdict) {
+    assert_eq(['warn', 'size_capped'], $verdict('size', ['post_max' => 1024 ** 2]), 'below');
+    assert_eq('ok', $verdict('size', ['post_max' => 0])[0], '0 means no limit');
+    assert_eq([8 * 1024 ** 2, 2 * 1024 ** 3, 512, 0], array_map('ini_bytes', ['8M', '2g', '512', '0']), 'shorthand read');
+});
+
+test('a cron job never set up is advice, one that stopped is a problem', function () use ($verdict) {
+    assert_eq(['warn', 'cron_never'], $verdict('cron', ['cron' => null]), 'never');
+    assert_eq('ok', $verdict('cron', ['cron' => 1_000_000 - 25 * 3600])[0], 'once a night is enough');
+    assert_eq(['error', 'cron_stopped'], $verdict('cron', ['cron' => 1_000_000 - 27 * 3600]), 'stopped');
+});
+
+test('every verdict has its text', function () {
+    preg_match_all("/verdict\('\w+', '(\w+)'\)/", (string) file_get_contents(ROOT . '/src/health.php'), $m);
+    assert_true(count($m[1]) > 10, 'verdicts found in the code');
+    foreach ($m[1] as $message) {
+        assert_true(isset(load_lang('fr')["health.$message"]), "health.$message");
+    }
+});
+
+test('a milestone remembers the last time only', function () {
+    assert_eq(null, last_milestone('test'), 'nothing yet');
+    milestone('test');
+    milestone('test');
+    assert_true(abs(time() - (int) last_milestone('test')) <= 2, 'now');
+    db()->exec("DELETE FROM milestones WHERE name = 'test'");
+});
+
+test('sizes are readable', function () {
+    assert_eq(['512 B', '48 KiB', '1.5 MiB', '3 GiB'], array_map('human_bytes', [512, 49152, 1572864, 3 * 1024 ** 3]), 'units');
+});
+
+test('the crontab line runs the purge of this very installation', function () {
+    assert_matches('#^\*/15 \* \* \* \* \S*php \'' . preg_quote(ROOT) . '/bin/purge\.php\'$#', cron_line(), 'line');
+});
+
+test('sending emails is optional, but a setting that cannot work is a problem', function () use ($verdict) {
+    assert_eq(['ok', 'mail_off'], $verdict('mail', []), 'not configured');
+    assert_eq(['ok', 'mail_ok'], $verdict('mail', ['mail_from' => 'a@example.org', 'mailer' => true]), 'configured');
+    assert_eq(['error', 'mail_bad_sender'], $verdict('mail', ['mail_from' => 'nobody', 'mailer' => true]), 'not an address');
+    assert_eq(['error', 'mail_no_program'], $verdict('mail', ['mail_from' => 'a@example.org']), 'nothing to send with');
+});
+
+test('the overall verdict is the worst of them all', function () {
+    $levels = static fn (string ...$l): array => array_map(static fn ($x) => ['level' => $x, 'message' => ''], $l);
+    assert_eq('ok', worst_level($levels('ok', 'ok')), 'all is well');
+    assert_eq('warn', worst_level($levels('ok', 'warn')), 'one piece of advice');
+    assert_eq('error', worst_level($levels('error', 'warn', 'ok')), 'one problem');
+});
+
+test('what the checks look at is really measured', function () {
+    $checks = static function (string $root): array {
+        $_SERVER['DOCUMENT_ROOT'] = $root;
+        $checks = health_checks(health_facts());
+        unset($_SERVER['DOCUMENT_ROOT']);
+        return array_map(static fn (array $c): string => $c['level'], $checks);
+    };
+    assert_eq('ok', $checks(ROOT . '/public')['root'], 'public/ served');
+    assert_eq('error', $checks(ROOT)['root'], 'the whole project served');
+    assert_eq('ok', $checks(ROOT . '/public')['database'], 'writable');
+    db()->exec('PRAGMA query_only = ON');
+    $level = $checks(ROOT . '/public')['database'];
+    db()->exec('PRAGMA query_only = OFF');
+    assert_eq('error', $level, 'read-only');
+});
+
+test('the settings on display leave out the database', function () use ($dbPath) {
+    $shown = visible_settings();
+    assert_true(!array_key_exists('db', $shown), 'not among them');
+    assert_not_contains(basename($dbPath), json_encode($shown), 'nor inside another');
+});

@@ -22,15 +22,17 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 
 ## What is covered
 
-**328 tests** across five suites, played against SQLite and against MariaDB.
+**426 tests** across five suites, played against SQLite and against MariaDB.
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| `unit.test.php` | 104 | Functions in `src/bootstrap.php` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the expiry instants a creator may choose, language negotiation and dictionaries |
-| `api.test.php` | 81 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, burn after reading and the single reader it is promised to, deletion links, ownership, the access log and the headstones left behind, refused methods, error codes and the language of the response |
-| `security.test.php` | 52 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, injection, and the fact that choosing a language opens nothing |
-| `noauth.test.php` | 23 | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
-| `browser.test.mjs` | 68 | Real Chromium: end-to-end cryptography, complete interface journeys, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the layout on a phone-sized screen, and what a visitor without JavaScript is told |
+| `unit.test.php` | 136 | Functions in `src/` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the verdicts of the health page, the expiry instants a creator may choose, language negotiation and dictionaries |
+| `api.test.php` | 97 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, burn after reading and the single reader it is promised to, deletion links, ownership, the access log and the headstones left behind, managing accounts and the health page, refused methods, error codes and the language of the response |
+| `security.test.php` | 81 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, the administration closed to everyone else, invitations that work once, injection, and the fact that choosing a language opens nothing |
+| `noauth.test.php` | 24 | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
+| `browser.test.mjs` | 88 | Real Chromium: end-to-end cryptography, complete interface journeys, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the layout on a phone-sized screen, an invitation followed to the end, and what a visitor without JavaScript is told |
+
+Each suite is a short file that sets the scene, then loads the files of the directory of the same name — `tests/api/reading.php`, `tests/browser/phone.mjs` — one subject each. They share its variables and its instance, and run in the order it lists them: a new file has to be added there.
 
 The PHP tests run **inside the application container**, under the `www-data` identity. They can therefore compare the HTTP response with what is actually written to the database — that is how we check that a deletion token really is stored hashed, or that a payload is never decrypted server-side.
 
@@ -38,7 +40,7 @@ The PHP tests run **inside the application container**, under the `www-data` ide
 
 `noauth.test.php` needs a server started with `STASHBIN_AUTH=0`: the setting is read at startup, there is no hot switch. The runner therefore replaces the instance for the duration of that suite, then starts an ordinary one again for the browser tests. In `--matrix` mode the suite is replayed on all eight combinations: the environment-variable override goes through mod_php on one side and PHP-FPM on the other, which is not the same path.
 
-The browser tests drive Chromium against the real application. They cover the part nothing else exercises: `deriveKey`, `encryptText` and `decryptPayload` from `public/assets/stashbin.js`, called directly in the page, then the complete journeys — creation, reading back, password, burn after reading, deletion link, and the whole journey replayed in an English-speaking browser.
+The browser tests drive Chromium against the real application. They cover the part nothing else exercises: `deriveKey`, `encryptText` and `decryptPayload` from `public/assets/js/crypto.js`, called directly in the page, then the complete journeys — creation, reading back, password, burn after reading, deletion link, and the whole journey replayed in an English-speaking browser.
 
 The last group opens a **phone-sized context** (360×640, touch, then 667×375 for landscape). The server sends the same HTML to every client: everything that makes the interface usable on a phone lives in the stylesheet, and no other suite would notice it breaking. What is asserted is what a visitor would suffer from — a page wider than the screen, a field under 16px that makes Safari iOS zoom in on focus and never zoom back out, a target too small for a fingertip, a text area that swallows a landscape screen — never a CSS declaration.
 

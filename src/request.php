@@ -1,0 +1,85 @@
+<?php
+// What the visitor sent, and where they are calling from.
+declare(strict_types=1);
+
+// A field of $_GET or $_POST, as text. PHP turns "id[]=x" into an array, which
+// no caller here has any use for: it reads as an empty value, and is refused
+// the way an empty value is, instead of stopping the request on a type error.
+function field(array $source, string $name): string
+{
+    $value = $source[$name] ?? '';
+    return is_string($value) ? $value : '';
+}
+
+// Whether a proxy in front of us may be believed. Off by default: X-Forwarded-*
+// is written by whoever sends the request, so believing it unconditionally lets
+// any reader dictate both what the log says about them and whether their
+// session cookie is treated as secure.
+function trust_proxy(): bool
+{
+    return config()['trust_proxy'] === true;
+}
+
+// Pure, and deliberately so — the same reason negotiate_locale() is: it is the
+// only way to test every combination without standing up a proxy.
+function pick_client_ip(?string $remote, ?string $forwarded, bool $trusted): ?string
+{
+    if ($trusted && $forwarded !== null) {
+        // The last entry is the only one our own proxy wrote: a proxy appends
+        // the address it saw to whatever header it received, so everything to
+        // the left is what the client claimed. An entry that is not an address
+        // is discarded rather than recorded.
+        $hops = explode(',', $forwarded);
+        $last = trim(end($hops));
+        if (filter_var($last, FILTER_VALIDATE_IP) !== false) {
+            return $last;
+        }
+    }
+    return ($remote === null || $remote === '') ? null : $remote;
+}
+
+// The reader's address, as the server saw it — or as a trusted proxy reports it.
+function client_ip(): ?string
+{
+    return pick_client_ip($_SERVER['REMOTE_ADDR'] ?? null, $_SERVER['HTTP_X_FORWARDED_FOR'] ?? null, trust_proxy());
+}
+
+// "on", "1" and any non-empty value other than "off" mean HTTPS: the variable
+// is set by the web server and its spelling varies between them.
+function pick_https(?string $https, ?string $forwardedProto, bool $trusted): bool
+{
+    if ($https !== null && $https !== '' && strtolower($https) !== 'off') {
+        return true;
+    }
+    return $trusted && strtolower(trim((string) $forwardedProto)) === 'https';
+}
+
+// Whether this request reached us over HTTPS. Behind a proxy terminating TLS,
+// PHP sees plain HTTP and only the proxy knows better, which is what
+// trust_proxy is for: without it the session cookie loses its Secure flag on
+// exactly the deployment the README recommends.
+function request_is_https(): bool
+{
+    return pick_https($_SERVER['HTTPS'] ?? null, $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null, trust_proxy());
+}
+
+// The browser the reader declares. Kept because it is often the explanation for
+// a burn-after-reading secret consumed before its recipient got to it: a chat
+// application preloading the link.
+function client_agent(): ?string
+{
+    return clean_agent((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+}
+
+// The header holds whatever bytes the reader sent. MariaDB refuses the ones that
+// are not UTF-8, and a refusal here comes after a single-use secret has been
+// claimed: it would be lost to a log entry. No mb_* function either — mbstring
+// is an extension a host may lack, and that cost just as much.
+function clean_agent(string $agent): ?string
+{
+    if (!preg_match('//u', $agent)) {
+        $agent = (string) preg_replace('/[^\x20-\x7E]/', '?', $agent);
+    }
+    preg_match('/^.{0,200}/us', trim($agent), $m);
+    return $m[0] === '' ? null : $m[0];
+}

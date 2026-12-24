@@ -22,19 +22,11 @@ if ($method === 'GET') {
         exit;
     }
 
-    $stmt = db()->prepare('SELECT * FROM pastes WHERE id = ?');
-    $stmt->execute([$id]);
-    $paste = $stmt->fetch();
-    // Releases the read transaction this statement holds open. Under WAL, a
-    // connection still reading cannot take the write lock once another has
-    // committed — it fails with "database is locked", and busy_timeout does
-    // not retry that particular refusal. Every write below depends on this
-    // line.
-    $stmt->closeCursor();
+    $paste = find_paste($id);
 
     // An identifier that never existed: nothing to record, and nothing to say
     // beyond the same 404 a spent secret gets.
-    if (!$paste) {
+    if ($paste === null) {
         json_error(404, 'not_found');
     }
 
@@ -136,27 +128,15 @@ if ($method === 'POST') {
         $expires = $expirations[$expireKey] === null ? null : time() + $expirations[$expireKey];
     }
 
-    purge_expired();
-    forget_readers();
+    run_purge('web');
 
-    $id = rtrim(strtr(base64_encode(random_bytes(12)), '+/', '-_'), '=');
-    $deleteToken = rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '=');
-
-    $stmt = db()->prepare(
-        'INSERT INTO pastes (id, payload, burn, delete_hash, created, expires, owner_id, pwd)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    $stmt->execute([
-        $id,
+    [$id, $deleteToken] = create_paste(
         $stored,
-        empty($body['burn']) ? 0 : 1,
-        hash('sha256', $deleteToken),
-        time(),
-        $expires,
-        $user['id'] ?? null,
-        $payload['pwd'] ? 1 : 0,
-    ]);
-
+        burn: !empty($body['burn']),
+        password: (bool) $payload['pwd'],
+        expires: $expires,
+        owner: $user === null ? null : (int) $user['id'],
+    );
     json_out(201, ['id' => $id, 'delete_token' => $deleteToken]);
 }
 

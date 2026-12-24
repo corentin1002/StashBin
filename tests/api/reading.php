@@ -1,0 +1,167 @@
+<?php
+// GET api.php, and the secrets that can only be read once.
+declare(strict_types=1);
+
+group('Reading');
+
+test('a malformed identifier is refused (400)', function () use ($http) {
+    // The filter is /^[A-Za-z0-9_-]{8,32}$/: too short, too long, or containing
+    // a character outside the base64url alphabet.
+    foreach (['!!', 'short', str_repeat('a', 33), '../../etc/passwd', 'ab cd efg', ''] as $bad) {
+        $res = $http->get('/api.php?id=' . urlencode($bad));
+        assert_eq(400, $res->status, "identifier \"$bad\" rejected");
+    }
+});
+
+test('an identifier sent as an array is malformed, not a crash (400)', function () use ($http) {
+    foreach (['id[]=x', 'id[a][b]=x'] as $query) {
+        $res = $http->get('/api.php?' . $query);
+        assert_eq(400, $res->status, "\"$query\" rejected");
+        assert_eq('invalid_id', $res->json()['code'], 'like any other malformed identifier');
+    }
+});
+
+test('a well-formed but unknown identifier returns 404, not 400', function () use ($http) {
+    $res = $http->get('/api.php?id=' . str_repeat('z', 16));
+    assert_eq(404, $res->status, 'secret not found');
+    assert_eq('not_found', $res->json()['code'], 'stable code, independent of the language');
+});
+
+test('reading back returns the payload unchanged', function () use ($http, $token) {
+    $payload = ['v' => 1, 'iv' => 'SVYxMjM', 'salt' => 'U0VMMTIz', 'iter' => 310000, 'pwd' => 0, 'ct' => 'Q0lQSEVSVEVYVA'];
+    $id = $http->createSecret(['payload' => $payload], $token)->json()['id'];
+    $got = $http->get('/api.php?id=' . $id)->json();
+    assert_eq($payload, $got['payload'], 'payload identical to what was sent');
+    assert_eq(false, $got['burn'], 'burn flag false');
+});
+
+test('reading requires no session', function () use ($http, $token, $base) {
+    $id = $http->createSecret([], $token)->json()['id'];
+    $anon = new Http($base);
+    assert_eq(200, $anon->get('/api.php?id=' . $id)->status, 'public reading');
+});
+
+test('an expired secret returns 404 and its ciphertext is wiped on the spot', function () use ($http, $token) {
+    // The row itself stays: it belongs to an account, whose list has to be able
+    // to say the secret expired rather than let it vanish without a word.
+    $id = $http->createSecret(['expire' => '1h'], $token)->json()['id'];
+    db()->prepare('UPDATE pastes SET expires = ? WHERE id = ?')->execute([time() - 1, $id]);
+    assert_eq(404, $http->get('/api.php?id=' . $id)->status, 'expired secret unreachable');
+    $row = db()->query('SELECT payload, gone_cause FROM pastes WHERE id = ' . db()->quote($id))->fetch();
+    assert_eq('', $row['payload'], 'ciphertext wiped without waiting for the next purge');
+    assert_eq('expired', $row['gone_cause'], 'cause recorded');
+});
+
+test('creating a secret purges the remaining expired ones', function () use ($http, $token) {
+    db()->prepare('INSERT INTO pastes (id, payload, burn, delete_hash, created, expires) VALUES (?,?,?,?,?,?)')
+        ->execute(['purgeparapi00000', '{}', 0, 'h', time() - 100, time() - 50]);
+    $http->createSecret([], $token);
+    $left = db()->query("SELECT COUNT(*) FROM pastes WHERE id = 'purgeparapi00000'")->fetchColumn();
+    assert_eq(0, (int) $left, 'purge triggered on creation');
+});
+
+test('bin/purge.php wipes expired secrets with nobody visiting', function () use ($http, $token) {
+    $expired = $http->createSecret(['expire' => '1h'], $token)->json()['id'];
+    $alive = $http->createSecret(['expire' => '1h'], $token)->json()['id'];
+    db()->prepare('UPDATE pastes SET expires = ? WHERE id = ?')->execute([time() - 1, $expired]);
+
+    [$code, $output] = run_cli('purge.php');
+    assert_eq(0, $code, "succeeds: $output");
+    assert_contains('1 expired secret(s) wiped', $output, 'and says what it did');
+
+    $row = static fn (string $id) => db()->query('SELECT payload, gone_cause FROM pastes WHERE id = ' . db()->quote($id))->fetch();
+    assert_eq('', $row($expired)['payload'], 'ciphertext wiped');
+    assert_eq('expired', $row($expired)['gone_cause'], 'cause recorded');
+    assert_true($row($alive)['payload'] !== '', 'a live secret is left alone');
+});
+
+test('a purge that cannot reach the database fails, and says so', function () {
+    // Cron only looks at the exit code.
+    [$code, $output] = run_cli('purge.php', [], '', [
+        'STASHBIN_DB_DRIVER' => 'sqlite', 'STASHBIN_DB' => '/proc/nowhere/base.sqlite',
+    ]);
+    assert_true($code !== 0, 'the exit code reports the failure');
+    assert_contains('StashBin: ', $output, 'with the reason');
+    assert_not_contains('internal_error', $output, 'not the answer meant for a browser');
+});
+
+// ---------------------------------------------------------------------------
+group('Burn after reading');
+
+test('a read-once secret disappears after its first read', function () use ($http, $token) {
+    $id = $http->createSecret(['burn' => true], $token)->json()['id'];
+    $first = $http->get('/api.php?id=' . $id);
+    assert_eq(200, $first->status, 'first read served');
+    assert_eq(true, $first->json()['burn'], 'burn flag passed on');
+    assert_eq(404, $http->get('/api.php?id=' . $id)->status, 'second read impossible');
+});
+
+test('the "meta" probe does not consume the secret', function () use ($http, $token) {
+    $id = $http->createSecret(['burn' => true], $token)->json()['id'];
+    $meta = $http->get('/api.php?id=' . $id . '&meta=1');
+    assert_eq(200, $meta->status, 'probe served');
+    assert_eq(true, $meta->json()['burn'], 'burn announced');
+    assert_true(!isset($meta->json()['payload']), 'the probe does not leak the payload');
+    assert_eq(200, $http->get('/api.php?id=' . $id)->status, 'secret still readable after the probe');
+});
+
+test('an ordinary secret survives several reads', function () use ($http, $token) {
+    $id = $http->createSecret(['burn' => false], $token)->json()['id'];
+    for ($i = 0; $i < 3; $i++) {
+        assert_eq(200, $http->get('/api.php?id=' . $id)->status, 'read ' . ($i + 1));
+    }
+});
+
+test('a browser with an unreadable name does not cost the secret', function () use ($http, $token) {
+    // The log is written after the secret is claimed: failing there destroyed
+    // it without anybody having seen it.
+    $id = $http->createSecret(['burn' => true], $token)->json()['id'];
+    $res = $http->request('GET', '/api.php?id=' . $id, null, ['User-Agent' => "Odd\xff\xfe" . str_repeat('é', 300)]);
+    assert_eq(200, $res->status, 'served all the same');
+    $agent = db()->query('SELECT agent FROM paste_reads WHERE paste_id = ' . db()->quote($id))->fetchColumn();
+    assert_contains('Odd??', (string) $agent, 'and logged as best it can be');
+});
+
+test('a single-use secret is served to exactly one of twenty simultaneous readers', function () use ($http, $token) {
+    // Reading the row, serving it, then destroying it leaves a window a whole
+    // request wide, and every reader arriving inside it used to receive a copy
+    // of a secret promised to one: twenty readers, seventeen copies.
+    //
+    // The bodies are what is counted, not the statuses. A crash used to come
+    // back as 200 with a stack trace inside, which is how this went unnoticed.
+    $marker = 'Q0lQSEVSVU5JUVVF';
+    $id = $http->createSecret(['burn' => true, 'payload' => [
+        'v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => $marker,
+    ]], $token)->json()['id'];
+
+    $responses = $http->parallelGet('/api.php?id=' . $id, 20);
+    $served = array_filter($responses, static fn (array $r): bool => str_contains($r['body'], $marker));
+    assert_eq(1, count($served), 'exactly one reader receives the secret');
+
+    foreach ($responses as $r) {
+        assert_true(!str_contains($r['body'], 'Fatal error'), 'no crash hiding behind a status');
+        assert_true(!str_contains($r['body'], 'internal_error'), 'and none reported as a server error');
+        assert_true(in_array($r['status'], [200, 404], true), "unexpected status {$r['status']}");
+    }
+});
+
+test('the access log stops growing once a secret has been read its fill', function () use ($http, $token) {
+    // Anyone holding a link can cause a row to be written, carrying 200
+    // characters of their choosing — on a spent secret too, since a replayed
+    // link is worth recording. Unbounded, that is a stranger filling the disk.
+    $id = $http->createSecret([], $token)->json()['id'];
+    $max = config()['access_log_max'];
+    $seed = db()->prepare('INSERT INTO paste_reads (paste_id, at, outcome, ip, agent) VALUES (?, ?, ?, ?, ?)');
+    for ($i = 0; $i < $max - 1; $i++) {
+        $seed->execute([$id, time(), 'served', '10.0.0.1', 'seed']);
+    }
+    $count = static fn (): int => (int) db()->query(
+        'SELECT COUNT(*) FROM paste_reads WHERE paste_id = ' . db()->quote($id)
+    )->fetchColumn();
+
+    $http->get('/api.php?id=' . $id);
+    assert_eq($max, $count(), 'the one that fills the cap is still recorded');
+    $http->get('/api.php?id=' . $id);
+    $http->get('/api.php?id=' . $id);
+    assert_eq($max, $count(), 'and nothing past it');
+});

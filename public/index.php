@@ -13,42 +13,26 @@ $csrf = csrf_token();
 
 $expirations = config()['expirations'];
 ?>
-<!doctype html>
-<html lang="<?= e(locale()) ?>">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e(t('create.page_title')) ?></title>
-<link rel="stylesheet" href="assets/style.css">
-<meta name="csrf-token" content="<?= e($csrf) ?>">
-</head>
-<body data-i18n="<?= e(client_strings()) ?>">
-<main>
-  <header>
-    <h1>🔐 StashBin</h1>
-    <?php if ($user !== null): ?>
-    <p class="muted"><?= t_html('create.logged_in', [
-        '{user}' => '<strong>' . e($user['username']) . '</strong>',
-    ]) ?></p>
-    <!-- A link where it navigates, so that a middle click or a new tab keeps
-         working; a form where it changes something. Both look the same. -->
-    <nav class="actions">
-      <a class="btn" href="secrets.php<?= e(lang_param()) ?>"><?= e(t('create.my_secrets')) ?></a>
-      <form method="post" action="logout.php<?= e(lang_param()) ?>">
-        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-        <button type="submit" class="quiet"><?= e(t('create.logout')) ?></button>
-      </form>
-    </nav>
-    <?php else: ?>
-    <p class="muted"><?= e(t('create.no_auth_notice')) ?></p>
-    <?php endif; ?>
-  </header>
+<?= page_start(
+    'create.page_title',
+    $user,
+    'index',
+    'reading',
+    '<meta name="csrf-token" content="' . e($csrf) . '">' . "\n"
+) ?>
+  <div>
+    <h1><?= e(t('create.heading')) ?></h1>
+    <p class="muted"><?= e(t('create.intro')) ?></p>
+  </div>
 
+  <?php if ($user === null): ?>
+  <p class="muted"><?= e(t('create.no_auth_notice')) ?></p>
+  <?php endif; ?>
   <noscript>
     <p class="warn"><?= e(t('create.noscript')) ?></p>
   </noscript>
 
-  <form id="create-form">
+  <form id="create-form" class="card stack">
     <label><?= e(t('create.secret_label')) ?>
       <textarea id="secret" rows="10" required placeholder="<?= e(t('create.secret_placeholder')) ?>"></textarea>
     </label>
@@ -57,13 +41,10 @@ $expirations = config()['expirations'];
       <label><?= e(t('create.expire_label')) ?>
         <select id="expire">
           <?php foreach ($expirations as $key => $seconds): ?>
-          <option value="<?= e($key) ?>" <?= $key === config()['default_expiration'] ? 'selected' : '' ?>><?= e(t('expire.' . $key)) ?></option>
+          <option value="<?= e($key) ?>" <?= $seconds === null ? 'data-forever' : '' ?> <?= $key === config()['default_expiration'] ? 'selected' : '' ?>><?= e(t('expire.' . $key)) ?></option>
           <?php endforeach; ?>
           <option value="custom"><?= e(t('expire.custom')) ?></option>
         </select>
-      </label>
-      <label class="checkbox">
-        <input type="checkbox" id="burn"> <?= e(t('create.burn_label')) ?>
       </label>
       <label><?= e(t('create.password_label')) ?>
         <!-- A password typed once and never shown locks a secret nobody can
@@ -108,13 +89,22 @@ $expirations = config()['expirations'];
       </label>
     </div>
 
-    <button type="submit" id="submit-btn"><?= e(t('create.submit')) ?></button>
-    <p class="error hidden" id="create-error"></p>
+    <p class="warn hidden" id="forever-warning" role="status"><?= e(t('create.forever_warning')) ?></p>
+
+    <label class="checkbox">
+      <input type="checkbox" id="burn">
+      <span><?= e(t('create.burn_label')) ?>
+        <span class="muted"><?= e(t('create.burn_help')) ?></span></span>
+    </label>
+
+    <p class="error hidden" id="create-error" role="alert"></p>
+    <div class="actions">
+      <button type="submit" id="submit-btn" class="wide"><?= e(t('create.submit')) ?></button>
+    </div>
   </form>
 
-  <section id="result" class="hidden">
-    <h2><?= e(t('create.done_title')) ?></h2>
-    <p><?= e(t('create.done_note')) ?></p>
+  <section id="result" class="card stack hidden">
+    <p class="ok" id="created" tabindex="-1"><strong><?= e(t('create.done_title')) ?></strong> <?= e(t('create.done_note')) ?></p>
     <label><?= e(t('create.share_link')) ?>
       <div class="copy-row">
         <input type="text" id="share-link" readonly>
@@ -124,12 +114,11 @@ $expirations = config()['expirations'];
     <label><?= e(t(auth_enabled() ? 'create.delete_link_auth' : 'create.delete_link')) ?>
       <div class="copy-row">
         <input type="text" id="delete-link" readonly>
-        <button type="button" class="copy" data-copy="delete-link"><?= e(t('create.copy')) ?></button>
+        <button type="button" class="copy quiet" data-copy="delete-link"><?= e(t('create.copy')) ?></button>
       </div>
     </label>
-    <button type="button" id="new-paste"><?= e(t('create.another')) ?></button>
+    <div class="actions">
+      <button type="button" id="new-paste" class="quiet wide"><?= e(t('create.another')) ?></button>
+    </div>
   </section>
-</main>
-<script src="assets/stashbin.js"></script>
-</body>
-</html>
+<?= page_end('create') ?>

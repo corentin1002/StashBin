@@ -15,6 +15,9 @@ final class Report
     public static bool $color = true;
 }
 
+// The project's own directory, whichever file of a suite asks for it.
+define('ROOT', dirname(__DIR__));
+
 function c(string $code, string $text): string
 {
     return Report::$color ? "\033[{$code}m{$text}\033[0m" : $text;
@@ -110,6 +113,13 @@ function summary(string $suite): int
     $failed = count(Report::$failures);
     $total = Report::$passed + $failed;
     fwrite(STDOUT, "\n");
+    // The count announced in tests/README.md, which nothing else would correct.
+    $file = basename((string) $_SERVER['SCRIPT_NAME']);
+    preg_match('/`' . preg_quote($file, '/') . '` \| (\d+) \|/', (string) file_get_contents(__DIR__ . '/README.md'), $m);
+    if ((int) ($m[1] ?? 0) !== $total) {
+        Report::$failures[] = ['', "tests/README.md announces " . ($m[1] ?? 'no') . " tests for $file, not $total", ''];
+        $failed++;
+    }
     if ($failed === 0) {
         fwrite(STDOUT, '  ' . c('32', "$suite: $total tests, all passed") . "\n");
         return 0;
@@ -138,6 +148,54 @@ function run_cli(string $script, array $arguments = [], string $stdin = '', arra
     fclose($pipes[0]);
     $output = (string) stream_get_contents($pipes[1]);
     return [proc_close($process), $output];
+}
+
+// A second instance over the same database, with other environment variables: the
+// settings are read at startup. A null value removes the variable.
+function with_instance(array $env, callable $use): void
+{
+    $port = 8099;
+    $silent = ['file', '/dev/null', 'w'];
+    $server = proc_open(
+        [PHP_BINARY, '-S', "127.0.0.1:$port", '-t', ROOT . '/public'],
+        [1 => $silent, 2 => $silent],
+        $pipes,
+        null,
+        array_filter($env + getenv(), static fn (?string $value): bool => $value !== null)
+    );
+    try {
+        for ($i = 0; $i < 100 && !($up = @fsockopen('127.0.0.1', $port)); $i++) {
+            usleep(20_000);
+        }
+        assert_true($up !== false, 'the second instance answers');
+        fclose($up);
+        $use("http://127.0.0.1:$port");
+    } finally {
+        proc_terminate($server);
+        proc_close($server);
+    }
+}
+
+// Runs the same piece of code in several processes at the same moment, and
+// returns what each printed. $arguments has one list per process.
+function at_once(string $code, array $arguments): array
+{
+    $start = (string) (microtime(true) + 0.2);
+    $wait = 'require $argv[1]; db(); usleep(max(0, (int) (((float) $argv[2] - microtime(true)) * 1e6)));';
+    $running = [];
+    foreach ($arguments as $own) {
+        $process = proc_open(
+            [PHP_BINARY, '-r', $wait . $code, '--', ROOT . '/src/bootstrap.php', $start, ...array_map('strval', $own)],
+            [1 => ['pipe', 'w'], 2 => ['redirect', 1]],
+            $pipes
+        );
+        $running[] = [$process, $pipes[1]];
+    }
+    return array_map(static function (array $one): string {
+        $printed = (string) stream_get_contents($one[1]);
+        assert_eq(0, proc_close($one[0]), "no process crashes: $printed");
+        return $printed;
+    }, $running);
 }
 
 // The columns of a table, whichever engine holds it. Every engine has its own
@@ -376,6 +434,13 @@ final class Http
             $csrf = $m[1] ?? '';
         }
         return $this->post('/login.php', ['csrf' => $csrf, 'username' => $user, 'password' => $password]);
+    }
+
+    /** Submits a form of this page, with the CSRF token it carries. */
+    public function submit(string $page, array $fields): Response
+    {
+        preg_match('/name="csrf" value="([^"]+)"/', $this->get($page)->body, $m);
+        return $this->post($page, ['csrf' => $m[1] ?? ''] + $fields);
     }
 
     /** CSRF token published by index.php for the JavaScript. */

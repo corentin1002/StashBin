@@ -1,0 +1,63 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__) . '/src/bootstrap.php';
+
+security_headers();
+vary_language();
+
+if (!auth_enabled()) {
+    header('Location: index.php' . lang_param());
+    exit;
+}
+
+// Before any output: see index.php.
+$csrf = csrf_token();
+
+$outcome = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!check_csrf(field($_POST, 'csrf'))) {
+        $outcome = 'expired';
+    } elseif (field($_POST, 'new') !== field($_POST, 'again')) {
+        $outcome = 'password_mismatch';
+    } else {
+        $outcome = accept_invitation(field($_POST, 'token'), field($_POST, 'new'));
+    }
+    if ($outcome !== 'accepted') {
+        http_response_code($outcome === 'bad_invitation' || $outcome === 'expired' ? 403 : 400);
+    }
+}
+// A password that will not do is worth another try, a spent link is not. The
+// token comes back with the form: this address no longer carries it.
+$retry = in_array($outcome, ['password_mismatch', 'password_short', 'password_long'], true);
+$token = $retry ? field($_POST, 'token') : '';
+?>
+<?= page_start('invite.page_title', width: 'narrow') ?>
+  <h1><?= e(t('invite.heading')) ?></h1>
+  <?php if ($outcome !== null): ?>
+  <p class="<?= $outcome === 'accepted' ? 'ok' : 'error' ?>" id="outcome"><?= e(t('account.' . $outcome)) ?></p>
+  <?php endif; ?>
+
+  <?php if ($outcome === 'accepted'): ?>
+  <p><a class="btn" href="login.php<?= e(lang_param()) ?>"><?= e(t('login.submit')) ?></a></p>
+  <?php elseif ($outcome === null || $retry): ?>
+  <p class="muted"><?= e(t('invite.intro')) ?></p>
+  <!-- The token sits after the "#", for the same reason as in delete.php. -->
+  <?php if (!$retry): ?>
+  <noscript>
+    <p class="warn"><?= e(t('invite.noscript')) ?></p>
+  </noscript>
+  <?php endif; ?>
+  <form method="post" action="invite.php<?= e(lang_param()) ?>"<?= $retry ? '' : ' data-hash-token="missing_invitation"' ?> class="card stack">
+    <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+    <input type="hidden" name="token" value="<?= e($token) ?>">
+    <label><?= e(t('account.new')) ?>
+      <input type="password" name="new" required minlength="8" autocomplete="new-password">
+    </label>
+    <label><?= e(t('account.again')) ?>
+      <input type="password" name="again" required minlength="8" autocomplete="new-password">
+    </label>
+    <button type="submit" <?= $retry ? '' : 'disabled' ?>><?= e(t('invite.submit')) ?></button>
+    <p class="error hidden" data-hash-error role="alert"></p>
+  </form>
+  <?php endif; ?>
+<?= page_end('token-form') ?>

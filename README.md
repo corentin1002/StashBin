@@ -11,7 +11,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 ## ✨ Features
 
 - **End-to-end encryption** — the text is encrypted in the browser (AES-256-GCM); the server stores ciphertext only and can never read secrets.
-- **Authenticated creation** — accounts are managed from the CLI; without one, no secret can be created. Disabled by a single line (`'auth' => false`) for an open instance, when access is already restricted some other way.
+- **Authenticated creation** — accounts are managed from the interface or the CLI; without one, no secret can be created. Disabled by a single line (`'auth' => false`) for an open instance, when access is already restricted some other way.
 - **Read by link** — the decryption key travels in the URL's `#` fragment, which is never sent to the server.
 - **Optional password** — mixed into key derivation (PBKDF2-SHA256, 600,000 iterations); with it, the link alone is not enough.
 - **Expiry** — from 1 hour to never, or a date and time of your own choosing, with automatic purging.
@@ -21,6 +21,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB (or MySQL) when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — one stylesheet, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **An inventory for each creator** — every secret you made, named by the identifier its link carries, with its state (never read, read *n* times, destroyed after reading, deleted, expired), the log of accesses it received, a delete button while it still lives, and one button to clear every finished entry at once. Dates are shown in your own timezone. Secrets are never readable from that page: their key never left the browser that made them.
+- **An administration** — create users and hand them a single-use link, by email if you like, disable or delete accounts, name administrators; a health page checks the installation and says what to fix, cron job included. Administrators see how many secrets an account has, never which ones or who read them.
 
 ## 🔍 How it works
 
@@ -71,7 +72,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 328 tests, a few minutes
+./tests/run.sh              # 426 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -80,13 +81,13 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 104 | Functions in `src/bootstrap.php`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 81 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 52 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
-| Open instance | 23 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 68 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Unit | 136 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| API | 97 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Security | 81 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| Open instance | 24 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
+| Browser | 88 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
-The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: sixty-five regressions deliberately introduced into the code, sixty-five caught. See [`tests/README.md`](tests/README.md).
+The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: 124 regressions deliberately introduced into the code, 124 caught. See [`tests/README.md`](tests/README.md).
 
 ### With PHP alone
 
@@ -168,10 +169,20 @@ server {
 
 ## 👥 User management
 
+The first account is created from the command line — the sign-in page says how as long as there is none — and is an administrator. From then on, everything happens in the interface: the **Administration** has three tabs. **Status** shows the state of the instance. **Users** manages the accounts; naming an administrator and deleting an account ask for confirmation. **Invitations** creates accounts and hands out a link through which each person chooses their own password — it works once, for `invitation_hours` — then lists the pending links, to renew or cancel them. The same link resets a forgotten password. Nobody can act on their own account from there, so an administrator always remains.
+
+When updating an instance that has a single account, that account becomes the administrator. With several, nothing says which one is: name it with `promote`.
+
+**Sending the link by email** — set `mail_from` to the sender's address. The page that shows a new link then offers to send it, in French or in English. Messages go through the mail program PHP is set up with (`sendmail_path`), which a container usually lacks: install `msmtp` or the like there. The recipient's address is not stored. Whoever can read that mailbox can use the link, once, until it expires.
+
+The command line does the same, and is the way back in when nobody can administer the instance any more:
+
 ```bash
 php bin/user.php add <name>      # create an account
 php bin/user.php passwd <name>   # change the password
 php bin/user.php del <name>      # revoke
+php bin/user.php promote <name>  # make it an administrator (and back: demote)
+php bin/user.php disable <name>  # close it, keeping everything (and back: enable)
 php bin/user.php list            # list
 ```
 
@@ -194,6 +205,8 @@ Nobody can read a secret past its expiry, but its ciphertext is only wiped when 
 */15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
 ```
 
+The administration page gives the exact line for your server, and reports a job that has stopped running.
+
 ## ⚙️ Configuration
 
 Everything happens in `config.php`, which holds nothing but literal values: write the one you want, there is nothing else to do.
@@ -210,6 +223,8 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `secrets_per_page` | `50` | Entries shown at a time in a creator's inventory |
 | `login_max_failures` / `login_max_failures_account` | `10` / `50` | Failed sign-ins tolerated from one address, and against one account whatever the address, before the next ones get a `429`. Behind a proxy, set `trust_proxy` too, or all visitors share one count |
 | `login_window` | `900` | How long a failed sign-in counts, in seconds |
+| `invitation_hours` | `72` | How long an invitation or password reset link stays usable |
+| `mail_from` | empty | Address invitations are sent from (`STASHBIN_MAIL_FROM`). Empty, no email is ever sent and links are copied by hand |
 | `default_locale` | `en` | Language served when the browser's is not translated |
 | `session_name` | `stashbin` | Name of the session cookie |
 
@@ -302,17 +317,30 @@ public/             document root: pages, API, assets
 ├── api.php         JSON API (create, read)
 ├── delete.php      confirmation page behind the deletion link
 ├── secrets.php     the creator's inventory: states and access log
+├── account.php     changing one's own password
+├── invite.php      choosing a password through an invitation
+├── admin.php       state and health of the instance (administrators)
+├── users.php       accounts (administrators)
+├── invitations.php creating a user, and the pending links (administrators)
 ├── login.php       sign-in
-└── assets/         WebCrypto encryption + styles
+└── assets/         styles, and js/: crypto.js, then one module per page
 tests/              full test set (see its README)
 ├── run.sh          single runner: builds, plays, cleans up
-├── unit.test.php   functions in src/bootstrap.php
+├── unit.test.php   functions in src/
 ├── api.test.php    business rules of the API
 ├── security.test.php  security guarantees
 ├── noauth.test.php    behaviour of the open instance
 ├── browser.test.mjs   cryptography and journeys, in Chromium
+├── unit/, api/, security/, browser/   the tests of each suite, by subject
 └── lib.php         assertions and HTTP client, dependency-free
-src/bootstrap.php   database, sessions, CSRF, language, helpers
+src/                shared code, one file per domain, loaded by bootstrap.php
+├── config.php, database.php        settings, connection and schema
+├── request.php, response.php       what comes in, what goes out
+├── session.php, credentials.php    who is signed in; passwords, invitations
+├── accounts.php, inventory.php     accounts; a creator's own secrets
+├── pastes.php, maintenance.php     the life of a secret; purging
+├── mail.php                        sending an invitation
+└── health.php, html.php, i18n.php  health checks; shared markup; language
 src/db/             one file per database engine on offer (sqlite.php, mysql.php)
 src/lang/           one file per language on offer (fr.php is the reference)
 bin/user.php        account management from the CLI
@@ -329,8 +357,9 @@ data/               SQLite database (created automatically; unused on a server)
 - Deleting requires being signed in **and** either holding the token handed to the creator, or being the owner of the secret. Neither credential grants the other: a leaked deletion link is unusable by a stranger, and a signed-in stranger cannot delete what is not theirs. Opening the deletion link deletes nothing: it leads to a page with a button, and the token travels behind the `#`, so neither a link preview nor an access log gets hold of it.
 - Those last two rules — and only those — fall away if the operator sets `'auth' => false`: an explicit choice, never the shipped default.
 - **What the server does know**, and it is worth knowing: which account created which secret, and for every access the date, the reader's IP address as the web server saw it and the browser it declared. Nothing describes the content — not even a label — and the log exists to answer "did they read it?". The entry stays as long as its creator keeps it, but the address and the browser are erased after `access_log_days` (90 by default), and the reading page tells the reader what is recorded. An instance without authentication records none of it: no owner, no log.
+- An administrator sees totals, never another account's secrets, nor who read them, and cannot change a setting from the interface: those stay in `config.php`. They can however issue a reset link for any account and use it themselves; its owner would notice, since their own password stops working. A link stops working when the administrator who issued it is demoted, disabled or deleted, and its target can cancel it.
 - A single-use secret is claimed by a conditional write before it is served, so that simultaneous readers cannot each walk away with a copy.
-- JavaScript is required to create and to read a secret, since that is where the encryption happens — the two pages concerned say so when it is off. Signing in and the inventory work without it.
+- JavaScript is required to create and to read a secret, since that is where the encryption happens — the two pages concerned say so when it is off. Signing in, the inventory and the administration work without it. One exception: a browser that predates `<dialog>` commands (2025) needs the script to promote or delete an account from the interface; `bin/user.php` does both.
 - `HttpOnly`/`SameSite` sessions, CSRF tokens, a strict CSP, hashed passwords (`password_hash`).
 - What a compromised server can do: delete secrets, serve malicious JavaScript to future visitors. This is the same limit as PrivateBin — server integrity still matters.
 

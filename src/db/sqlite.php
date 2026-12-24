@@ -2,7 +2,7 @@
 // SQLite driver — the default, and the only one that needs no server.
 //
 // One file per engine in this directory, each returning the array below;
-// src/bootstrap.php knows that shape and nothing else about any engine. Adding
+// src/database.php knows that shape and nothing else about any engine. Adding
 // a database means dropping a file here, as adding a language means dropping
 // one in src/lang/.
 //
@@ -11,8 +11,10 @@
 //   json_bool reads a boolean out of a JSON column, as 1 or 0
 //   integer   forces an expression to be compared as a number
 //   sequence  a column ordering rows by insertion, to break a tie on a date
+//   version   what the engine calls itself, for the administration page
+//   size      bytes the database takes up, or null when it will not say
 //
-// The last three are SQL fragments interpolated into queries: they come from
+// json_bool, integer and sequence are SQL fragments interpolated into queries: they come from
 // this file and never from a request.
 declare(strict_types=1);
 
@@ -24,7 +26,14 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT NOT NULL UNIQUE,
         pass_hash TEXT NOT NULL,
-        created INTEGER NOT NULL
+        created INTEGER NOT NULL,
+        is_admin INTEGER NOT NULL DEFAULT 0,
+        disabled INTEGER NOT NULL DEFAULT 0,
+        last_login INTEGER,
+        invite_hash TEXT,
+        invite_expires INTEGER,
+        invite_by INTEGER,
+        session_epoch INTEGER NOT NULL DEFAULT 0
     )');
     // A secret whose owner's account is deleted keeps working: the links
     // handed out are still valid, they simply stop appearing in anyone's
@@ -89,6 +98,28 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
     $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_owner
                     ON pastes (owner_id, created, id, burn, expires, gone, gone_cause, pwd)');
 
+    // What an account needs to be managed from the interface.
+    $existing = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    $added = [
+        'disabled'       => 'INTEGER NOT NULL DEFAULT 0',
+        'last_login'     => 'INTEGER',
+        'invite_hash'    => 'TEXT',
+        'invite_expires' => 'INTEGER',
+        'invite_by'      => 'INTEGER',
+        'session_epoch'  => 'INTEGER NOT NULL DEFAULT 0',
+    ];
+    foreach ($added as $column => $definition) {
+        if (!in_array($column, $existing, true)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN $column $definition");
+        }
+    }
+    // An account that is alone is the operator's. With several, nothing here
+    // says which one is: bin/user.php promote does.
+    if (!in_array('is_admin', $existing, true)) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('UPDATE users SET is_admin = 1 WHERE (SELECT COUNT(*) FROM users) = 1');
+    }
+
     // Failed sign-ins, for as long as they count against anyone.
     $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -96,6 +127,12 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         at INTEGER NOT NULL
     )');
     $pdo->exec('CREATE INDEX IF NOT EXISTS login_attempts_by_bucket ON login_attempts (bucket)');
+
+    // When a thing last happened: see milestone().
+    $pdo->exec('CREATE TABLE IF NOT EXISTS milestones (
+        name TEXT PRIMARY KEY,
+        at INTEGER NOT NULL
+    )');
 };
 
 return [
@@ -143,4 +180,10 @@ return [
 
     // Every table has one, without asking for it.
     'sequence' => 'rowid',
+
+    'version' => static fn (PDO $pdo): string
+        => 'SQLite ' . $pdo->query('SELECT sqlite_version()')->fetchColumn(),
+
+    'size' => static fn (PDO $pdo): ?int
+        => (int) $pdo->query('PRAGMA page_count')->fetchColumn() * (int) $pdo->query('PRAGMA page_size')->fetchColumn(),
 ];

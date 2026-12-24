@@ -5,7 +5,14 @@
 //   php bin/user.php add <user>      create an account (password prompted for)
 //   php bin/user.php passwd <user>   change the password
 //   php bin/user.php del <user>      delete the account
+//   php bin/user.php promote <user>  make it an administrator
+//   php bin/user.php demote <user>   make it an ordinary account again
+//   php bin/user.php disable <user>  close it without deleting it
+//   php bin/user.php enable <user>   open it again
 //   php bin/user.php list            list the accounts
+//
+// The way back in when nobody can administer the instance any more: nothing
+// here is refused for being done to the last administrator.
 
 declare(strict_types=1);
 
@@ -21,11 +28,27 @@ function prompt_password(string $label): string
     $password = rtrim((string) fgets(STDIN), "\n");
     shell_exec('stty echo 2>/dev/null');
     fwrite(STDOUT, "\n");
-    if (strlen($password) < 8) {
-        fwrite(STDERR, "The password must be at least 8 characters long.\n");
+    $problem = password_problem($password);
+    if ($problem !== null) {
+        fwrite(STDERR, $problem === 'password_short'
+            ? "The password must be at least 8 characters long.\n"
+            : "The password must be at most 72 bytes long.\n");
         exit(1);
     }
     return $password;
+}
+
+function account_id(string $username): int
+{
+    $stmt = db()->prepare('SELECT id FROM users WHERE username = ?');
+    $stmt->execute([$username]);
+    $id = $stmt->fetchColumn();
+    $stmt->closeCursor();
+    if ($id === false) {
+        fwrite(STDERR, "User \"$username\" not found.\n");
+        exit(1);
+    }
+    return (int) $id;
 }
 
 $command = $argv[1] ?? 'help';
@@ -33,7 +56,7 @@ $username = $argv[2] ?? null;
 
 // Accounts stay manageable on an open instance, but serve no purpose there:
 // saying so saves wondering why no sign-in is ever asked for.
-if (!auth_enabled() && in_array($command, ['add', 'passwd', 'del', 'list'], true)) {
+if (!auth_enabled() && in_array($command, ['add', 'passwd', 'del', 'promote', 'demote', 'disable', 'enable', 'list'], true)) {
     fwrite(STDERR, "Note: authentication is disabled (the \"auth\" setting); accounts are not used.\n");
 }
 
@@ -43,23 +66,20 @@ switch ($command) {
             fwrite(STDERR, "Usage: php bin/user.php add <user>\n");
             exit(1);
         }
-        // The sign-in form trims what is typed: a name kept with a space around
-        // it could never be entered again.
         $username = trim($username);
-        if ($username === '' || preg_match('/[[:cntrl:]]/', $username)) {
-            fwrite(STDERR, "This name is empty or contains control characters.\n");
+        if (!valid_username($username)) {
+            fwrite(STDERR, "This name is empty, too long, or contains control characters.\n");
             exit(1);
         }
-        $hash = password_hash(prompt_password("Password for \"$username\""), PASSWORD_DEFAULT);
+        $password = prompt_password("Password for \"$username\"");
         try {
-            db()->prepare('INSERT INTO users (username, pass_hash, created) VALUES (?, ?, ?)')
-                ->execute([$username, $hash, time()]);
+            $id = create_account($username, password_hash($password, PASSWORD_DEFAULT));
         } catch (PDOException $e) {
-            // 23000 is the constraint on the name. Anything else is the
-            // database itself, and blaming the name would hide it.
-            fwrite(STDERR, (string) $e->getCode() === '23000'
-                ? "User \"$username\" already exists.\n"
-                : "The account could not be created: {$e->getMessage()}\n");
+            fwrite(STDERR, "The account could not be created: {$e->getMessage()}\n");
+            exit(1);
+        }
+        if ($id === null) {
+            fwrite(STDERR, "User \"$username\" already exists.\n");
             exit(1);
         }
         echo "User \"$username\" created.\n";
@@ -70,13 +90,8 @@ switch ($command) {
             fwrite(STDERR, "Usage: php bin/user.php passwd <user>\n");
             exit(1);
         }
-        $hash = password_hash(prompt_password("New password for \"$username\""), PASSWORD_DEFAULT);
-        $stmt = db()->prepare('UPDATE users SET pass_hash = ? WHERE username = ?');
-        $stmt->execute([$hash, $username]);
-        if ($stmt->rowCount() === 0) {
-            fwrite(STDERR, "User \"$username\" not found.\n");
-            exit(1);
-        }
+        $id = account_id($username);
+        set_password($id, prompt_password("New password for \"$username\""));
         echo "Password for \"$username\" updated.\n";
         break;
 
@@ -85,21 +100,41 @@ switch ($command) {
             fwrite(STDERR, "Usage: php bin/user.php del <user>\n");
             exit(1);
         }
-        $stmt = db()->prepare('DELETE FROM users WHERE username = ?');
-        $stmt->execute([$username]);
-        if ($stmt->rowCount() === 0) {
-            fwrite(STDERR, "User \"$username\" not found.\n");
-            exit(1);
-        }
+        change_account(account_id($username), 'delete');
         echo "User \"$username\" deleted.\n";
         break;
 
+    case 'promote':
+    case 'demote':
+    case 'disable':
+    case 'enable':
+        if (!$username) {
+            fwrite(STDERR, "Usage: php bin/user.php $command <user>\n");
+            exit(1);
+        }
+        change_account(account_id($username), $command);
+        $done = [
+            'promote' => 'is now an administrator',
+            'demote'  => 'is no longer an administrator',
+            'disable' => 'is disabled',
+            'enable'  => 'is enabled',
+        ][$command];
+        echo "User \"$username\" $done.\n";
+        break;
+
     case 'list':
-        foreach (db()->query('SELECT username, created FROM users ORDER BY username') as $row) {
-            printf("%-24s created on %s\n", $row['username'], date('Y-m-d', (int) $row['created']));
+        foreach (db()->query('SELECT username, created, is_admin, disabled FROM users ORDER BY username') as $row) {
+            printf(
+                "%-24s created on %s%s%s\n",
+                $row['username'],
+                date('Y-m-d', (int) $row['created']),
+                (int) $row['is_admin'] === 1 ? ', administrator' : '',
+                (int) $row['disabled'] === 1 ? ', disabled' : ''
+            );
         }
         break;
 
     default:
-        echo "Usage: php bin/user.php {add|passwd|del|list} [user]\n";
+        fwrite($command === 'help' ? STDOUT : STDERR, "Usage: php bin/user.php {add|passwd|del|promote|demote|disable|enable|list} [user]\n");
+        exit($command === 'help' ? 0 : 1);
 }

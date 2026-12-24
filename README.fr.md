@@ -11,7 +11,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 ## ✨ Fonctionnalités
 
 - **Chiffrement de bout en bout** — le texte est chiffré dans le navigateur (AES-256-GCM) ; le serveur ne stocke que du chiffré et ne peut jamais lire les secrets.
-- **Création authentifiée** — comptes utilisateurs gérés en CLI ; sans compte, impossible de créer un secret. Désactivable d'une ligne (`'auth' => false`) pour une instance ouverte, quand l'accès est déjà restreint autrement.
+- **Création authentifiée** — comptes utilisateurs gérés depuis l'interface ou en CLI ; sans compte, impossible de créer un secret. Désactivable d'une ligne (`'auth' => false`) pour une instance ouverte, quand l'accès est déjà restreint autrement.
 - **Lecture par lien** — la clé de déchiffrement voyage dans le fragment `#` de l'URL, jamais envoyé au serveur.
 - **Mot de passe optionnel** — mélangé à la clé lors de la dérivation (PBKDF2-SHA256, 600 000 itérations) ; sans lui, le lien seul ne suffit pas.
 - **Expiration** — de 1 heure à jamais, ou une date et une heure précises, purge automatique.
@@ -21,6 +21,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **La base de votre choix** — SQLite par défaut, sans rien à installer ni à faire tourner ; MariaDB (ou MySQL) quand vous en avez déjà une. Ajouter un moteur, c'est déposer un fichier dans `src/db/`.
 - **Utilisable sur téléphone** — une feuille de style, aucun framework : la mise en page se replie jusqu'à un écran de 360 px, les champs restent à 16 px pour que Safari iOS ne zoome pas à la mise au point, et les cibles tactiles atteignent 44 px.
 - **Un inventaire pour chaque créateur** — chaque secret créé, désigné par l'identifiant que porte son lien, avec son état (jamais consulté, consulté *n* fois, détruit après lecture, supprimé, expiré), le journal des accès reçus, un bouton de suppression tant qu'il vit, et un bouton unique pour vider d'un coup toutes les entrées terminées. Les dates s'affichent dans votre fuseau horaire. Les secrets ne sont jamais consultables depuis cette page : leur clé n'a pas quitté le navigateur qui les a créés.
+- **Une administration** — créer des utilisateurs et leur remettre un lien à usage unique, par email si vous le souhaitez, désactiver ou supprimer des comptes, nommer des administrateurs ; une page de santé contrôle l'installation et dit quoi corriger, tâche cron comprise. Un administrateur voit combien de secrets possède un compte, jamais lesquels ni qui les a lus.
 
 ## 🔍 Comment ça marche
 
@@ -71,7 +72,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 328 tests, quelques minutes
+./tests/run.sh              # 426 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -80,13 +81,13 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 104 | Fonctions de `src/bootstrap.php` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 81 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
-| Sécurité | 52 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
-| Instance ouverte | 23 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
-| Navigateur | 68 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Unitaire | 136 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| API | 97 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Sécurité | 81 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
+| Instance ouverte | 24 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
+| Navigateur | 88 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
-Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble a été éprouvé par mutation : soixante-cinq régressions introduites volontairement dans le code, soixante-cinq détectées. Voir [`tests/README.md`](tests/README.md).
+Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble a été éprouvé par mutation : 124 régressions introduites volontairement dans le code, 124 détectées. Voir [`tests/README.md`](tests/README.md).
 
 ### Avec PHP seul
 
@@ -168,10 +169,20 @@ server {
 
 ## 👥 Gestion des utilisateurs
 
+Le premier compte se crée en ligne de commande — la page de connexion dit comment tant qu'il n'y en a aucun — et il est administrateur. Ensuite, tout se passe dans l'interface : l'**Administration** a trois onglets. **État** montre l'état de l'instance. **Utilisateurs** gère les comptes ; nommer un administrateur et supprimer un compte demandent une confirmation. **Invitations** crée les comptes et remet un lien par lequel chacun choisit son propre mot de passe — il sert une fois, pendant `invitation_hours` — puis liste les liens en attente, pour les renouveler ou les annuler. Le même lien réinitialise un mot de passe oublié. Personne ne peut y agir sur son propre compte : il reste donc toujours un administrateur.
+
+À la mise à jour d'une instance qui n'a qu'un compte, celui-ci devient administrateur. S'il y en a plusieurs, rien ne dit lequel l'est : désignez-le avec `promote`.
+
+**Envoyer le lien par email** — renseignez dans `mail_from` l'adresse d'expédition. La page qui affiche un nouveau lien propose alors de l'envoyer, en français ou en anglais. Les messages passent par le programme de messagerie réglé dans PHP (`sendmail_path`), souvent absent d'un conteneur : installez-y `msmtp` ou un équivalent. L'adresse du destinataire n'est pas enregistrée. Qui peut lire cette boîte peut utiliser le lien, une fois, jusqu'à son expiration.
+
+La ligne de commande fait la même chose, et sert de recours quand plus personne ne peut administrer l'instance :
+
 ```bash
 php bin/user.php add <nom>      # créer un compte
 php bin/user.php passwd <nom>   # changer le mot de passe
 php bin/user.php del <nom>      # révoquer
+php bin/user.php promote <nom>  # le nommer administrateur (l'inverse : demote)
+php bin/user.php disable <nom>  # le fermer sans rien perdre (l'inverse : enable)
 php bin/user.php list           # lister
 ```
 
@@ -194,6 +205,8 @@ Personne ne peut lire un secret après son expiration, mais son chiffré n'est e
 */15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
 ```
 
+La page d'administration donne la ligne exacte pour votre serveur, et signale une tâche qui ne s'exécute plus.
+
 ## ⚙️ Configuration
 
 Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : écrivez celle que vous voulez, il n'y a rien d'autre à faire.
@@ -210,6 +223,8 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `secrets_per_page` | `50` | Entrées affichées à la fois dans l'inventaire d'un créateur |
 | `login_max_failures` / `login_max_failures_account` | `10` / `50` | Échecs de connexion tolérés depuis une même adresse, et contre un même compte quelle que soit l'adresse, avant que les suivants reçoivent un `429`. Derrière un proxy, activez aussi `trust_proxy`, sinon tous les visiteurs partagent un seul compteur |
 | `login_window` | `900` | Durée pendant laquelle un échec de connexion compte, en secondes |
+| `invitation_hours` | `72` | Durée de validité d'un lien d'invitation ou de réinitialisation, en heures |
+| `mail_from` | vide | Adresse d'expédition des invitations (`STASHBIN_MAIL_FROM`). Vide, aucun email n'est envoyé et les liens se copient à la main |
 | `default_locale` | `en` | Langue servie quand celle du navigateur n'est pas traduite |
 | `session_name` | `stashbin` | Nom du cookie de session |
 
@@ -302,17 +317,30 @@ public/             document root : pages, API, assets
 ├── api.php         API JSON (création, lecture)
 ├── delete.php      page de confirmation derrière le lien de suppression
 ├── secrets.php     inventaire du créateur : états et journal des accès
+├── account.php     changer son propre mot de passe
+├── invite.php      choisir un mot de passe par une invitation
+├── admin.php       état et santé de l'instance (administrateurs)
+├── users.php       comptes (administrateurs)
+├── invitations.php créer un utilisateur, et les liens en attente (administrateurs)
 ├── login.php       connexion
-└── assets/         chiffrement WebCrypto + styles
+└── assets/         styles, et js/ : crypto.js, puis un module par page
 tests/              jeu de test complet (voir son README)
 ├── run.sh          lanceur unique : construit, joue, nettoie
-├── unit.test.php   fonctions de src/bootstrap.php
+├── unit.test.php   fonctions de src/
 ├── api.test.php    règles métier de l'API
 ├── security.test.php  garanties de sécurité
 ├── noauth.test.php    comportement de l'instance ouverte
 ├── browser.test.mjs   cryptographie et parcours, dans Chromium
+├── unit/, api/, security/, browser/   les tests de chaque suite, par sujet
 └── lib.php         assertions et client HTTP, sans dépendance
-src/bootstrap.php   base de données, sessions, CSRF, langue, helpers
+src/                code partagé, un fichier par domaine, chargé par bootstrap.php
+├── config.php, database.php        réglages, connexion et schéma
+├── request.php, response.php       ce qui entre, ce qui sort
+├── session.php, credentials.php    qui est connecté ; mots de passe, invitations
+├── accounts.php, inventory.php     comptes ; secrets d'un créateur
+├── pastes.php, maintenance.php     vie d'un secret ; purge
+├── mail.php                        envoi d'une invitation
+└── health.php, html.php, i18n.php  contrôles de santé ; HTML commun ; langue
 src/db/             un fichier par moteur offert (sqlite.php, mysql.php)
 src/lang/           un fichier par langue offerte (fr.php fait référence)
 bin/user.php        gestion des comptes en CLI
@@ -329,8 +357,9 @@ data/               base SQLite (créée automatiquement ; inutilisée sur serve
 - Supprimer exige d'être connecté **et**, soit de posséder le jeton remis au créateur, soit d'être le propriétaire du secret. L'un ne vaut jamais l'autre : un lien de suppression qui fuit est inutilisable par un inconnu, et un inconnu connecté ne peut pas supprimer ce qui ne lui appartient pas. Ouvrir le lien de suppression ne supprime rien : il mène à une page avec un bouton, et le jeton voyage derrière le `#`, si bien que ni un aperçu de lien ni un journal d'accès ne s'en emparent.
 - Ces deux dernières règles tombent — et seulement elles — si l'exploitant met `'auth' => false` : c'est un choix explicite, jamais le défaut livré.
 - **Ce que le serveur sait**, et il vaut mieux le savoir : quel compte a créé quel secret, et pour chaque accès la date, l'adresse IP du lecteur telle que vue par le serveur web, et le navigateur qu'il déclare. Rien ne décrit le contenu — pas même une étiquette — et ce journal existe pour répondre à « est-ce qu'il l'a lu ? ». L'entrée vit tant que son créateur la garde, mais l'adresse et le navigateur sont effacés après `access_log_days` (90 par défaut), et la page de lecture dit au lecteur ce qui est enregistré. Une instance sans authentification n'enregistre rien de tout ça : ni propriétaire, ni journal.
+- Un administrateur voit des totaux, jamais les secrets d'un autre compte ni qui les a lus, et ne peut modifier aucun réglage depuis l'interface : ils restent dans `config.php`. Il peut en revanche créer un lien de réinitialisation pour n'importe quel compte et s'en servir lui-même ; le propriétaire s'en apercevrait, son mot de passe cessant de fonctionner. Un lien cesse de fonctionner quand l'administrateur qui l'a émis est rétrogradé, désactivé ou supprimé, et la personne visée peut l'annuler.
 - Un secret à usage unique est revendiqué par une écriture conditionnelle avant d'être servi, pour que des lecteurs simultanés ne puissent pas en repartir chacun avec une copie.
-- JavaScript est nécessaire pour créer et pour lire un secret, puisque c'est là que le chiffrement a lieu — les deux pages concernées le disent quand il est désactivé. La connexion et l'inventaire fonctionnent sans.
+- JavaScript est nécessaire pour créer et pour lire un secret, puisque c'est là que le chiffrement a lieu — les deux pages concernées le disent quand il est désactivé. La connexion, l'inventaire et l'administration fonctionnent sans. Une exception : un navigateur antérieur aux commandes de `<dialog>` (2025) a besoin du script pour promouvoir ou supprimer un compte depuis l'interface ; `bin/user.php` fait les deux.
 - Sessions `HttpOnly`/`SameSite`, jetons CSRF, CSP stricte, mots de passe hachés (`password_hash`).
 - Ce que le serveur peut faire s'il est compromis : supprimer des secrets, servir du JavaScript malveillant aux futurs visiteurs. C'est la même limite que PrivateBin — l'intégrité du serveur reste importante.
 

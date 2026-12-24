@@ -13,6 +13,9 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 - **Un secret à usage unique se revendique, il ne se vérifie pas.** `claim_burned()` écrit sous condition et lit le nombre de lignes modifiées : c'est le seul point atomique d'une requête. Servir puis détruire laisse une fenêtre large d'une requête PHP entière — vingt lecteurs simultanés en ont tiré dix-sept copies. Ne remettez jamais un contrôle avant le service à la place de l'écriture conditionnelle.
 - **Rien ne décrit le contenu d'un secret, pas même une étiquette.** L'inventaire ne connaît que l'identifiant, les dates, les accès, et deux drapeaux : usage unique et mot de passe. Le second (`pwd`) recopie ce que le payload dit déjà en clair, et **s'efface avec lui** : toute écriture qui vide `payload` remet `pwd` à zéro. Un titre en clair a été écrit puis retiré : il rendait la liste plus lisible au prix de la seule métadonnée parlante que le serveur aurait pu lire. N'en réintroduisez pas sans que ce soit un choix assumé et écrit.
 - **L'inventaire est cloisonné par compte.** La propriété se vérifie dans la requête SQL, pas avant : un identifiant qui n'est pas à vous ne correspond simplement à rien.
+- **Un administrateur gère des comptes, pas des secrets.** Il voit des totaux par compte ; jamais un identifiant, une date de secret ou un lecteur. Il ne peut modifier aucun réglage depuis l'interface (`admin.php` les affiche, nommés un par un, sans jamais les identifiants de la base). Personne n'agit sur son propre compte depuis `users.php` : c'est ce qui garantit qu'il reste un administrateur, à condition que `manage_account()` garde son écriture verrouillante avant la vérification. L'instance ouverte n'a pas d'administration du tout.
+- **Un jeton d'invitation se traite comme un jeton de suppression** : haché en base, dans le fragment `#`, consommé par une écriture conditionnelle, montré une seule fois. L'envoi par email (`mail_from`, vide par défaut) part de la page qui montre le lien, seule à connaître le jeton ; l'adresse du destinataire ne s'enregistre nulle part. Il porte son émetteur (`invite_by`) : rétrograder, désactiver ou supprimer un administrateur annule les liens qu'il a émis, sinon il reviendrait par l'un d'eux. Un lien ne s'émet depuis l'interface que par `invite_account()`, qui vérifie les droits sous verrou.
+- **Désactiver un compte ferme ses sessions pour de bon.** `session_epoch` entre dans l'empreinte de session et augmente à chaque désactivation : réactiver ne ranime rien. Toute modification d'un compte passe par `change_account()`, partagée par l'interface et `bin/user.php`.
 - **Le moteur de stockage est interchangeable, la promesse ne l'est pas.** SQLite par défaut, MariaDB si on le configure ; dans les deux cas le serveur ne stocke qu'un payload opaque, les identifiants restent sensibles à la casse (collation binaire imposée à la création des tables — sous une collation qui ignore la casse, `aB3` et `Ab3` deviennent le même secret, donc un lecteur reçoit le chiffré d'un autre), et StashBin crée ses tables, jamais la base.
 - **Le document root est `public/`.** Le reste du dépôt ne doit jamais être servi.
 - **HTTPS est une condition de fonctionnement, pas un durcissement.** `crypto.subtle` n'existe que dans un contexte sécurisé (HTTPS ou origine loopback) : servi en HTTP simple sur un nom d'hôte ordinaire, StashBin ne peut rien chiffrer du tout.
@@ -20,7 +23,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 328 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 426 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB
 ./tests/run.sh --matrix           # suites PHP sur les huit combinaisons version × serveur
@@ -56,15 +59,15 @@ Chacun a coûté du temps une fois ; ils sont documentés pour ne pas le refaire
 - **nginx plafonne les corps de requête à 1 Mio par défaut**, alors que `config.php` autorise 2 Mio. Toute configuration nginx doit fixer `client_max_body_size` au-dessus de `max_size`, sinon les gros secrets sont rejetés par un `413` avant d'atteindre PHP.
 - **PDO_SQLite renvoie des entiers natifs depuis PHP 8.1.** `api.php` compare `expires` à `time()` sans transtypage et en dépend.
 - **Depuis PHP 8.4, le coût bcrypt par défaut passe de 10 à 12.** Les comptes existants restent valides, et `verify_credentials()` les re-hache à la première connexion réussie : un hash moins coûteux répond plus vite qu'un compte inconnu, ce qui révèle que le compte existe.
-- **Rien ne compare jamais le message d'une erreur d'API**, seulement son champ `code`. Les messages sont traduits ; le code, lui, est le contrat. Deux endroits s'y sont laissé prendre : `showError()` dans `stashbin.js`, puis le parcours de fumée de `containers/stashbin.sh` — celui-là est resté cassé une PR entière, parce qu'il n'est pas joué par `tests/run.sh`. La CI (`.github/workflows/tests.yml`) le joue désormais.
+- **Rien ne compare jamais le message d'une erreur d'API**, seulement son champ `code`. Les messages sont traduits ; le code, lui, est le contrat. Deux endroits s'y sont laissé prendre : `showError()` dans `assets/js/view.js`, puis le parcours de fumée de `containers/stashbin.sh` — celui-là est resté cassé une PR entière, parce qu'il n'est pas joué par `tests/run.sh`. La CI (`.github/workflows/tests.yml`) le joue désormais.
 - **La CSP interdit le script inline**, donc les chaînes destinées au JavaScript ne peuvent pas être injectées dans un `<script>`. Elles voyagent en attribut `data-i18n` de `<body>`, posé par `client_strings()`. N'assouplissez pas la CSP pour contourner ça.
 - **Les contextes Chromium des tests fixent leur langue explicitement.** L'interface suit `Accept-Language` et la langue par défaut du navigateur varie d'une image à l'autre : sans `locale:` explicite, les libellés attendus deviennent imprévisibles. Un test de traduction ouvre en plus son propre contexte, sans session, sinon `login.php` redirige vers la page de création.
 - **Les tests navigateur partagent l'espace réseau du conteneur applicatif** pour obtenir une origine `127.0.0.1`, donc un contexte sécurisé. Ne remplacez pas ce montage par un drapeau Chromium de contournement : il ne fonctionne pas de façon fiable.
 - **`view.php` sonde `?meta` avant tout le reste.** Un lecteur qui arrive après la disparition du secret n'atteint donc jamais la requête du payload : c'est pourquoi le journal enregistre la sonde *quand le secret est mort*, et elle seule. La sonde sur un secret vivant, elle, n'est pas une lecture — la compter afficherait « consulté » pour un secret que personne n'a vu.
 - **`created` est en secondes.** Deux secrets créés dans la même seconde ne s'ordonnent pas d'eux-mêmes : l'inventaire trie `created DESC, rowid DESC`. Sans le second critère, l'ordre est indéterminé et un test navigateur le voit passer une fois sur deux.
 - **La validation HTML5 native empêche l'événement `submit` d'être émis.** Le champ de date porte un `min` : Chromium refuse le formulaire lui-même, le gestionnaire `submit` n'est jamais appelé, et un test qui attend le message de l'application patiente jusqu'au délai d'attente. Le filet applicatif reste indispensable — un navigateur qui ne connaît pas `type="date"` le rend en champ texte et ne valide rien — et pour l'éprouver, un test pose `form.noValidate = true`.
-- **Trois pages sur six fonctionnent sans JavaScript, trois ne le peuvent pas.** `login.php`, `logout.php` et `secrets.php` sont du HTML et des POST classiques : gardez-les ainsi. `index.php` et `view.php` chiffrent ou déchiffrent, `delete.php` lit son jeton dans le fragment, donc elles portent un `<noscript>` qui le dit. « Chargement… » est écrit par le script, jamais par le HTML — sinon la page promet sans script ce qu'elle ne tiendra pas.
-- **Les instants sont écrits en UTC et localisés par le navigateur.** `time_tag()` pose l'instant trois fois dans un même élément — `datetime` pour la machine, `data-stamp` pour le script, et le texte UTC pour qui n'exécute aucun script — et `stashbin.js` réécrit ce texte. Ne remplacez pas ça par une conversion côté serveur : il ne connaît pas le fuseau du lecteur. C'est aussi pourquoi `secrets.php` charge le script.
+- **Sept pages sur onze fonctionnent sans JavaScript, quatre ne le peuvent pas.** `login.php`, `logout.php`, `secrets.php`, `account.php`, `admin.php`, `users.php` et `invitations.php` sont du HTML et des POST classiques : gardez-les ainsi. `index.php` et `view.php` chiffrent ou déchiffrent, `delete.php` et `invite.php` lisent leur jeton dans le fragment, donc elles portent un `<noscript>` qui le dit. « Chargement… » est écrit par le script, jamais par le HTML — sinon la page promet sans script ce qu'elle ne tiendra pas.
+- **Les instants sont écrits en UTC et localisés par le navigateur.** `time_tag()` pose l'instant trois fois dans un même élément — `datetime` pour la machine, `data-stamp` pour le script, et le texte UTC pour qui n'exécute aucun script — et `assets/js/common.js` réécrit ce texte. Ne remplacez pas ça par une conversion côté serveur : il ne connaît pas le fuseau du lecteur. C'est aussi pourquoi `secrets.php` charge le script.
 - **PDO lie les paramètres en texte, et SQLite compare par classe de stockage : un entier est *toujours* inférieur à une chaîne.** `COUNT(*) < ?` avec `100` lié en texte est donc vrai quel que soit le compte — le plafond du journal n'a rien plafonné jusqu'à ce qu'on écrive `CAST(? AS INTEGER)`. Les comparaisons sur une colonne (`expires < ?`) y échappent : l'affinité `INTEGER` de la colonne convertit le paramètre. Le piège n'existe que lorsque les deux côtés sont des expressions.
 - **Une requête laissée ouverte retient une transaction de lecture WAL.** `$stmt->fetch()` sans `closeCursor()`, puis une écriture sur la même connexion : « database is locked », et `busy_timeout` ne réessaie pas ce refus-là — c'est un conflit d'instantané, pas une attente de verrou. `api.php` ferme le curseur juste après la lecture, et toutes les écritures qui suivent en dépendent.
 - **Une exception non rattrapée sortait en trace d'appel sous un statut `200`.** Un plantage passait donc pour un succès, ce qui a masqué la course ci-dessus pendant tout un test. `set_exception_handler()` dans `bootstrap.php` renvoie un `500` et le code stable `internal_error` ; ne le retirez pas au prétexte que `display_errors` est déjà à `Off` en production.
@@ -72,13 +75,15 @@ Chacun a coûté du temps une fois ; ils sont documentés pour ne pas le refaire
 - **SQLite traverse le payload pour atteindre les colonnes stockées derrière lui.** Lire `expires` ou `burn` d'une ligne dont le chiffré fait 200 Kio, c'est lire 200 Kio. Toute requête qui parcourt `pastes` doit donc être servie par un index couvrant (`pastes_by_owner` pour l'inventaire) ; ajouter une colonne à la liste, c'est l'ajouter à cet index.
 - **L'expiration choisie se saisit en deux champs, `date` et `time`.** Un `datetime-local` unique donne un calendrier à Firefox et rien pour l'heure, qu'il faut taper. Les deux champs partent d'aujourd'hui à la minute suivante, et `syncExpiry()` les rafraîchit dès que l'instant qu'ils portent est passé : c'est ce qui évite qu'un formulaire laissé ouvert propose un moment révolu.
 - **L'opcache du conteneur revalide toutes les 2 secondes.** Une mutation suivie immédiatement de son test rejoue l'ancien code : l'effet apparaît au tour suivant, et une mutation bien détectée passe pour ignorée — pendant que la précédente fait échouer un test sans rapport. Laissez passer quelques secondes entre l'écriture et l'exécution.
-- **Le schéma n'est migré que si `schema_ready()` ne le reconnaît pas.** La question porte sur ce que la migration ajoute **en dernier** (`login_attempts`, et la colonne `pwd`). Un ajout au schéma se place avant, et la question doit être étendue pour le nommer : sinon les bases existantes ne le reçoivent jamais, alors que tous les tests sur base neuve passent.
+- **Le schéma n'est migré que si `schema_ready()` ne le reconnaît pas.** La question porte sur ce que la migration ajoute **en dernier** (`login_attempts`, `milestones`, et les colonnes `pwd`, `is_admin`, `invite_by` et `session_epoch`). Un ajout au schéma se place avant, et la question doit être étendue pour le nommer : sinon les bases existantes ne le reçoivent jamais, alors que tous les tests sur base neuve passent.
 - **Le SQL portable s'écrit en trois morceaux, pas en deux dialectes.** Ce que les moteurs épellent différemment vient de `src/db/<pilote>.php` par `sql()` : `json_bool` (lire un booléen JSON), `integer` (forcer une comparaison numérique), `sequence` (l'ordre d'insertion — `rowid` chez SQLite, une colonne `seq` chez MariaDB, qui n'a pas d'équivalent gratuit). Ces fragments sont interpolés dans la requête : rien qui vienne d'une requête HTTP n'a le droit d'y entrer.
 - **`reads` est un mot réservé de MariaDB et de MySQL.** `COUNT(r.id) AS reads` marchait sous SQLite et sortait une erreur de syntaxe ailleurs ; l'alias est `read_count`. Une requête ne vaut pas qu'on se mette à échapper les identifiants.
 - **Le niveau d'isolement par défaut d'InnoDB fait poser des verrous d'intervalle sur ce qu'une lecture parcourt.** Le journal des accès s'écrit par un `INSERT … SELECT` qui compte les lignes qu'il s'apprête à ajouter : deux lecteurs simultanés tiennent chacun un verrou partagé sur le même intervalle et veulent chacun y insérer — interblocage, signalé à l'un d'eux comme un échec de lecture de l'auto-incrément (erreur 1467, qui ne dit rien de sa cause). Le pilote MySQL demande `READ COMMITTED`, qui est aussi le comportement de SQLite en WAL. Ne le retirez pas : le test des vingt lecteurs simultanés le rattrape, mais après une demi-heure de recherche.
 - **PDO cite les paramètres quand c'est lui qui prépare la requête.** Un `LIMIT ?` cité est une erreur de syntaxe côté MySQL : le pilote coupe `ATTR_EMULATE_PREPARES`, et `secrets.php` lie de toute façon son plafond en `PARAM_INT`. La même option rend les entiers natifs au retour, ce dont `api.php` dépend pour comparer `expires` à `time()`.
 - **`JSON_EXTRACT()` de MySQL rend du JSON, pas une valeur SQL.** Un booléen revient en texte `true`, là où SQLite rend `1` — et le drapeau `pwd` du payload a été écrit tantôt en booléen, tantôt en entier. Le fragment `json_bool` du pilote MySQL accepte les deux.
 - **La base MariaDB doit exister avant le démarrage ; les tables, non.** StashBin les crée, mais créer une base demande un privilège qu'une application n'a pas à détenir. `tests/run.sh --db mariadb` recrée la base vide entre chaque suite, exactement comme il efface le volume SQLite.
+- **Chercher du code source PHP dans une réponse HTTP ne prouve rien** : le serveur l'exécute, il ne l'affiche pas. Pour vérifier qu'un fichier n'est pas servi, on exige un statut d'erreur. De même, un test qui lit `#status` dans `view.php` attend le message voulu (`statusSays()`), sinon il lit « Chargement… ».
+- **Un réglage lu au démarrage se teste avec `with_instance()`** (`tests/lib.php`), une seconde instance sur la même base ; une course, avec `at_once()`.
 - **Ne restaurez jamais un fichier par `git checkout` pendant une mutation de test** tant que le travail n'est pas commité : les fichiers nouveaux ne sont pas connus de git, et les fichiers modifiés reviennent à `HEAD`, pas à l'état d'avant la mutation. Commitez d'abord, mutez ensuite.
 
 ## Organisation
@@ -86,11 +91,24 @@ Chacun a coûté du temps une fois ; ils sont documentés pour ne pas le refaire
 ```
 config.php          valeurs littérales : authentification, expirations, taille
                     max, base de données, langue de repli ; surcharges
-                    d'environnement dans env_overrides() de src/bootstrap.php
+                    d'environnement dans env_overrides() de src/config.php
 public/             document root — pages, api.php, assets/
   secrets.php         inventaire du créateur : états, journal des accès
-  assets/stashbin.js  toute la cryptographie navigateur
-src/bootstrap.php   base, sessions, CSRF, langue, helpers ; tout le code partagé
+  admin.php           état et santé de l'instance ; users.php, les comptes ;
+                      invitations.php, créer un utilisateur et gérer les liens en attente
+  invite.php          choisir son mot de passe par un lien ; account.php, le changer
+  assets/style.css    couleurs, formulaires, boutons, messages ; app.css, la barre,
+                      les listes et l'administration
+  assets/js/crypto.js toute la cryptographie navigateur, sans toucher à la page ;
+                      à côté, un module par page, et common.js pour le partagé
+src/bootstrap.php   charge les fichiers de domaine ci-dessous, rien d'autre
+src/config.php      réglages et surcharges          src/request.php     requête, adresse, proxy
+src/database.php    connexion, schéma, fragments    src/response.php    en-têtes, réponses JSON
+src/session.php     session, droits, CSRF           src/html.php        échappement, squelette de page
+src/credentials.php mots de passe, invitations      src/i18n.php        langue
+src/accounts.php    comptes                         src/inventory.php   secrets d'un créateur
+src/pastes.php      vie d'un secret                 src/maintenance.php purge, cron
+src/health.php      contrôles de santé              src/mail.php        envoi d'une invitation
 src/db/             un fichier par moteur offert ; sqlite.php documente le contrat
 src/lang/           un fichier par langue offerte ; fr.php fait référence
 bin/user.php        gestion des comptes en CLI
@@ -100,18 +118,23 @@ tests/              jeu de test — voir tests/README.md
 data/               base SQLite (ignorée par git)
 ```
 
-Deux répertoires font exception à la règle du fichier unique, et pour la même raison : `src/lang/` et `src/db/` n'ajoutent pas du code partagé, ils déclinent un contrat que `src/bootstrap.php` connaît seul. Ajouter une langue ou un moteur, c'est y déposer un fichier, sans toucher au code.
+Une fonction va dans le fichier de son domaine, jamais dans `bootstrap.php`. Pas d'autoloader, pas de hiérarchie de classes : des fonctions, et un fichier par sujet. Les règles qui tiennent l'ensemble :
 
-`src/bootstrap.php` est volontairement le seul fichier partagé : pas d'autoloader, pas de hiérarchie de classes. Ajoutez-y une fonction plutôt que de créer un fichier pour trois lignes.
+- **Une page ne contient ni SQL ni règle métier.** Elle lit la requête, appelle `src/`, affiche. Le squelette HTML vient de `page_start()` et `page_end()`.
+- **Un fichier qui dépasse 300 lignes environ se découpe**, par sujet et non par taille. N'ouvrez pas pour autant un fichier pour trois lignes : cherchez d'abord le domaine qui les accueille.
+- **Un nouveau domaine s'ajoute à la liste de `bootstrap.php`.** Rien ne s'y exécute au chargement, donc l'ordre n'importe pas : gardez-le ainsi.
+- **L'interface tient en quelques pièces, réutilisez-les** : la barre `topbar()` (appelée par `page_start()`), `.card` et `.stack` pour disposer, `.list` et `.row` pour toute liste, `<details>` pour tout ce qui se déplie. Un seul bouton plein par page, pour ce que la page sert à faire ; les autres sont `.quiet`, et `.danger` pour ce qui détruit. Les couleurs viennent des variables de `style.css`, clair et sombre ensemble. Pas d'emoji. Une action irréversible ne part jamais d'un seul appui : dans l'inventaire il faut déplier l'entrée ; sur un compte, supprimer et nommer administrateur passent par `confirm_dialog()`, un `<dialog>` ouvert par les attributs `command`/`commandfor`, donc sans script (`common.js` ne fait que suppléer les navigateurs plus anciens).
+- **Le JavaScript est en modules ES**, sans étape de compilation. `crypto.js` n'importe rien et ne touche pas au DOM.
+- `src/lang/` et `src/db/` déclinent un contrat, l'un connu de `src/i18n.php`, l'autre de `src/database.php`. Ajouter une langue ou un moteur, c'est y déposer un fichier, sans toucher au code.
 
 ## Écrire des tests
 
-Toute modification du comportement doit venir avec un test. Le socle est `tests/lib.php` — assertions et client HTTP en une centaine de lignes, sans PHPUnit ni Composer.
+Toute modification du comportement doit venir avec un test. Chaque suite (`tests/api.test.php`…) ne fait que préparer le terrain et charger les fichiers du répertoire du même nom : c'est là que s'écrivent les tests, et un nouveau fichier s'ajoute à sa liste. Le socle est `tests/lib.php` — assertions et client HTTP en une centaine de lignes, sans PHPUnit ni Composer.
 
 - Une règle métier ou un cas d'erreur → `tests/api.test.php`
 - Une garantie de sécurité, ou le cloisonnement d'un inventaire → `tests/security.test.php`
 - Un comportement propre à l'instance ouverte → `tests/noauth.test.php`, jouée contre un second conteneur démarré avec `STASHBIN_AUTH=0` (le réglage est lu au démarrage, il n'y a pas de bascule à chaud)
-- Une fonction de `src/bootstrap.php` → `tests/unit.test.php`
+- Une fonction de `src/` → `tests/unit/`, dans le fichier du même domaine
 - Une traduction ou la négociation de langue → `tests/unit.test.php` pour les fonctions, `tests/browser.test.mjs` pour ce que voit le visiteur
 
 Les suites affirment parfois des libellés d'interface **en français** : `tests/lib.php` pose `Accept-Language: fr` sur chaque requête et le contexte Chromium fixe `locale: 'fr-FR'`, pour que ces libellés ne dépendent pas du repli du serveur. `new Http($base, language: null)` sert à éprouver le repli lui-même.
@@ -125,7 +148,7 @@ Les suites PHP tournent **dans le conteneur applicatif** : elles peuvent donc co
 
 Le libellé d'un test se lit comme une phrase et décrit le comportement attendu, pas la mécanique : « un visiteur anonyme ne peut pas créer de secret (401) », pas « test création 401 ».
 
-Après avoir ajouté une fonctionnalité, cassez-la volontairement et vérifiez qu'au moins un test s'en aperçoit. Le jeu de test actuel a été validé ainsi : soixante-cinq régressions introduites, soixante-cinq détectées.
+Après avoir ajouté une fonctionnalité, cassez-la volontairement et vérifiez qu'au moins un test s'en aperçoit. Le jeu de test actuel a été validé ainsi : cent vingt-quatre régressions introduites, cent vingt-quatre détectées.
 
 ## Git
 
