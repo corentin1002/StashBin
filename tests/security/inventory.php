@@ -233,7 +233,7 @@ test('a live secret cannot be forgotten, only deleted', function () use ($http, 
 test('a secret whose time has passed is not listed as live', function () use ($http, $token) {
     $id = $http->createSecret([], $token)->json()['id'];
     db()->exec('UPDATE pastes SET expires = ' . (time() - 10) . ' WHERE id = ' . db()->quote($id));
-    preg_match('/<article class="([^"]+)" aria-label="' . $id . '">.*?<\/article>/s', $http->get('/secrets.php')->body, $m);
+    preg_match('/<article class="([^"]+)" aria-label="' . $id . '".*?<\/article>/s', $http->get('/secrets.php')->body, $m);
     assert_eq('secret gone', $m[1] ?? null, 'at rest');
     assert_contains('Expiré', $m[0], 'and said to have expired');
 });

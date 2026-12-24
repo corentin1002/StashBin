@@ -72,7 +72,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 426 tests, quelques minutes
+./tests/run.sh              # 432 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -84,10 +84,10 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 | Unitaire | 136 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
 | API | 97 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
 | Sécurité | 81 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
-| Instance ouverte | 24 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
-| Navigateur | 88 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Instance ouverte | 25 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
+| Navigateur | 93 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
-Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble a été éprouvé par mutation : 124 régressions introduites volontairement dans le code, 124 détectées. Voir [`tests/README.md`](tests/README.md).
+Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble a été éprouvé par mutation : 131 régressions introduites volontairement dans le code, 124 détectées. Voir [`tests/README.md`](tests/README.md).
 
 ### Avec PHP seul
 
@@ -356,7 +356,7 @@ data/               base SQLite (créée automatiquement ; inutilisée sur serve
 - Créer un secret exige un compte ; lire n'exige que le lien (+ mot de passe éventuel).
 - Supprimer exige d'être connecté **et**, soit de posséder le jeton remis au créateur, soit d'être le propriétaire du secret. L'un ne vaut jamais l'autre : un lien de suppression qui fuit est inutilisable par un inconnu, et un inconnu connecté ne peut pas supprimer ce qui ne lui appartient pas. Ouvrir le lien de suppression ne supprime rien : il mène à une page avec un bouton, et le jeton voyage derrière le `#`, si bien que ni un aperçu de lien ni un journal d'accès ne s'en emparent.
 - Ces deux dernières règles tombent — et seulement elles — si l'exploitant met `'auth' => false` : c'est un choix explicite, jamais le défaut livré.
-- **Ce que le serveur sait**, et il vaut mieux le savoir : quel compte a créé quel secret, et pour chaque accès la date, l'adresse IP du lecteur telle que vue par le serveur web, et le navigateur qu'il déclare. Rien ne décrit le contenu — pas même une étiquette — et ce journal existe pour répondre à « est-ce qu'il l'a lu ? ». L'entrée vit tant que son créateur la garde, mais l'adresse et le navigateur sont effacés après `access_log_days` (90 par défaut), et la page de lecture dit au lecteur ce qui est enregistré. Une instance sans authentification n'enregistre rien de tout ça : ni propriétaire, ni journal.
+- **Ce que le serveur sait**, et il vaut mieux le savoir : quel compte a créé quel secret, et pour chaque accès la date, l'adresse IP du lecteur telle que vue par le serveur web, et le navigateur qu'il déclare. Rien ne décrit le contenu, et le titre que son créateur peut donner à un secret ne quitte jamais son navigateur : un autre navigateur ne l'affiche pas, et effacer les données de celui-ci l'efface. Ce journal existe pour répondre à « est-ce qu'il l'a lu ? ». L'entrée vit tant que son créateur la garde, mais l'adresse et le navigateur sont effacés après `access_log_days` (90 par défaut), et la page de lecture dit au lecteur ce qui est enregistré. Une instance sans authentification n'enregistre rien de tout ça : ni propriétaire, ni journal.
 - Un administrateur voit des totaux, jamais les secrets d'un autre compte ni qui les a lus, et ne peut modifier aucun réglage depuis l'interface : ils restent dans `config.php`. Il peut en revanche créer un lien de réinitialisation pour n'importe quel compte et s'en servir lui-même ; le propriétaire s'en apercevrait, son mot de passe cessant de fonctionner. Un lien cesse de fonctionner quand l'administrateur qui l'a émis est rétrogradé, désactivé ou supprimé, et la personne visée peut l'annuler.
 - Un secret à usage unique est revendiqué par une écriture conditionnelle avant d'être servi, pour que des lecteurs simultanés ne puissent pas en repartir chacun avec une copie.
 - JavaScript est nécessaire pour créer et pour lire un secret, puisque c'est là que le chiffrement a lieu — les deux pages concernées le disent quand il est désactivé. La connexion, l'inventaire et l'administration fonctionnent sans. Une exception : un navigateur antérieur aux commandes de `<dialog>` (2025) a besoin du script pour promouvoir ou supprimer un compte depuis l'interface ; `bin/user.php` fait les deux.

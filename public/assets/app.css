@@ -152,6 +152,14 @@ summary.btn::after { border-color: currentColor; }
 .ident { font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
 .secret .ident { font-family: var(--mono); font-size: 0.95rem; }
 
+/* Clear of the outline the field takes when it is in use. */
+#title-help { display: block; margin-top: 0.4rem; }
+
+/* With a title, the identifier steps back to being a reference. */
+.secret .title { font-weight: 600; overflow-wrap: anywhere; }
+.secret .title + .ident { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+.gone .title { color: var(--muted); font-weight: 400; }
+
 /* What is no longer readable stays in the list, and reads as settled. */
 .gone .ident { color: var(--muted); font-weight: 400; }
 

@@ -3,8 +3,11 @@ import { nameReveal } from './common.js';
 import { canDecrypt, encryptText } from './crypto.js';
 import { hide, setText, show } from './dom.js';
 import { apiError, t } from './i18n.js';
+import { saveTitle } from './titles.js';
 
 const createForm = document.getElementById('create-form');
+// Absent from an open instance, which has no list to show a title in.
+const titleField = document.getElementById('title');
 const expire = document.getElementById('expire');
 const expireAtField = document.getElementById('expire-at-field');
 const expireDate = document.getElementById('expire-date');
@@ -100,6 +103,11 @@ createForm.addEventListener('submit', async (ev) => {
       new URL('delete.php', window.location.href).href +
       '?id=' + data.id + '#' + data.delete_token;
 
+    // The secret exists by now: a title that cannot be kept is no failure.
+    const title = titleField?.value.trim();
+    const lost = Boolean(title) && !saveTitle(createForm.dataset.owner, data.id, title);
+    document.getElementById('title-lost').classList.toggle('hidden', !lost);
+
     createForm.classList.add('hidden');
     show('result');
     // What was being used is gone from the page: without this the keyboard
@@ -116,6 +124,7 @@ createForm.addEventListener('submit', async (ev) => {
 
 document.getElementById('new-paste').addEventListener('click', () => {
   document.getElementById('secret').value = '';
+  if (titleField) titleField.value = '';
   // Emptied and hidden again: the next password starts under the same
   // protection as the first, whatever the previous one was revealed as.
   const password = document.getElementById('password');

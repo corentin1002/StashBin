@@ -201,6 +201,10 @@ test('the session cookie stays HttpOnly and SameSite', function () use ($base) {
     assert_contains('SameSite=Lax', $c, 'protected against cross-site requests');
 });
 
+test('no title is offered where there is no list to show it in', function () use ($base) {
+    assert_not_contains('id="title"', (new Http($base))->get('/index.php')->body, 'no field');
+});
+
 test('nothing outside public/ is served', function () use ($base) {
     foreach (['/config.php', '/../config.php', '/src/bootstrap.php'] as $path) {
         $status = (new Http($base))->request('GET', $path, rawPath: true)->status;

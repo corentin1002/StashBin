@@ -17,6 +17,9 @@ return [
     'create.noscript'            => 'JavaScript est désactivé. StashBin chiffre les secrets dans votre navigateur : sans lui, cette page ne peut rien créer.',
     'create.secret_label'        => 'Secret à partager',
     'create.secret_placeholder'  => 'Collez ici le texte à chiffrer…',
+    'create.title_label'         => 'Titre (optionnel)',
+    'create.title_help'          => 'Pour retrouver ce secret dans votre liste. Il reste dans ce navigateur : ni le serveur ni le destinataire ne le voient.',
+    'create.title_lost'          => 'Ce navigateur n’a pas pu garder le titre. Le secret, lui, est bien créé.',
     'create.expire_label'        => 'Expiration',
     'create.forever_warning'     => 'Ce secret n’expirera jamais : son lien restera utilisable jusqu’à sa suppression. Choisissez une durée si vous le pouvez.',
     'create.expire_date_label'   => 'Date d\'expiration',
@@ -70,7 +73,7 @@ return [
     // --- Inventory page -----------------------------------------------------
     'secrets.page_title'      => 'StashBin — Mes secrets',
     'secrets.heading'         => 'Mes secrets',
-    'secrets.intro'           => 'Repérez chaque secret à l’identifiant de son lien. Le serveur ne peut pas en lire le contenu.',
+    'secrets.intro'           => 'Repérez chaque secret à son titre ou à l’identifiant de son lien. Le serveur ne voit ni le contenu ni le titre.',
     'secrets.empty'           => 'Vous n\'avez encore créé aucun secret.',
     'secrets.created'         => 'Créé le {date}',
     'secrets.expires'         => 'Expire le {date}',

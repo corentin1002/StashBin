@@ -214,3 +214,113 @@ await test('an entry can be removed from the history once the secret is gone', a
   await page.waitForURL('**/secrets.php?done=forgotten');
   assertEq(0, await page.locator('article.secret').filter({ hasText: id }).count(), 'entry gone from the list');
 });
+
+// ---------------------------------------------------------------------------
+group('Titles, which stay in the browser');
+
+/** Creates a secret with a title; the form keeps nothing else of note. */
+async function createTitled(p, title, text = 'x') {
+  await p.goto(`${BASE}/index.php`);
+  await p.fill('#secret', text);
+  await p.fill('#title', title);
+  await p.click('#submit-btn');
+  await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  return p.inputValue('#share-link');
+}
+const entryOf = (p, link) => p.locator(`article.secret[data-id="${idOf(link)}"]`);
+const storedTitles = (p) => p.evaluate(() => Object.values(localStorage));
+
+const titled = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
+const sent = [];
+titled.on('request', (req) => sent.push(`${req.url()}\n${JSON.stringify(req.headers())}\n${req.postData() ?? ''}`));
+const own = await titled.newPage();
+await login(own);
+
+await test('a title names the entry in the list, and is never sent', async () => {
+  const title = 'title-to-look-for <b>bold</b>';
+  const link = await createTitled(own, `  ${title} `);
+  await own.goto(`${BASE}/secrets.php`);
+  assertEq(title, await entryOf(own, link).locator('.title').textContent(), 'shown as typed, markup included');
+  assertTrue((await entryOf(own, link).textContent()).includes(idOf(link)), 'beside the identifier');
+
+  const reader = await titled.newPage();
+  await reader.goto(link);
+  await reader.waitForSelector('#content:not(.hidden)', { timeout: 20000 });
+  assertTrue(!(await reader.textContent('body')).includes('title-to-look-for'), 'the reading page does not show it');
+  await reader.close();
+  await entryOf(own, link).locator('summary').click();
+  await entryOf(own, link).locator('button[value="delete"]').click();
+  assertEq(title, await entryOf(own, link).locator('.title').textContent(), 'kept while the entry is there');
+  assertTrue(sent.some((r) => r.includes('"ct"')), 'the creation was observed');
+  assertEq(0, sent.filter((r) => r.includes('title-to-look-for')).length, 'requests carrying the title');
+
+  await page.goto(`${BASE}/secrets.php`);
+  assertEq(1, await entryOf(page, link).count(), 'the same account elsewhere lists the secret');
+  assertEq(0, await entryOf(page, link).locator('.title').count(), 'without its title');
+});
+
+await test('the title is optional, and does not carry over to the next secret', async () => {
+  const first = await createTitled(own, 'only for the first');
+  await own.click('#new-paste');
+  assertEq('', await own.inputValue('#title'), 'emptied');
+  await own.fill('#secret', 'untitled');
+  await own.click('#submit-btn');
+  await own.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  const second = await own.inputValue('#share-link');
+  await own.goto(`${BASE}/secrets.php`);
+  assertEq(1, await entryOf(own, first).locator('.title').count(), 'the first has one');
+  assertEq(0, await entryOf(own, second).locator('.title').count(), 'the second has none');
+});
+
+await test('a title goes away with its entry', async () => {
+  const link = await createTitled(own, 'to be forgotten');
+  const swept = await createTitled(own, 'to be swept');
+  await own.goto(`${BASE}/secrets.php`);
+  for (const action of ['delete', 'forget']) {
+    await entryOf(own, link).locator('summary').click();
+    await entryOf(own, link).locator(`button[value="${action}"]`).click();
+  }
+  assertEq(0, await entryOf(own, link).count(), 'forgotten');
+  assertTrue(!(await storedTitles(own)).includes('to be forgotten'), 'and its title with it');
+  assertTrue((await storedTitles(own)).includes('to be swept'), 'the others are kept');
+
+  await entryOf(own, swept).locator('summary').click();
+  await entryOf(own, swept).locator('button[value="delete"]').click();
+  await own.click('button[value="clear"]');
+  await own.waitForURL('**done=cleared**');
+  assertTrue(!(await storedTitles(own)).includes('to be swept'), 'sweeping does the same');
+});
+
+await test('somebody else using the same browser does not erase them', async () => {
+  const link = await createTitled(own, 'still mine');
+  await page.goto(`${BASE}/invitations.php`);
+  await page.fill('#create-user input[name="username"]', 'browser-neighbour');
+  await page.click('#create-user button');
+  const invitation = await page.inputValue('#invitation-link');
+
+  await titled.clearCookies();
+  await own.goto(invitation);
+  await own.fill('input[name="new"]', 'neighbour password');
+  await own.fill('input[name="again"]', 'neighbour password');
+  await own.click('button[type="submit"]');
+  await own.goto(`${BASE}/login.php`);
+  await own.fill('input[name="username"]', 'browser-neighbour');
+  await own.fill('input[name="password"]', 'neighbour password');
+  await Promise.all([own.waitForURL('**/index.php'), own.click('button[type="submit"]')]);
+  await own.goto(`${BASE}/secrets.php`);
+  assertEq(0, await own.locator('article.secret').count(), 'their own list is empty');
+
+  await titled.clearCookies();
+  await login(own);
+  await own.goto(`${BASE}/secrets.php`);
+  assertEq('still mine', await entryOf(own, link).locator('.title').textContent(), 'found again');
+});
+
+await test('a browser that refuses to keep a title says so, and the secret is created', async () => {
+  const p = await titled.newPage();
+  await p.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error('refused'); }; });
+  assertTrue((await createTitled(p, 'lost')).includes('#'), 'the link is there');
+  assertTrue(await p.isVisible('#title-lost'), 'and the loss is said');
+  await p.close();
+});
+await titled.close();

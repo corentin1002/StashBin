@@ -10,6 +10,9 @@ return [
     'create.noscript'            => 'JavaScript is disabled. StashBin encrypts secrets in your browser: without it, this page cannot create anything.',
     'create.secret_label'        => 'Secret to share',
     'create.secret_placeholder'  => 'Paste the text to encrypt here…',
+    'create.title_label'         => 'Title (optional)',
+    'create.title_help'          => 'To find this secret in your list. It stays in this browser: neither the server nor the recipient sees it.',
+    'create.title_lost'          => 'This browser could not keep the title. The secret itself has been created.',
     'create.expire_label'        => 'Expiry',
     'create.forever_warning'     => 'This secret will never expire: its link keeps working until it is deleted. Pick a lifetime if you can.',
     'create.expire_date_label'   => 'Expiry date',
@@ -63,7 +66,7 @@ return [
     // --- Inventory page -----------------------------------------------------
     'secrets.page_title'      => 'StashBin — My secrets',
     'secrets.heading'         => 'My secrets',
-    'secrets.intro'           => 'Tell each secret by the identifier in its link. The server cannot read its content.',
+    'secrets.intro'           => 'Tell each secret by its title, or by the identifier in its link. The server sees neither the content nor the title.',
     'secrets.empty'           => 'You have not created any secret yet.',
     'secrets.created'         => 'Created on {date}',
     'secrets.expires'         => 'Expires on {date}',

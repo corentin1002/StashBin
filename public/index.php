@@ -32,10 +32,19 @@ $expirations = config()['expirations'];
     <p class="warn"><?= e(t('create.noscript')) ?></p>
   </noscript>
 
-  <form id="create-form" class="card stack">
+  <form id="create-form" class="card stack"<?= $user === null ? '' : ' data-owner="' . (int) $user['id'] . '"' ?>>
     <label><?= e(t('create.secret_label')) ?>
       <textarea id="secret" rows="10" required placeholder="<?= e(t('create.secret_placeholder')) ?>"></textarea>
     </label>
+
+    <?php if ($user !== null): ?>
+    <!-- Without accounts there is no list to find it in. No name: the script
+         keeps it in this browser, and nothing may send it. -->
+    <label><?= e(t('create.title_label')) ?>
+      <input type="text" id="title" maxlength="100" autocomplete="off" aria-describedby="title-help">
+      <span class="muted" id="title-help"><?= e(t('create.title_help')) ?></span>
+    </label>
+    <?php endif; ?>
 
     <div class="options">
       <label><?= e(t('create.expire_label')) ?>
@@ -105,6 +114,7 @@ $expirations = config()['expirations'];
 
   <section id="result" class="card stack hidden">
     <p class="ok" id="created" tabindex="-1"><strong><?= e(t('create.done_title')) ?></strong> <?= e(t('create.done_note')) ?></p>
+    <p class="warn hidden" id="title-lost" role="status"><?= e(t('create.title_lost')) ?></p>
     <label><?= e(t('create.share_link')) ?>
       <div class="copy-row">
         <input type="text" id="share-link" readonly>

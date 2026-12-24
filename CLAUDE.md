@@ -11,7 +11,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 - **Créer exige un compte ; lire n'exige que le lien.** Supprimer exige une session ouverte **et**, soit le jeton remis au créateur, soit d'être le propriétaire du secret. Les deux titres sont distincts : l'un ne vaut jamais l'autre, et un inconnu connecté ne supprime rien qui ne soit à lui. Unique dérogation, et elle est explicite : `'auth' => false` dans `config.php` (ou `STASHBIN_AUTH=0`) ouvre création et suppression à tout visiteur. Le défaut livré est `true` et doit le rester ; tous les autres invariants tiennent quelle que soit la valeur.
 - **Le jeton de suppression est stocké haché** (SHA-256), jamais en clair. Il voyage dans le fragment `#` du lien (`delete.php?id=…#jeton`) et n'atteint le serveur que par le `POST` du bouton : **aucun `GET` ne supprime quoi que ce soit**, un robot d'aperçu en envoie. Les anciens liens `api.php?id=…&delete=…` redirigent vers cette page.
 - **Un secret à usage unique se revendique, il ne se vérifie pas.** `claim_burned()` écrit sous condition et lit le nombre de lignes modifiées : c'est le seul point atomique d'une requête. Servir puis détruire laisse une fenêtre large d'une requête PHP entière — vingt lecteurs simultanés en ont tiré dix-sept copies. Ne remettez jamais un contrôle avant le service à la place de l'écriture conditionnelle.
-- **Rien ne décrit le contenu d'un secret, pas même une étiquette.** L'inventaire ne connaît que l'identifiant, les dates, les accès, et deux drapeaux : usage unique et mot de passe. Le second (`pwd`) recopie ce que le payload dit déjà en clair, et **s'efface avec lui** : toute écriture qui vide `payload` remet `pwd` à zéro. Un titre en clair a été écrit puis retiré : il rendait la liste plus lisible au prix de la seule métadonnée parlante que le serveur aurait pu lire. N'en réintroduisez pas sans que ce soit un choix assumé et écrit.
+- **Rien ne décrit le contenu d'un secret, pas même une étiquette.** L'inventaire ne connaît que l'identifiant, les dates, les accès, et deux drapeaux : usage unique et mot de passe. Le second (`pwd`) recopie ce que le payload dit déjà en clair, et **s'efface avec lui** : toute écriture qui vide `payload` remet `pwd` à zéro. Un titre en clair a été écrit puis retiré : il rendait la liste plus lisible au prix de la seule métadonnée parlante que le serveur aurait pu lire. N'en réintroduisez pas sans que ce soit un choix assumé et écrit. Le titre facultatif proposé à la création est l'inverse : `assets/js/titles.js` le garde dans le `localStorage` du créateur, il n'entre dans aucune requête, et son champ n'a pas d'attribut `name`.
 - **L'inventaire est cloisonné par compte.** La propriété se vérifie dans la requête SQL, pas avant : un identifiant qui n'est pas à vous ne correspond simplement à rien.
 - **Un administrateur gère des comptes, pas des secrets.** Il voit des totaux par compte ; jamais un identifiant, une date de secret ou un lecteur. Il ne peut modifier aucun réglage depuis l'interface (`admin.php` les affiche, nommés un par un, sans jamais les identifiants de la base). Personne n'agit sur son propre compte depuis `users.php` : c'est ce qui garantit qu'il reste un administrateur, à condition que `manage_account()` garde son écriture verrouillante avant la vérification. L'instance ouverte n'a pas d'administration du tout.
 - **Un jeton d'invitation se traite comme un jeton de suppression** : haché en base, dans le fragment `#`, consommé par une écriture conditionnelle, montré une seule fois. L'envoi par email (`mail_from`, vide par défaut) part de la page qui montre le lien, seule à connaître le jeton ; l'adresse du destinataire ne s'enregistre nulle part. Il porte son émetteur (`invite_by`) : rétrograder, désactiver ou supprimer un administrateur annule les liens qu'il a émis, sinon il reviendrait par l'un d'eux. Un lien ne s'émet depuis l'interface que par `invite_account()`, qui vérifie les droits sous verrou.
@@ -23,7 +23,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 426 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 432 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB
 ./tests/run.sh --matrix           # suites PHP sur les huit combinaisons version × serveur
@@ -148,7 +148,7 @@ Les suites PHP tournent **dans le conteneur applicatif** : elles peuvent donc co
 
 Le libellé d'un test se lit comme une phrase et décrit le comportement attendu, pas la mécanique : « un visiteur anonyme ne peut pas créer de secret (401) », pas « test création 401 ».
 
-Après avoir ajouté une fonctionnalité, cassez-la volontairement et vérifiez qu'au moins un test s'en aperçoit. Le jeu de test actuel a été validé ainsi : cent vingt-quatre régressions introduites, cent vingt-quatre détectées.
+Après avoir ajouté une fonctionnalité, cassez-la volontairement et vérifiez qu'au moins un test s'en aperçoit. Le jeu de test actuel a été validé ainsi : cent trente et une régressions introduites, cent trente et une détectées.
 
 ## Git
 

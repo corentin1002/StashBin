@@ -77,7 +77,7 @@ $pageLink = static fn (int $n): string
 $here = $pageLink($page);
 ?>
 <?= page_start('secrets.page_title', $user, 'secrets') ?>
-  <div class="page-head">
+  <div class="page-head" id="inventory" data-owner="<?= $owner ?>" data-complete="<?= $pages === 1 ? 1 : 0 ?>">
     <div>
       <h1><?= e(t('secrets.heading')) ?></h1>
       <p class="muted"><?= e(t('secrets.intro')) ?></p>
@@ -116,12 +116,12 @@ $here = $pageLink($page);
     $accesses = $accessesOf[$secret['id']] ?? [];
     $gone = $secret['gone'] !== null;
   ?>
-  <article class="secret<?= $gone ? ' gone' : '' ?>" aria-label="<?= e($secret['id']) ?>">
+  <article class="secret<?= $gone ? ' gone' : '' ?>" aria-label="<?= e($secret['id']) ?>" data-id="<?= e($secret['id']) ?>">
     <details class="row" name="entry">
       <summary>
         <!-- The identifier is all there is to name an entry by: nothing
-             describes the content, not even a label the server could read. It
-             is also what appears in the link handed out, so it is what a
+             the server knows describes the content. A title, if the creator
+             gave one, is added by the script from this browser. It is also what appears in the link handed out, so it is what a
              creator can match against what they sent. No heading: some
              browsers strip the role of whatever a summary contains. -->
         <span class="what">
@@ -202,4 +202,4 @@ $here = $pageLink($page);
     <?php endif; ?>
   </nav>
   <?php endif; ?>
-<?= page_end('common') ?>
+<?= page_end('secrets') ?>
