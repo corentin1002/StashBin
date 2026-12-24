@@ -34,11 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Retry-After: ' . login_window());
             $error = t('login.throttled', ['minutes' => (int) ceil(login_window() / 60)]);
         } else {
-            $stmt = db()->prepare('SELECT * FROM users WHERE username = ?');
-            $stmt->execute([$username]);
-            $user = $stmt->fetch();
-            $stmt->closeCursor();
-            if ($user && password_verify($_POST['password'] ?? '', $user['pass_hash'])) {
+            $user = verify_credentials($username, $_POST['password'] ?? '');
+            if ($user !== null) {
                 release_login_attempt($attempt);
                 session_regenerate_id(true);
                 $_SESSION['user_id'] = $user['id'];

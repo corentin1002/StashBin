@@ -590,6 +590,49 @@ test('an IPv6 client is counted by its network, not its address', function () {
 });
 
 // ---------------------------------------------------------------------------
+group('Credentials — verify_credentials()');
+
+$account = static function (string $name, string $hash): void {
+    db()->prepare('INSERT INTO users (username, pass_hash, created) VALUES (?, ?, ?)')->execute([$name, $hash, time()]);
+};
+
+test('opens the right account with the right password, and nothing else', function () use ($account) {
+    $account('cred-alice', password_hash('correct horse', PASSWORD_DEFAULT));
+    assert_eq('cred-alice', verify_credentials('cred-alice', 'correct horse')['username'] ?? null, 'right pair accepted');
+    assert_eq(null, verify_credentials('cred-alice', 'wrong'), 'wrong password');
+    assert_eq(null, verify_credentials('cred-nobody', 'correct horse'), 'unknown account');
+});
+
+test('an unknown account takes as long to refuse as a wrong password', function () use ($account) {
+    // The message was already the same; the clock was what told them apart.
+    $account('cred-timing', password_hash('correct horse', PASSWORD_DEFAULT));
+    $fastest = static function (string $name): float {
+        $best = INF;
+        for ($i = 0; $i < 3; $i++) {
+            $start = hrtime(true);
+            verify_credentials($name, 'wrong');
+            $best = min($best, (hrtime(true) - $start) / 1e6);
+        }
+        return $best;
+    };
+    $ratio = $fastest('cred-timing-unknown') / $fastest('cred-timing');
+    assert_true($ratio > 0.5 && $ratio < 2, sprintf('comparable durations (ratio %.2f)', $ratio));
+});
+
+test('an account hashed at an older cost is brought up to date as it signs in', function () use ($account) {
+    // PHP 8.4 went from 10 to 12: a cheaper hash answers faster than the
+    // default one, and that difference names the account.
+    $account('cred-old', password_hash('correct horse', PASSWORD_BCRYPT, ['cost' => 5]));
+    $stored = static fn (): string => db()->query("SELECT pass_hash FROM users WHERE username = 'cred-old'")->fetchColumn();
+    $before = $stored();
+    verify_credentials('cred-old', 'wrong');
+    assert_eq($before, $stored(), 'a wrong password changes nothing');
+    assert_true(verify_credentials('cred-old', 'correct horse') !== null, 'the old hash still opens the account');
+    assert_true(!password_needs_rehash($stored(), PASSWORD_DEFAULT), 'and has been replaced');
+    assert_true(verify_credentials('cred-old', 'correct horse') !== null, 'by one that opens it too');
+});
+
+// ---------------------------------------------------------------------------
 group('Dates — utc_stamp()');
 
 test('renders a date in UTC, whatever the server thinks its timezone is', function () {

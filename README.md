@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 288 tests, a few minutes
+./tests/run.sh              # 291 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -80,7 +80,7 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 94 | Functions in `src/bootstrap.php`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| Unit | 97 | Functions in `src/bootstrap.php`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
 | API | 64 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 44 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 22 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
@@ -109,7 +109,7 @@ Under **Apache + mod_php** as well as **nginx + PHP-FPM** (tested from 8.3 to 8.
 
 PHP 8.3 left active support on 31 December 2025 (security fixes until 31 December 2027): **8.4 is the recommended choice**, with security support until 31 December 2028.
 
-One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the default bcrypt cost of `password_hash()` goes from 10 to 12. Existing accounts keep working without intervention, but retain the old cost until their password is changed.
+One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the default bcrypt cost of `password_hash()` goes from 10 to 12. Existing accounts keep working without intervention, and move to the new cost the next time they sign in.
 
 ## 📦 Production deployment
 

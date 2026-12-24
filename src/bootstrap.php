@@ -225,6 +225,33 @@ function release_login_attempt(array $claimed): void
     }
 }
 
+// Returns the account these credentials open, or null.
+//
+// An unknown name costs one hash too. Answering at once would tell existing
+// accounts from imaginary ones by the clock, however identical the message.
+function verify_credentials(string $username, string $password): ?array
+{
+    $stmt = db()->prepare('SELECT id, username, pass_hash FROM users WHERE username = ?');
+    $stmt->execute([$username]);
+    $user = $stmt->fetch();
+    $stmt->closeCursor();
+    if (!$user) {
+        password_hash('nobody', PASSWORD_DEFAULT);
+        return null;
+    }
+    if (!password_verify($password, $user['pass_hash'])) {
+        return null;
+    }
+    // PHP raises the default cost over time. An account left at an older one
+    // answers faster than an unknown name does, which says it exists; this is
+    // the only moment its password is at hand to be hashed again.
+    if (password_needs_rehash($user['pass_hash'], PASSWORD_DEFAULT)) {
+        $user['pass_hash'] = password_hash($password, PASSWORD_DEFAULT);
+        db()->prepare('UPDATE users SET pass_hash = ? WHERE id = ?')->execute([$user['pass_hash'], $user['id']]);
+    }
+    return $user;
+}
+
 // Validates an expiry instant chosen by the creator, given as a Unix timestamp
 // in seconds. Returns null when it cannot be used, which the caller turns into
 // a 400: never a silently corrected value, since a secret outliving what its
