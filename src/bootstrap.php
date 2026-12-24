@@ -377,6 +377,20 @@ function purge_expired(): int
     return $owned->rowCount() + $orphans->rowCount();
 }
 
+// Forgets who read what, once it is old enough: the address and the browser go,
+// the date and the outcome stay. Deleting the row instead would turn "read
+// once" back into "never read", which is a lie the creator would act upon.
+function forget_readers(): int
+{
+    $days = config()['access_log_days'] ?? null;
+    if ($days === null) {
+        return 0;
+    }
+    $stmt = db()->prepare('UPDATE paste_reads SET ip = NULL, agent = NULL WHERE ip IS NOT NULL AND at < ?');
+    $stmt->execute([time() - (int) $days * 86400]);
+    return $stmt->rowCount();
+}
+
 // Records an access to a secret's payload: served, or already gone — a replayed
 // link is precisely what the creator wants to know about. The probe that
 // precedes a burn-after-reading confirmation is not an access and is not

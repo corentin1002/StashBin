@@ -74,6 +74,11 @@ return [
     // earliest are kept and later ones are dropped.
     'access_log_max' => 100,
 
+    // For how many days a reader's IP address and browser are kept. Past that,
+    // the log still says when the secret was read, but no longer by whom. null
+    // keeps them for as long as the entry stays in its creator's list.
+    'access_log_days' => 90,
+
     // Failed sign-ins tolerated from one address, and against one account
     // whatever the address, before the next ones are turned away unread — and
     // for how long a failure counts, in seconds. The second allowance is the

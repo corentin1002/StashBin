@@ -135,6 +135,7 @@ test('nothing is logged about the readers', function () use ($http, $token) {
     $http->get('/api.php?id=' . $id);
     $logged = db()->query('SELECT COUNT(*) FROM paste_reads WHERE paste_id = ' . db()->quote($id))->fetchColumn();
     assert_eq(0, (int) $logged, 'no access recorded');
+    assert_not_contains('votre adresse IP', $http->get('/view.php?id=' . $id)->body, 'and nothing claims otherwise');
 });
 
 // ---------------------------------------------------------------------------

@@ -51,6 +51,7 @@ return [
     'view.password_label'    => 'Mot de passe',
     'view.decrypt'           => 'Déchiffrer',
     'view.burned_notice'     => '⚠️ Ce secret vient d\'être détruit : cette page est la seule copie. Il ne sera plus accessible.',
+    'view.log_notice'        => 'La date de lecture, votre adresse IP et votre navigateur sont communiqués à la personne qui a créé ce secret.',
     'view.copy_content'      => 'Copier le contenu',
 
     // --- Deletion page ------------------------------------------------------

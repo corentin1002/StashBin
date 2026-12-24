@@ -73,6 +73,7 @@ if ($done === 'cleared') {
 // Expiry is settled before the list is drawn, otherwise a secret whose time has
 // passed would still be shown as live until somebody created another one.
 purge_expired();
+forget_readers();
 
 // Only served reads count towards "read n times": a replayed link that found
 // nothing is an event of its own, and it belongs in the log, not in the tally.

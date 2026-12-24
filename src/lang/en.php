@@ -44,6 +44,7 @@ return [
     'view.password_label'    => 'Password',
     'view.decrypt'           => 'Decrypt',
     'view.burned_notice'     => '⚠️ This secret has just been destroyed: this page is the only copy. It will not be available again.',
+    'view.log_notice'        => 'The date you read it, your IP address and your browser are shown to whoever created this secret.',
     'view.copy_content'      => 'Copy the content',
 
     // --- Deletion page ------------------------------------------------------

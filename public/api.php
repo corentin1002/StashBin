@@ -137,6 +137,7 @@ if ($method === 'POST') {
     }
 
     purge_expired();
+    forget_readers();
 
     $id = rtrim(strtr(base64_encode(random_bytes(12)), '+/', '-_'), '=');
     $deleteToken = rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '=');

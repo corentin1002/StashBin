@@ -20,3 +20,4 @@ if (PHP_SAPI !== 'cli') {
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 printf("%d expired secret(s) wiped.\n", purge_expired());
+printf("%d reader(s) forgotten.\n", forget_readers());

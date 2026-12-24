@@ -569,6 +569,26 @@ test('an identifier that never existed leaves no trace', function () use ($http)
     assert_eq(0, (int) $logged, 'no log line for a secret that never was');
 });
 
+test('a reader is forgotten after a while, but not the fact that the secret was read', function () use ($http, $token) {
+    $id = $http->createSecret([], $token)->json()['id'];
+    $limit = config()['access_log_days'] * 86400;
+    $seed = db()->prepare('INSERT INTO paste_reads (paste_id, at, outcome, ip, agent) VALUES (?, ?, ?, ?, ?)');
+    $seed->execute([$id, time() - $limit - 60, 'served', '192.0.2.1', 'Old/1.0']);
+    $seed->execute([$id, time() - $limit + 60, 'served', '192.0.2.2', 'Recent/1.0']);
+
+    [$code, $output] = run_cli('purge.php');
+    assert_eq(0, $code, "succeeds: $output");
+    assert_contains('1 reader(s) forgotten', $output, 'only the older one');
+
+    $log = db()->query('SELECT ip, agent, outcome FROM paste_reads WHERE paste_id = ' . db()->quote($id) . ' ORDER BY at')->fetchAll();
+    assert_eq(['ip' => null, 'agent' => null, 'outcome' => 'served'], $log[0], 'the access remains, anonymous');
+    assert_eq('192.0.2.2', $log[1]['ip'], 'a recent reader is still named');
+});
+
+test('the reading page tells the reader what is recorded about them', function () use ($http) {
+    assert_contains('votre adresse IP', $http->get('/view.php?id=' . str_repeat('z', 16))->body, 'said before the secret is opened');
+});
+
 // ---------------------------------------------------------------------------
 group('HTTP methods');
 

@@ -68,6 +68,9 @@ return [
             agent TEXT
         )');
         $pdo->exec('CREATE INDEX IF NOT EXISTS paste_reads_by_paste ON paste_reads (paste_id, at)');
+        // Finds the readers still to be forgotten without going through the
+        // ones that already are.
+        $pdo->exec('CREATE INDEX IF NOT EXISTS paste_reads_by_reader ON paste_reads (ip, at)');
 
         // Columns added after the first version. SQLite only allows ADD COLUMN
         // with a NULL default when a REFERENCES clause is involved, which is

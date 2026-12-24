@@ -59,10 +59,20 @@ return [
     // The database itself is not created here: that takes a privilege an
     // application has no business holding. Its tables are, on first use.
     //
-    // No ALTER to be found: unlike the SQLite schema, this one has never had an
-    // earlier version to bring forward. What is created is what the code
-    // expects, or the connection fails outright.
+    // A new table is created whole; what was added to a table afterwards also
+    // goes through $index below, for the databases that already had it.
     'migrate' => static function (PDO $pdo) use ($table): void {
+        // MariaDB has "IF NOT EXISTS" for an index, MySQL does not: asking the
+        // catalogue is what both understand.
+        $index = static function (string $on, string $name, string $columns) use ($pdo): void {
+            $known = $pdo->prepare('SELECT COUNT(*) FROM information_schema.statistics
+                                     WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?');
+            $known->execute([$on, $name]);
+            if ((int) $known->fetchColumn() === 0) {
+                $pdo->exec("CREATE INDEX $name ON $on ($columns)");
+            }
+        };
+
         $pdo->exec('CREATE TABLE IF NOT EXISTS users (
             id INT UNSIGNED NOT NULL AUTO_INCREMENT,
             username VARCHAR(190) NOT NULL,
@@ -107,6 +117,8 @@ return [
             KEY paste_reads_by_paste (paste_id, at),
             CONSTRAINT paste_reads_paste FOREIGN KEY (paste_id) REFERENCES pastes (id) ON DELETE CASCADE
         ) ' . $table);
+        $index('paste_reads', 'paste_reads_by_reader', 'ip, at');
+
         // Failed sign-ins, for as long as they count against anyone.
         $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
