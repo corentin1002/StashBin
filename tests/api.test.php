@@ -28,7 +28,7 @@ test('the configured engine is the one being talked to', function () {
 test('the schema is created on first use', function () {
     // Portable on purpose: a query that fails on a missing table or a missing
     // column says more here than any engine's own catalogue would.
-    foreach (['users', 'pastes', 'paste_reads'] as $table) {
+    foreach (['users', 'pastes', 'paste_reads', 'login_attempts'] as $table) {
         assert_true(
             (int) db()->query("SELECT COUNT(*) FROM $table")->fetchColumn() >= 0,
             "\"$table\" table present"

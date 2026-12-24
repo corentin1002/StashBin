@@ -291,6 +291,42 @@ final class Http
         return $out;
     }
 
+    /**
+     * Sends wrong passwords all at once, each from a session of its own: PHP
+     * locks a session for the length of a request, which would queue them.
+     *
+     * @return list<int> the statuses
+     */
+    public static function parallelLogins(string $base, int $times): array
+    {
+        $multi = curl_multi_init();
+        $handles = [];
+        for ($i = 0; $i < $times; $i++) {
+            $ch = curl_init("$base/login.php");
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => '', CURLOPT_TIMEOUT => 30]);
+            preg_match('/name="csrf" value="([^"]+)"/', (string) curl_exec($ch), $m);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query([
+                'csrf' => $m[1] ?? '', 'username' => "parallel-$i", 'password' => 'wrong',
+            ]));
+            curl_multi_add_handle($multi, $ch);
+            $handles[] = $ch;
+        }
+        do {
+            $status = curl_multi_exec($multi, $running);
+            if ($running) {
+                curl_multi_select($multi);
+            }
+        } while ($running && $status === CURLM_OK);
+
+        $statuses = [];
+        foreach ($handles as $ch) {
+            $statuses[] = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            curl_multi_remove_handle($multi, $ch);
+        }
+        curl_multi_close($multi);
+        return $statuses;
+    }
+
     /** Opens a session for this account. Returns the CSRF token of the creation page. */
     public function login(string $user, string $password): string
     {
@@ -303,6 +339,16 @@ final class Http
             throw new RuntimeException("sign-in refused for \"$user\" (HTTP {$res->status})");
         }
         return $this->csrfToken();
+    }
+
+    /** One sign-in attempt, whatever comes of it. Keep $csrf to reuse a form. */
+    public function attemptLogin(string $user, string $password, ?string $csrf = null): Response
+    {
+        if ($csrf === null) {
+            preg_match('/name="csrf" value="([^"]+)"/', $this->get('/login.php')->body, $m);
+            $csrf = $m[1] ?? '';
+        }
+        return $this->post('/login.php', ['csrf' => $csrf, 'username' => $user, 'password' => $password]);
     }
 
     /** CSRF token published by index.php for the JavaScript. */

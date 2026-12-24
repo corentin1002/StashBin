@@ -579,6 +579,17 @@ test('X-Forwarded-Proto counts only from a trusted proxy', function () {
 });
 
 // ---------------------------------------------------------------------------
+group('Failed sign-ins — login_buckets()');
+
+test('an IPv6 client is counted by its network, not its address', function () {
+    // A single machine owns a whole /64 and can use a new address every time.
+    $address = static fn (string $ip): string => array_keys(login_buckets('alice', $ip))[0];
+    assert_eq($address('2001:db8:1:2::1'), $address('2001:db8:1:2:ffff::9'), 'same network, same count');
+    assert_true($address('2001:db8:1:2::1') !== $address('2001:db8:1:3::1'), 'another network, another count');
+    assert_true($address('192.0.2.1') !== $address('192.0.2.2'), 'IPv4 addresses are told apart');
+});
+
+// ---------------------------------------------------------------------------
 group('Dates — utc_stamp()');
 
 test('renders a date in UTC, whatever the server thinks its timezone is', function () {

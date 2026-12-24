@@ -74,6 +74,16 @@ return [
     // earliest are kept and later ones are dropped.
     'access_log_max' => 100,
 
+    // Failed sign-ins tolerated from one address, and against one account
+    // whatever the address, before the next ones are turned away unread — and
+    // for how long a failure counts, in seconds. The second allowance is the
+    // larger one because a stranger can use it up. Behind a proxy, set
+    // trust_proxy: without it every visitor shares the proxy's address, and
+    // one of them failing locks all of them out.
+    'login_max_failures' => 10,
+    'login_max_failures_account' => 50,
+    'login_window' => 900,
+
     // Lifetimes on offer (key => seconds, null = unlimited).
     'expirations' => [
         '1h'    => 3600,

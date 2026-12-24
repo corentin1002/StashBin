@@ -24,18 +24,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf($_POST['csrf'] ?? '')) {
         $error = t('login.expired');
     } else {
-        $stmt = db()->prepare('SELECT * FROM users WHERE username = ?');
-        $stmt->execute([trim($_POST['username'] ?? '')]);
-        $user = $stmt->fetch();
-        if ($user && password_verify($_POST['password'] ?? '', $user['pass_hash'])) {
-            session_regenerate_id(true);
-            $_SESSION['user_id'] = $user['id'];
-            header('Location: index.php' . lang_param());
-            exit;
+        $username = trim($_POST['username'] ?? '');
+        // Counted rather than slowed down: a sleep() holds a PHP process for
+        // its whole duration, and a handful of failures sent together was
+        // enough to leave none for anybody else.
+        $attempt = claim_login_attempt($username, client_ip());
+        if ($attempt === null) {
+            http_response_code(429);
+            header('Retry-After: ' . login_window());
+            $error = t('login.throttled', ['minutes' => (int) ceil(login_window() / 60)]);
+        } else {
+            $stmt = db()->prepare('SELECT * FROM users WHERE username = ?');
+            $stmt->execute([$username]);
+            $user = $stmt->fetch();
+            $stmt->closeCursor();
+            if ($user && password_verify($_POST['password'] ?? '', $user['pass_hash'])) {
+                release_login_attempt($attempt);
+                session_regenerate_id(true);
+                $_SESSION['user_id'] = $user['id'];
+                header('Location: index.php' . lang_param());
+                exit;
+            }
+            $error = t('login.bad_credentials');
         }
-        // Slows brute-force attempts down.
-        sleep(1);
-        $error = t('login.bad_credentials');
     }
 }
 ?>

@@ -83,6 +83,14 @@ return [
                 $pdo->exec("ALTER TABLE pastes ADD COLUMN $column $definition");
             }
         }
+
+        // Failed sign-ins, for as long as they count against anyone.
+        $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            bucket TEXT NOT NULL,
+            at INTEGER NOT NULL
+        )');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS login_attempts_by_bucket ON login_attempts (bucket)');
     },
 
     // json_extract() returns SQLite's own 1 and 0 for a JSON true and false,

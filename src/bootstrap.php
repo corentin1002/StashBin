@@ -154,6 +154,77 @@ function sql(string $name, string ...$arguments): string
     return is_callable($fragment) ? $fragment(...$arguments) : (string) $fragment;
 }
 
+// ---------------------------------------------------------------------------
+// Signing in
+// ---------------------------------------------------------------------------
+
+// What a failed sign-in counts against, and how many each may accumulate.
+//
+// The address stops one machine guessing; the account stops many machines
+// sharing the work. The second allowance is the larger one on purpose: it can
+// be exhausted by a stranger, and locking somebody out must cost more than
+// mistyping a password does.
+//
+// Hashed, because people type their password into the username field: what lands
+// there has no business sitting in a table. An IPv6 client owns a whole /64 and
+// can change address at will, so the network is what is counted.
+function login_buckets(string $username, ?string $ip): array
+{
+    $network = (string) $ip;
+    $packed = $ip === null ? false : @inet_pton($ip);
+    if ($packed !== false && strlen($packed) === 16) {
+        $network = bin2hex(substr($packed, 0, 8));
+    }
+    return [
+        hash('sha256', 'address:' . $network) => (int) (config()['login_max_failures'] ?? 10),
+        hash('sha256', 'account:' . $username) => (int) (config()['login_max_failures_account'] ?? 50),
+    ];
+}
+
+function login_window(): int
+{
+    return (int) (config()['login_window'] ?? 900);
+}
+
+// Counts an attempt before the password is looked at, and returns null when it
+// is one too many. Written first and counted second: checking first would let
+// any number of simultaneous guesses through the same gap.
+//
+// An attempt that is refused takes its own rows back, so that knocking on a
+// closed door does not keep it closed.
+function claim_login_attempt(string $username, ?string $ip): ?array
+{
+    $now = time();
+    db()->prepare('DELETE FROM login_attempts WHERE at <= ?')->execute([$now - login_window()]);
+
+    $insert = db()->prepare('INSERT INTO login_attempts (bucket, at) VALUES (?, ?)');
+    $count = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE bucket = ?');
+    $claimed = [];
+    foreach (login_buckets($username, $ip) as $bucket => $max) {
+        $insert->execute([$bucket, $now]);
+        $claimed[] = (int) db()->lastInsertId();
+        $count->execute([$bucket]);
+        $total = (int) $count->fetchColumn();
+        $count->closeCursor();
+        if ($total > $max) {
+            release_login_attempt($claimed);
+            return null;
+        }
+    }
+    return $claimed;
+}
+
+// Takes back the rows of one attempt — one that succeeded, or was refused. The
+// failures that came before stay: forgiving them would let anyone with an
+// account of their own reset the count between two guesses at somebody else's.
+function release_login_attempt(array $claimed): void
+{
+    $delete = db()->prepare('DELETE FROM login_attempts WHERE id = ?');
+    foreach ($claimed as $id) {
+        $delete->execute([$id]);
+    }
+}
+
 // Validates an expiry instant chosen by the creator, given as a Unix timestamp
 // in seconds. Returns null when it cannot be used, which the caller turns into
 // a 400: never a silently corrected value, since a secret outliving what its

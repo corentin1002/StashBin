@@ -107,6 +107,14 @@ return [
             KEY paste_reads_by_paste (paste_id, at),
             CONSTRAINT paste_reads_paste FOREIGN KEY (paste_id) REFERENCES pastes (id) ON DELETE CASCADE
         ) ' . $table);
+        // Failed sign-ins, for as long as they count against anyone.
+        $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            bucket CHAR(64) NOT NULL,
+            at BIGINT NOT NULL,
+            PRIMARY KEY (id),
+            KEY login_attempts_by_bucket (bucket)
+        ) ' . $table);
     },
 
     // JSON_EXTRACT() returns JSON, so a boolean comes back as the text "true"

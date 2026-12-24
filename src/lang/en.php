@@ -89,6 +89,7 @@ return [
     'login.submit'          => 'Sign in',
     'login.expired'         => 'Session expired, try again.',
     'login.bad_credentials' => 'Incorrect credentials.',
+    'login.throttled'       => 'Too many failed attempts. Try again in {minutes} minutes.',
 
     // --- JavaScript strings -------------------------------------------------
     'js.encrypting'           => 'Encrypting…',

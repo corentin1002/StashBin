@@ -96,6 +96,7 @@ return [
     'login.submit'          => 'Se connecter',
     'login.expired'         => 'Session expirée, réessayez.',
     'login.bad_credentials' => 'Identifiants incorrects.',
+    'login.throttled'       => 'Trop de tentatives échouées. Réessayez dans {minutes} minutes.',
 
     // --- JavaScript strings -------------------------------------------------
     'js.encrypting'           => 'Chiffrement…',

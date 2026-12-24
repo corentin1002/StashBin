@@ -144,6 +144,76 @@ test('signing out closes the session', function () use ($base, $user, $pass) {
     assert_eq(302, $c->get('/index.php')->status, 'session closed');
 });
 
+$forgive = static fn () => db()->exec('DELETE FROM login_attempts');
+
+test('an address that keeps failing is turned away, even with the right password', function () use ($base, $user, $pass, $forgive) {
+    $forgive();
+    $anon = new Http($base);
+    $max = config()['login_max_failures'];
+    // The account changes every time: it is the address that is counted here.
+    for ($i = 0; $i < $max; $i++) {
+        assert_eq(200, $anon->attemptLogin("guess-$i", 'wrong')->status, "failure $i is answered normally");
+    }
+    $start = microtime(true);
+    $res = $anon->attemptLogin($user, $pass);
+    $elapsed = microtime(true) - $start;
+    assert_eq(429, $res->status, 'the next one is refused unread');
+    assert_contains('Trop de tentatives', $res->body, 'and says why');
+    assert_eq((string) config()['login_window'], $res->header('Retry-After'), 'and for how long');
+    assert_eq(302, $anon->get('/index.php')->status, 'no session was opened');
+    // Waiting would hold a PHP process, which is what took the site down.
+    assert_true($elapsed < 0.9, sprintf('answered at once, not after a delay (%.2fs)', $elapsed));
+
+    // Knocking on the closed door must not keep it closed.
+    $rows = (int) db()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn();
+    $anon->attemptLogin($user, $pass);
+    assert_eq($rows, (int) db()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn(), 'refusals are not counted');
+
+    db()->prepare('UPDATE login_attempts SET at = ?')->execute([time() - config()['login_window'] - 1]);
+    assert_eq(302, $anon->attemptLogin($user, $pass)->status, 'the door reopens once the window has passed');
+    $forgive();
+});
+
+test('an account guessed at from many addresses is closed as well', function () use ($base, $user, $pass, $forgive) {
+    $forgive();
+    $bucket = array_keys(login_buckets($user, null))[1];
+    $seed = db()->prepare('INSERT INTO login_attempts (bucket, at) VALUES (?, ?)');
+    for ($i = 0; $i < config()['login_max_failures_account']; $i++) {
+        $seed->execute([$bucket, time()]);
+    }
+    assert_eq(429, (new Http($base))->attemptLogin($user, $pass)->status, 'refused from an address with a clean record');
+    $forgive();
+});
+
+test('signing in is not a failure, and forgives none', function () use ($base, $user, $pass, $forgive) {
+    // Otherwise anyone with an account of their own could reset the count
+    // between two guesses at somebody else's.
+    $forgive();
+    (new Http($base))->attemptLogin('somebody-else', 'wrong');
+    $before = (int) db()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn();
+    assert_eq(302, (new Http($base))->attemptLogin($user, $pass)->status, 'signed in');
+    assert_eq($before, (int) db()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn(), 'the count did not move');
+    $forgive();
+});
+
+test('simultaneous guesses do not slip past the limit together', function () use ($base, $user, $pass, $forgive) {
+    $forgive();
+    $max = config()['login_max_failures'];
+    $statuses = Http::parallelLogins($base, $max + 10);
+    assert_true(count(array_keys($statuses, 200, true)) <= $max, 'no more answers than failures allowed');
+    assert_eq([], array_values(array_diff($statuses, [200, 429])), 'and no crash among them');
+    $forgive();
+});
+
+test('what is typed as a username is not kept in the clear', function () use ($base, $forgive) {
+    // People type their password there.
+    $forgive();
+    (new Http($base))->attemptLogin('my-password-by-mistake', 'x');
+    $kept = json_encode(db()->query('SELECT * FROM login_attempts')->fetchAll());
+    assert_not_contains('my-password-by-mistake', $kept, 'only a digest is stored');
+    $forgive();
+});
+
 test('the creation page is unreachable without a session', function () use ($base) {
     $anon = new Http($base);
     $res = $anon->get('/index.php');
