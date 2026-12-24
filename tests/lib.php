@@ -121,6 +121,25 @@ function summary(string $suite): int
     return 1;
 }
 
+// Runs one of the bin/ scripts as an operator would, against the same database
+// as the instance under test.
+//
+// @return array{int,string} exit code, and everything it printed
+function run_cli(string $script, array $arguments = [], string $stdin = '', array $env = []): array
+{
+    $process = proc_open(
+        [PHP_BINARY, dirname(__DIR__) . "/bin/$script", ...$arguments],
+        [['pipe', 'r'], ['pipe', 'w'], ['redirect', 1]],
+        $pipes,
+        null,
+        $env + getenv()
+    );
+    fwrite($pipes[0], $stdin);
+    fclose($pipes[0]);
+    $output = (string) stream_get_contents($pipes[1]);
+    return [proc_close($process), $output];
+}
+
 // The columns of a table, whichever engine holds it. Every engine has its own
 // catalogue — PRAGMA here, information_schema there — but they all describe the
 // result of a query, and a query returning no rows still describes its columns.

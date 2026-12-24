@@ -20,7 +20,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 306 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 307 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB
 ./tests/run.sh --matrix           # suites PHP sur les huit combinaisons version × serveur
@@ -92,6 +92,7 @@ src/bootstrap.php   base, sessions, CSRF, langue, helpers ; tout le code partag�
 src/db/             un fichier par moteur offert ; sqlite.php documente le contrat
 src/lang/           un fichier par langue offerte ; fr.php fait référence
 bin/user.php        gestion des comptes en CLI
+bin/purge.php       efface ce qui a expiré, pour cron
 containers/         banc d'essai PHP 8.3→8.6 × Apache/nginx
 tests/              jeu de test — voir tests/README.md
 data/               base SQLite (ignorée par git)

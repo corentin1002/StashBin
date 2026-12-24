@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 306 tests, a few minutes
+./tests/run.sh              # 307 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -81,7 +81,7 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 | Suite | Tests | Scope |
 |---|--:|---|
 | Unit | 97 | Functions in `src/bootstrap.php`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 71 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| API | 72 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 47 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 23 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Browser | 68 | Real Chromium: end-to-end cryptography, interface journeys, language served |
@@ -185,6 +185,14 @@ In a container, the same subcommands go through the test-bench script, which run
 ```
 
 > Identity matters: an account created as `root` leaves the database unwritable by the web server, and the failure only shows up when creating a secret — not when signing in.
+
+### Purging
+
+Nobody can read a secret past its expiry, but its ciphertext is only wiped when somebody uses the instance. A quiet one needs a cron job, run as the web server's user:
+
+```cron
+*/15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
+```
 
 ## ⚙️ Configuration
 
@@ -306,6 +314,7 @@ src/bootstrap.php   database, sessions, CSRF, language, helpers
 src/db/             one file per database engine on offer (sqlite.php, mysql.php)
 src/lang/           one file per language on offer (fr.php is the reference)
 bin/user.php        account management from the CLI
+bin/purge.php       wipes expired secrets, for cron
 data/               SQLite database (created automatically; unused on a server)
 └── .htaccess       "Require all denied": a guard rail in case the document
                     root is misconfigured and points at the project root

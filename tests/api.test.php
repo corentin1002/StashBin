@@ -333,6 +333,21 @@ test('creating a secret purges the remaining expired ones', function () use ($ht
     assert_eq(0, (int) $left, 'purge triggered on creation');
 });
 
+test('bin/purge.php wipes expired secrets with nobody visiting', function () use ($http, $token) {
+    $expired = $http->createSecret(['expire' => '1h'], $token)->json()['id'];
+    $alive = $http->createSecret(['expire' => '1h'], $token)->json()['id'];
+    db()->prepare('UPDATE pastes SET expires = ? WHERE id = ?')->execute([time() - 1, $expired]);
+
+    [$code, $output] = run_cli('purge.php');
+    assert_eq(0, $code, "succeeds: $output");
+    assert_contains('1 expired secret(s) wiped', $output, 'and says what it did');
+
+    $row = static fn (string $id) => db()->query('SELECT payload, gone_cause FROM pastes WHERE id = ' . db()->quote($id))->fetch();
+    assert_eq('', $row($expired)['payload'], 'ciphertext wiped');
+    assert_eq('expired', $row($expired)['gone_cause'], 'cause recorded');
+    assert_true($row($alive)['payload'] !== '', 'a live secret is left alone');
+});
+
 // ---------------------------------------------------------------------------
 group('Burn after reading');
 

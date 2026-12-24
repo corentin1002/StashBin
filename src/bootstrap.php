@@ -359,19 +359,22 @@ function delete_by_token(string $id, string $token): string
     return 'deleted';
 }
 
-// Retires expired secrets (called on every creation; traffic is low). They stop
+// Retires expired secrets (called on every creation and by bin/purge.php). They stop
 // being readable the moment they expire, wherever they are read from: this only
-// decides what is left behind.
-function purge_expired(): void
+// decides what is left behind. Returns how many were wiped.
+function purge_expired(): int
 {
     $now = time();
-    db()->prepare(
+    $owned = db()->prepare(
         "UPDATE pastes SET payload = '', gone = ?, gone_cause = 'expired'
          WHERE expires IS NOT NULL AND expires < ? AND gone IS NULL AND owner_id IS NOT NULL"
-    )->execute([$now, $now]);
-    db()->prepare(
+    );
+    $owned->execute([$now, $now]);
+    $orphans = db()->prepare(
         'DELETE FROM pastes WHERE expires IS NOT NULL AND expires < ? AND owner_id IS NULL'
-    )->execute([$now]);
+    );
+    $orphans->execute([$now]);
+    return $owned->rowCount() + $orphans->rowCount();
 }
 
 // Records an access to a secret's payload: served, or already gone — a replayed

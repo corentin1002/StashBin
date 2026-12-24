@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 306 tests, quelques minutes
+./tests/run.sh              # 307 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -81,7 +81,7 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 | Suite | Tests | Portée |
 |---|--:|---|
 | Unitaire | 97 | Fonctions de `src/bootstrap.php` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 71 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| API | 72 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
 | Sécurité | 47 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 23 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Navigateur | 68 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
@@ -185,6 +185,14 @@ En conteneur, les mêmes sous-commandes passent par le script du banc d'essai, q
 ```
 
 > L'identité compte : un compte créé en `root` rend la base inaccessible en écriture au serveur web, et la panne n'apparaît qu'au moment de créer un secret — pas à la connexion.
+
+### Purge
+
+Personne ne peut lire un secret après son expiration, mais son chiffré n'est effacé que lorsque quelqu'un se sert de l'instance. Si elle est peu fréquentée, ajoutez une tâche cron, sous l'identité du serveur web :
+
+```cron
+*/15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
+```
 
 ## ⚙️ Configuration
 
@@ -306,6 +314,7 @@ src/bootstrap.php   base de données, sessions, CSRF, langue, helpers
 src/db/             un fichier par moteur offert (sqlite.php, mysql.php)
 src/lang/           un fichier par langue offerte (fr.php fait référence)
 bin/user.php        gestion des comptes en CLI
+bin/purge.php       efface les secrets expirés, pour cron
 data/               base SQLite (créée automatiquement ; inutilisée sur serveur)
 └── .htaccess       « Require all denied » : garde-fou si le document root
                     est mal configuré et pointe sur la racine du projet
