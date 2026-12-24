@@ -23,7 +23,9 @@ function apiError(data) {
 
 // --- Utilities --------------------------------------------------------------
 
-const PBKDF2_ITERATIONS = 310000;
+// What OWASP recommends for PBKDF2-SHA256. Written into each payload, so that
+// raising it never makes an older secret unreadable.
+const PBKDF2_ITERATIONS = 600000;
 
 function b64encode(buf) {
   const bytes = new Uint8Array(buf);

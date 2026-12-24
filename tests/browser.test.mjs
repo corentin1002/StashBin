@@ -282,8 +282,23 @@ await test('the sizes match what the README announces', async () => {
   assertEq(32, r.urlKey, '256-bit URL key');
   assertEq(16, r.salt, '128-bit salt');
   assertEq(12, r.iv, '96-bit vector');
-  assertEq(310000, r.iter, '310,000 PBKDF2 iterations');
+  assertEq(600000, r.iter, '600,000 PBKDF2 iterations');
   assertEq(1, r.v, 'format version');
+});
+
+await test('a secret encrypted with the former iteration count still opens', async () => {
+  // The reader follows the payload, not the constant: raising the constant must
+  // not lock anyone out of the links already handed out.
+  const out = await lab.evaluate(async () => {
+    const urlKey = crypto.getRandomValues(new Uint8Array(32));
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(urlKey, 'phrase', salt, 310000);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode('older secret'));
+    const payload = { v: 1, iv: b64encode(iv), salt: b64encode(salt), iter: 310000, pwd: 1, ct: b64encode(ct) };
+    return decryptPayload(payload, b64encode(urlKey), 'phrase');
+  });
+  assertEq('older secret', out, 'decrypted with its own count');
 });
 
 await test('the "pwd" flag reflects whether a password is present', async () => {

@@ -13,7 +13,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **End-to-end encryption** — the text is encrypted in the browser (AES-256-GCM); the server stores ciphertext only and can never read secrets.
 - **Authenticated creation** — accounts are managed from the CLI; without one, no secret can be created. Disabled by a single line (`'auth' => false`) for an open instance, when access is already restricted some other way.
 - **Read by link** — the decryption key travels in the URL's `#` fragment, which is never sent to the server.
-- **Optional password** — mixed into key derivation (PBKDF2-SHA256, 310,000 iterations); with it, the link alone is not enough.
+- **Optional password** — mixed into key derivation (PBKDF2-SHA256, 600,000 iterations); with it, the link alone is not enough.
 - **Expiry** — from 1 hour to never, or a date and time of your own choosing, with automatic purging.
 - **Burn after reading** — with a confirmation screen before the secret is consumed.
 - **Deletion link** — handed to the creator, usable only by a signed-in user.
@@ -41,7 +41,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 | Step | Detail |
 |---|---|
 | Encryption | AES-256-GCM, random 96-bit IV |
-| Key derivation | PBKDF2-SHA256, 310,000 iterations, 128-bit salt |
+| Key derivation | PBKDF2-SHA256, 600,000 iterations, 128-bit salt |
 | URL key | 256 random bits, base64url-encoded in the `#` fragment |
 | Storage | SQLite or MariaDB: encrypted payload + metadata (expiry, burn) |
 
@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 305 tests, a few minutes
+./tests/run.sh              # 306 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -84,7 +84,7 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 | API | 71 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 47 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 23 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 67 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 68 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: twenty-eight regressions deliberately introduced into the code, twenty-eight caught. See [`tests/README.md`](tests/README.md).
 
