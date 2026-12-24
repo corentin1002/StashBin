@@ -154,6 +154,14 @@ test('an unknown lifetime is refused (400)', function () use ($http, $token) {
     assert_eq('unknown_expiration', $res->json()['code'], 'stable code, independent of the language');
 });
 
+test('a lifetime that is not a string is refused (400), not a crash', function () use ($http, $token) {
+    foreach ([[], ['1h'], 1.5, 42, true] as $bad) {
+        $res = $http->createSecret(['expire' => $bad], $token);
+        assert_eq(400, $res->status, 'rejected: ' . json_encode($bad));
+        assert_eq('unknown_expiration', $res->json()['code'], 'stable code');
+    }
+});
+
 foreach (['1h' => 3600, '1d' => 86400, '1w' => 604800, '1m' => 2592000] as $key => $seconds) {
     test("\"$key\" sets an expiry at +$seconds seconds", function () use ($http, $token, $key, $seconds) {
         $before = time();
@@ -243,6 +251,14 @@ test('a malformed identifier is refused (400)', function () use ($http) {
     foreach (['!!', 'short', str_repeat('a', 33), '../../etc/passwd', 'ab cd efg', ''] as $bad) {
         $res = $http->get('/api.php?id=' . urlencode($bad));
         assert_eq(400, $res->status, "identifier \"$bad\" rejected");
+    }
+});
+
+test('an identifier sent as an array is malformed, not a crash (400)', function () use ($http) {
+    foreach (['id[]=x', 'id[a][b]=x'] as $query) {
+        $res = $http->get('/api.php?' . $query);
+        assert_eq(400, $res->status, "\"$query\" rejected");
+        assert_eq('invalid_id', $res->json()['code'], 'like any other malformed identifier');
     }
 });
 

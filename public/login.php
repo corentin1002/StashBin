@@ -21,10 +21,10 @@ if (current_user() !== null) {
 
 $error = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!check_csrf($_POST['csrf'] ?? '')) {
+    if (!check_csrf(field($_POST, 'csrf'))) {
         $error = t('login.expired');
     } else {
-        $username = trim($_POST['username'] ?? '');
+        $username = trim(field($_POST, 'username'));
         // Counted rather than slowed down: a sleep() holds a PHP process for
         // its whole duration, and a handful of failures sent together was
         // enough to leave none for anybody else.
@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Retry-After: ' . login_window());
             $error = t('login.throttled', ['minutes' => (int) ceil(login_window() / 60)]);
         } else {
-            $user = verify_credentials($username, $_POST['password'] ?? '');
+            $user = verify_credentials($username, field($_POST, 'password'));
             if ($user !== null) {
                 release_login_attempt($attempt);
                 open_session($user);

@@ -18,14 +18,14 @@ $user = require_login();
 // statement rather than before it, so an identifier belonging to somebody else
 // simply matches nothing.
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!check_csrf($_POST['csrf'] ?? '')) {
+    if (!check_csrf(field($_POST, 'csrf'))) {
         header('Location: secrets.php' . lang_param());
         exit;
     }
-    $id = (string) ($_POST['id'] ?? '');
+    $id = field($_POST, 'id');
     $done = null;
     $swept = 0;
-    if (($_POST['action'] ?? '') === 'clear') {
+    if (field($_POST, 'action') === 'clear') {
         // Everything that is already at rest, whatever put it there. Live
         // secrets are protected by the same condition that protects a single
         // "remove from history": no ciphertext is destroyed here, only entries
@@ -34,14 +34,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$user['id']]);
         $swept = $stmt->rowCount();
         $done = $swept > 0 ? 'cleared' : null;
-    } elseif (($_POST['action'] ?? '') === 'delete') {
+    } elseif (field($_POST, 'action') === 'delete') {
         $stmt = db()->prepare(
             "UPDATE pastes SET payload = '', gone = ?, gone_cause = 'deleted'
              WHERE id = ? AND owner_id = ? AND gone IS NULL"
         );
         $stmt->execute([time(), $id, $user['id']]);
         $done = $stmt->rowCount() > 0 ? 'deleted' : null;
-    } elseif (($_POST['action'] ?? '') === 'forget') {
+    } elseif (field($_POST, 'action') === 'forget') {
         // Only an entry already at rest: forgetting a live secret would leave
         // its link working with nobody left to see what became of it.
         $stmt = db()->prepare('DELETE FROM pastes WHERE id = ? AND owner_id = ? AND gone IS NOT NULL');
@@ -60,13 +60,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // $notice holds the sentence to display, already translated.
 $notices = ['deleted' => 'secrets.deleted_notice', 'forgotten' => 'secrets.forgotten_notice'];
-$done = (string) ($_GET['done'] ?? '');
+$done = field($_GET, 'done');
 $notice = isset($notices[$done]) ? t($notices[$done]) : null;
 
 // The sweep says how much it took away: clicking a button whose count has gone
 // stale must not be silent about what actually happened.
 if ($done === 'cleared') {
-    $swept = max(0, (int) ($_GET['n'] ?? 0));
+    $swept = max(0, (int) field($_GET, 'n'));
     $notice = $swept === 1 ? t('secrets.cleared_one') : t('secrets.cleared_many', ['count' => $swept]);
 }
 

@@ -70,6 +70,15 @@ function env_overrides(array $config): array
     return $config;
 }
 
+// A field of $_GET or $_POST, as text. PHP turns "id[]=x" into an array, which
+// no caller here has any use for: it reads as an empty value, and is refused
+// the way an empty value is, instead of stopping the request on a type error.
+function field(array $source, string $name): string
+{
+    $value = $source[$name] ?? '';
+    return is_string($value) ? $value : '';
+}
+
 function db(): PDO
 {
     static $pdo = null;
@@ -687,7 +696,7 @@ function locale(): string
     if ($locale === null) {
         $locale = negotiate_locale(
             $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? null,
-            isset($_GET['lang']) ? strtolower(trim((string) $_GET['lang'])) : null,
+            isset($_GET['lang']) ? strtolower(trim(field($_GET, 'lang'))) : null,
             available_locales(),
             fallback_locale(),
         );

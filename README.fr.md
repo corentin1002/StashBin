@@ -71,7 +71,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 294 tests, quelques minutes
+./tests/run.sh              # 297 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -81,8 +81,8 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 | Suite | Tests | Portée |
 |---|--:|---|
 | Unitaire | 97 | Fonctions de `src/bootstrap.php` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 64 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
-| Sécurité | 46 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
+| API | 66 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Sécurité | 47 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 22 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Navigateur | 65 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 

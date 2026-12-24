@@ -9,7 +9,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 // --- Reading (public) -------------------------------------------------------
 if ($method === 'GET') {
-    $id = $_GET['id'] ?? '';
+    $id = field($_GET, 'id');
     if (!preg_match('/^[A-Za-z0-9_-]{8,32}$/', $id)) {
         json_error(400, 'invalid_id');
     }
@@ -57,7 +57,7 @@ if ($method === 'GET') {
             header('Location: login.php' . lang_param());
             exit;
         }
-        if (!hash_equals($paste['delete_hash'], hash('sha256', (string) $_GET['delete']))) {
+        if (!hash_equals($paste['delete_hash'], hash('sha256', field($_GET, 'delete')))) {
             json_error(403, 'bad_delete_token');
         }
         entomb($id, 'deleted');
@@ -128,7 +128,7 @@ if ($method === 'POST') {
         if ($expires === null) {
             json_error(400, 'bad_expiry');
         }
-    } elseif (!array_key_exists($expireKey, $expirations)) {
+    } elseif (!is_string($expireKey) || !array_key_exists($expireKey, $expirations)) {
         json_error(400, 'unknown_expiration');
     } else {
         $expires = $expirations[$expireKey] === null ? null : time() + $expirations[$expireKey];

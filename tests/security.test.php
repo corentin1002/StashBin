@@ -466,6 +466,28 @@ test('the username is escaped when displayed', function () use ($base) {
     db()->prepare('DELETE FROM users WHERE username = ?')->execute([$name]);
 });
 
+test('fields sent as arrays never crash a page', function () use ($http, $base) {
+    preg_match('/name="csrf" value="([^"]+)"/', $http->get('/secrets.php')->body, $m);
+    $csrf = $m[1];
+    $anon = new Http($base);
+    preg_match('/name="csrf" value="([^"]+)"/', $anon->get('/login.php')->body, $m);
+    $anonCsrf = $m[1];
+    foreach ([
+        'sign-in, token'       => $anon->post('/login.php', 'csrf[]=x'),
+        'sign-in, credentials' => $anon->post('/login.php', "csrf=$anonCsrf&username[]=x&password[]=y"),
+        'sign-in, bad UTF-8'   => $anon->post('/login.php', "csrf=$anonCsrf&username=%ff%fe&password=%00x"),
+        'sign-out'             => $http->post('/logout.php', 'csrf[]=x'),
+        'inventory, token'     => $http->post('/secrets.php', 'csrf[]=x'),
+        'inventory, fields'    => $http->post('/secrets.php', "csrf=$csrf&action[]=delete&id[]=x"),
+        'inventory, notice'    => $http->get('/secrets.php?done[]=x&n[]=y'),
+        'language'             => $http->get('/index.php?lang[]=fr'),
+    ] as $what => $res) {
+        assert_true($res->status < 500, "$what: HTTP {$res->status}");
+        assert_not_contains('internal_error', $res->body, "$what: no error in the page either");
+    }
+    db()->exec('DELETE FROM login_attempts');
+});
+
 // ---------------------------------------------------------------------------
 group('Choosing the language opens nothing');
 
