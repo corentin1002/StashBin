@@ -310,7 +310,6 @@ A script can create secrets with a token. It can do nothing else: no deletion, n
 
 The username and password of an account also work (`curl -u`, HTTP Basic), but they open everything that account can do: prefer a token.
 
-
 ### With the client supplied
 
 [`clients/stash.php`](clients/stash.php) encrypts the secret, sends it and prints the link. It is a single file, to be copied wherever the script runs, which needs PHP ≥ 8.1 with `openssl` and nothing of StashBin:
@@ -326,14 +325,23 @@ printf %s "$password" | php stash.php --expire=1d --burn
 ### With curl alone
 
 ```bash
-curl https://stash.example.com/api.php \
+export STASHBIN_TOKEN=stash_…
+
+curl -X POST https://stash.example.com/api.php \
   -H "Authorization: Bearer $STASHBIN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"secret": "the text to share", "expire": "1d", "burn": true}'
 # {"id":"…","delete_token":"…","link":"https://stash.example.com/view.php?id=…#…"}
 ```
 
-`password`, `expire` and `burn` may be left out; `password` is the one the reader must type.
+| Field | Value |
+|---|---|
+| `secret` | The text to share, required |
+| `expire` | `1h`, `1d`, `1w`, `1m` or `never`, as set by `expirations`; `default_expiration` when left out |
+| `burn` | `true` to destroy it as soon as it is read, `false` when left out |
+| `password` | One the reader must type, none when left out |
+
+The answer is a `201`, and `link` is what to send. Creating is always a `POST`: `curl` does it by itself as soon as there is a `-d`, other tools have to be told. A `GET` reads a secret, and answers `invalid_id` without one.
 
 This has to be allowed first, with `'server_encryption' => true` in `config.php`, because **the server then sees the secret go by**. It encrypts it at once and keeps no trace of it: neither the text nor the key is written to the database, a log or a file. But whoever controls the server could read it on its way, which is not true of any other secret. The request is limited to 8 KiB: a larger one is refused, but PHP may already have put it in a temporary file, erased straight away. Behind a proxy, `link` is only right if the proxy passes the `Host` header. To send a file, or keep the secret out of the list of running commands: `jq -Rs '{secret: .}' file | curl … -d @-`.
 
@@ -346,7 +354,7 @@ So that the server sees nothing, encrypt first and let `curl` send the result. T
 printf %s "$secret" | php stash.php --encrypt --expire=1d --burn > secret.json 2> key.txt
 
 # 2. Send
-curl https://stash.example.com/api.php \
+curl -X POST https://stash.example.com/api.php \
   -H "Authorization: Bearer $STASHBIN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d @secret.json
@@ -369,12 +377,24 @@ This is what `secret.json` holds, and what a client in any language has to produ
 - `K` is 32 random bytes, `salt` 16, `iv` 12. All of them, and `ct`, are written in base64url without padding.
 - The AES key is PBKDF2-SHA256 of `K` followed by the password if there is one, over `salt`, `iter` times, for 32 bytes. `pwd` is `1` when there is a password.
 - `ct` is the UTF-8 text encrypted with AES-256-GCM, its 16-byte tag at the end.
-- `expire` is a key of `expirations`, or `custom` with `expires_at`, a Unix timestamp. `expire` and `burn` may be left out.
+- `expire` is one of the values above, or `custom` with `expires_at`, a Unix timestamp. `expire` and `burn` may be left out.
 - The answer is a `201` with `id` and `delete_token`. The link is `view.php?id=ID#K`: **`K` never goes to the server**.
 
-[`tests/vector.json`](tests/vector.json) is a worked example to check a client against. An error carries a stable `code`: `bad_token` or `bad_credentials` (401), `throttled` (429), `too_large` (413), `unknown_expiration` (400)… With a username and password, a `429` follows too many failed sign-ins, but also several calls at the same instant; tokens have no such limit.
+[`tests/vector.json`](tests/vector.json) is a worked example to check a client against. An error is a JSON object whose `error` is meant for people, and whose `code` never changes:
 
-Under Apache with PHP-FPM, add `CGIPassAuth On` to the `<Directory>` block, or PHP never sees the credentials and answers `unauthorized`. On an open instance, any credentials will do, but they must be sent.
+| Status | `code` | Meaning |
+|---|---|---|
+| 400 | `bad_request`, `bad_payload`, `incomplete_payload` | A field is missing or not of the right type |
+| 400 | `unknown_expiration`, `bad_expiry` | `expire` is not on offer, or `expires_at` is past |
+| 401 | `bad_token` | Unknown, expired or revoked token |
+| 401 | `bad_credentials`, `unauthorized` | Wrong username or password; nothing sent at all |
+| 403 | `encryption_disabled` | `secret` was sent, and `server_encryption` is off |
+| 403 | `https_required` | The call was made over plain HTTP |
+| 413 | `too_large` | Over `max_size`, or over 8 KiB with `secret` |
+| 415 | `json_expected` | `Content-Type: application/json` is missing |
+| 429 | `throttled` | Too many failed sign-ins, or several calls at once with a username and password. Tokens have no such limit |
+
+Under Apache with PHP-FPM, add `CGIPassAuth On` to the `<Directory>` block, or PHP never sees the token and answers `unauthorized`. On an open instance, any credentials will do, but they must be sent.
 
 ## 🗂 Structure
 
@@ -443,6 +463,7 @@ data/               SQLite database (created automatically; unused on a server)
 - An administrator sees totals, never another account's secrets, nor who read them, and cannot change a setting from the interface: those stay in `config.php`. They can however issue a reset link for any account and use it themselves; its owner would notice, since their own password stops working. A link stops working when the administrator who issued it is demoted, disabled or deleted, and its target can cancel it.
 - A single-use secret is claimed by a conditional write before it is served, so that simultaneous readers cannot each walk away with a copy.
 - JavaScript is required to create and to read a secret, since that is where the encryption happens, and to follow a deletion or invitation link, whose token is behind the `#`. The pages concerned say so when it is off. Signing in, the inventory and the administration work without it. One exception: a browser that predates `<dialog>` commands (2025) needs the script to promote or delete an account from the interface; `bin/user.php` does both.
+- An API token creates secrets and opens nothing else. It is shown once and stored hashed; only its owner can see that it exists, and disabling the account deletes it.
 - "Stay signed in" is off unless ticked. It leaves a cookie valid for 30 days from signing in, of which the server keeps only a digest. Signing out withdraws it; changing the password or disabling the account withdraws it from every browser.
 - `HttpOnly`/`SameSite` sessions, CSRF tokens, a strict CSP, hashed passwords (`password_hash`).
 - What a compromised server can do: delete secrets, serve malicious JavaScript to future visitors. This is the same limit as PrivateBin — server integrity still matters.
