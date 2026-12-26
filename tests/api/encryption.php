@@ -27,6 +27,7 @@ test('it encrypts exactly as the browser does', function () {
         $bytes($vector['payload']['salt']),
         $bytes($vector['payload']['iv'])
     ), 'same bytes for the same random values');
+    assert_eq(0, encrypt_secret('x', '')[0]['pwd'], 'no password: the reader must not be asked for one');
 });
 
 test('one call gives a link that opens the secret, and nothing of it is kept', function () use ($asking, $encrypting) {
@@ -46,7 +47,7 @@ test('one call gives a link that opens the secret, and nothing of it is kept', f
         assert_true(abs($row['expires'] - time() - 86400) < 30, 'and its lifetime');
         $places = [sys_get_temp_dir(), dirname((string) (getenv('STASHBIN_DB') ?: '/var/lib/stashbin/x'))];
         exec('grep -rlaF -e MARKER- -e ' . escapeshellarg($urlKey) . ' ' . implode(' ', array_map('escapeshellarg', $places)) . ' 2>/dev/null', $found);
-        assert_eq([], $found, 'nothing on the disk');
+        assert_eq([], $found, 'nothing left on the disk');
 
         $payload = json_decode($row['payload'], true);
         $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
@@ -55,6 +56,21 @@ test('one call gives a link that opens the secret, and nothing of it is kept', f
         assert_eq($secret, openssl_decrypt(
             substr($sealed, 0, -16), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $bytes($payload['iv']), substr($sealed, -16)
         ), 'the text, to the byte');
+    });
+});
+
+test('the link is over HTTPS, whatever the server was told', function () use ($asking, $encrypting) {
+    $encrypting(static function (string $address) use ($asking): void {
+        $link = $asking($address, ['secret' => 'x'], ['Host' => 'stash.example'])->json()['link'];
+        assert_true(str_starts_with($link, 'https://stash.example/view.php?id='), $link);
+    });
+});
+
+test('visitors are told when the server may encrypt, and only then', function () use ($encrypting, $base) {
+    $sentence = t('about.server_encryption', [], 'fr');
+    assert_not_contains($sentence, html_entity_decode((new Http($base))->get('/about.php')->body, ENT_QUOTES), 'by default');
+    $encrypting(static function (string $address) use ($sentence): void {
+        assert_contains($sentence, html_entity_decode((new Http($address))->get('/about.php')->body, ENT_QUOTES), 'when allowed');
     });
 });
 

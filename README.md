@@ -74,7 +74,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 475 tests, a few minutes
+./tests/run.sh              # 481 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -84,16 +84,16 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 | Suite | Tests | Scope |
 |---|--:|---|
 | Unit | 140 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 117 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 87 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| API | 120 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Security | 88 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 105 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 107 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
 ### With PHP alone
 
-Requirements: PHP ≥ 8.1 with `pdo_sqlite` (`php-cli` + `php-pdo` on Fedora, `php-cli` + `php-sqlite3` on Debian/Ubuntu), or `pdo_mysql` to talk to MariaDB. No Composer dependency.
+Requirements: PHP ≥ 8.1 with `pdo_sqlite` (`php-cli` + `php-pdo` on Fedora, `php-cli` + `php-sqlite3` on Debian/Ubuntu), or `pdo_mysql` to talk to MariaDB. The database must be SQLite ≥ 3.25, MariaDB ≥ 10.2 or MySQL ≥ 8.0. No Composer dependency.
 
 ```bash
 php bin/user.php add alice          # create an authorised account
@@ -118,7 +118,7 @@ One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the defa
 
 > **⚠️ Two non-negotiable rules**
 > 1. The document root must point at **`public/`**, never at the project root (otherwise `config.php` and the SQLite database would be exposed).
-> 2. Serve over **HTTPS**: the decryption key travels in the URL on the client side.
+> 2. Serve over **HTTPS**: browsers do not encrypt over plain HTTP. Once a page has been opened over HTTPS, StashBin sends plain HTTP there by itself, and every link it gives is `https://`.
 
 The `data/` directory must be writable by the PHP user (`www-data`, `apache`…) — on SQLite, which is the default; on a database server there is nothing to write there.
 
@@ -201,13 +201,13 @@ In a container, the same subcommands go through the test-bench script, which run
 
 ### Purging
 
-Nobody can read a secret past its expiry, but its ciphertext is only wiped when somebody uses the instance. A quiet one needs a cron job, run as the web server's user:
+Nobody can read a secret past its expiry, but its ciphertext is only wiped when somebody uses the instance. A quiet one needs a cron job, run as the web server's user, for instance in `/etc/cron.d/stashbin`:
 
 ```cron
 */15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
 ```
 
-The administration page gives the exact line for your server, and reports a job that has stopped running.
+The administration page gives the exact line for your server, to paste into `crontab -e`, and reports a job that has stopped running.
 
 ## ⚙️ Configuration
 
@@ -226,7 +226,7 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `secrets_per_page` | `50` | Entries shown at a time in a creator's inventory |
 | `login_max_failures` / `login_max_failures_account` | `10` / `50` | Failed sign-ins tolerated from one address, and against one account whatever the address, before the next ones get a `429`. Behind a proxy, set `trust_proxy` too, or all visitors share one count |
 | `login_window` | `900` | How long a failed sign-in counts, in seconds |
-| `invitation_hours` | `72` | How long an invitation or password reset link stays usable |
+| `invitation_hours` | `72` | How long an invitation or password reset link stays usable, in hours |
 | `mail_from` | empty | Address invitations are sent from (`STASHBIN_MAIL_FROM`). Empty, no email is ever sent and links are copied by hand |
 | `default_locale` | `en` | Language served when the browser's is not translated |
 | `session_name` | `stashbin` | Name of the session cookie |
@@ -331,7 +331,7 @@ curl -u robot https://stash.example.com/api.php \
 
 `curl` asks for the password. `password`, `expire` and `burn` may be left out; `password` is the one the reader must type.
 
-This has to be allowed first, with `'server_encryption' => true` in `config.php`, because **the server then sees the secret go by**. It encrypts it at once and keeps no trace of it: neither the text nor the key is written to the database, a log or a file. But whoever controls the server could read it on its way, which is not true of any other secret. The request is limited to 8 KiB, beyond which PHP would use a temporary file. To send a file, or keep the secret out of the list of running commands: `jq -Rs '{secret: .}' file | curl … -d @-`.
+This has to be allowed first, with `'server_encryption' => true` in `config.php`, because **the server then sees the secret go by**. It encrypts it at once and keeps no trace of it: neither the text nor the key is written to the database, a log or a file. But whoever controls the server could read it on its way, which is not true of any other secret. The request is limited to 8 KiB: a larger one is refused, but PHP may already have put it in a temporary file, erased straight away. Behind a proxy, `link` is only right if the proxy passes the `Host` header. To send a file, or keep the secret out of the list of running commands: `jq -Rs '{secret: .}' file | curl … -d @-`.
 
 ### Encrypting it yourself
 

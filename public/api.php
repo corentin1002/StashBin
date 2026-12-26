@@ -149,6 +149,12 @@ if ($method === 'POST') {
         json_error(400, 'bad_payload');
     }
 
+    // Neither guess is safe: "false" would destroy the secret, 1 would keep it.
+    $burn = $body['burn'] ?? false;
+    if (!is_bool($burn)) {
+        json_error(400, 'bad_request');
+    }
+
     // "custom" is not one of the configured lifetimes: it carries an instant of
     // the creator's own choosing, sent as a Unix timestamp.
     $expirations = config()['expirations'];
@@ -168,7 +174,7 @@ if ($method === 'POST') {
 
     [$id, $deleteToken] = create_paste(
         $stored,
-        burn: !empty($body['burn']),
+        burn: $burn,
         password: (bool) $payload['pwd'],
         expires: $expires,
         // Recorded so that the creator's list can exist at all. It is the only

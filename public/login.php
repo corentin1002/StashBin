@@ -64,13 +64,14 @@ $empty = count_accounts() === 0;
     <p><?= e(t('login.empty_then')) ?></p>
   </section>
   <?php else: ?>
+  <?php $name = trim(field($_POST, 'username')); ?>
   <form method="post" action="login.php<?= e(lang_param()) ?>" class="card stack">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <label><?= e(t('login.username')) ?>
-      <input type="text" name="username" value="<?= e(trim(field($_POST, 'username'))) ?>" required autofocus autocomplete="username">
+      <input type="text" name="username" value="<?= e($name) ?>" required <?= $name === '' ? 'autofocus' : '' ?> autocomplete="username">
     </label>
     <label><?= e(t('login.password')) ?>
-      <input type="password" name="password" required autocomplete="current-password">
+      <input type="password" name="password" required <?= $name === '' ? '' : 'autofocus' ?> autocomplete="current-password">
     </label>
     <label class="checkbox">
       <input type="checkbox" name="remember" value="1">

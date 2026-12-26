@@ -21,12 +21,12 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 - **Le document root est `public/`.** Le reste du dépôt ne doit jamais être servi.
 - **L'application installée n'a pas de service worker, et n'est pas une cible de partage.** Le premier serait un endroit où garder un secret ; la seconde enverrait le texte en clair au serveur. `manifest.php` suffit à l'installation.
 - **L'API ne crée que des secrets, et ne reçoit de texte en clair que si on l'y autorise.** Dérogation explicite et assumée au premier invariant : `'server_encryption' => true` (défaut livré `false`, et qui doit le rester) laisse un programme envoyer `secret`, que le serveur chiffre par `encrypt_secret()` puis oublie. Ni le texte ni la clé ne s'écrivent nulle part, pas même dans un fichier temporaire : d'où le plafond de 8 Kio, sous le seuil où PHP déverse un corps de requête sur le disque. Le chemin est fermé aux sessions : nos pages chiffrent toujours elles-mêmes. Un programme s'identifie en HTTP Basic par `sign_in()`, le même chemin et le même compte d'échecs que le formulaire. Il se reconnaît à l'absence de `X-CSRF-Token`, et doit annoncer du JSON : c'est ce qui remplace le jeton CSRF, un navigateur n'en envoyant pas à un autre site sans le lui demander. Le format de `clients/stash.php` et celui de `crypto.js` sont tenus ensemble par `tests/vector.json`.
-- **HTTPS est une condition de fonctionnement, pas un durcissement.** `crypto.subtle` n'existe que dans un contexte sécurisé (HTTPS ou origine loopback) : servi en HTTP simple sur un nom d'hôte ordinaire, StashBin ne peut rien chiffrer du tout.
+- **HTTPS est une condition de fonctionnement, pas un durcissement.** `crypto.subtle` n'existe que dans un contexte sécurisé (HTTPS ou origine loopback) : servi en HTTP simple sur un nom d'hôte ordinaire, StashBin ne peut rien chiffrer du tout. `require_https()` redirige le HTTP simple dès que l'instance a été vue en HTTPS (jalon `https`) : pas avant, sinon la page de santé, qui signale l'absence de HTTPS comme critique, deviendrait inaccessible.
 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 475 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 481 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB
 ./tests/run.sh --matrix           # suites PHP sur les huit combinaisons version × serveur

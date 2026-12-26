@@ -91,7 +91,7 @@
 }
 
 /* Name and menu on one line, the tabs on the next. */
-@media (max-width: 40rem) {
+@media (max-width: 48rem) {
   .topbar > div { flex-wrap: wrap; padding-top: 0.35rem; }
   .tabs { order: 1; flex-basis: 100%; justify-content: space-between; gap: 0.5rem; }
   .tab { min-height: 44px; }
@@ -231,6 +231,7 @@ td.agent { min-width: 16rem; white-space: normal; color: var(--muted); }
 .figures dd { margin: 0; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .verdict { font-weight: 600; }
+.verdict.critical { color: var(--surface); background: var(--danger); }
 .verdict.ok { color: var(--good); background: var(--good-soft); }
 .checks { display: grid; gap: 0.9rem; margin: 0; padding: 0; list-style: none; }
 .check { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.75rem; align-items: start; }
@@ -238,6 +239,7 @@ td.agent { min-width: 16rem; white-space: normal; color: var(--muted); }
 .check .badge { justify-self: start; }
 .check[data-level="ok"] .badge { color: var(--good); background: var(--good-soft); border-color: transparent; }
 .check[data-level="warn"] .badge { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+.check[data-level="critical"] .badge { color: var(--surface); background: var(--danger); border-color: transparent; }
 .check[data-level="error"] .badge { color: var(--danger); background: var(--danger-soft); border-color: transparent; }
 /* On a phone, the level follows the name on its line, and a setting has its
    value across from it: nothing scrolls sideways. */

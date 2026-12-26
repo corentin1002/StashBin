@@ -5,7 +5,8 @@ declare(strict_types=1);
 
 // The largest request that may carry a secret in the clear. PHP keeps a body in
 // memory up to 16 KiB and spills the rest into a temporary file, as web servers
-// do: under this, nothing of the secret reaches a disk.
+// do: under this, nothing of the secret reaches a disk. What is over 16 KiB has
+// already been there by the time we refuse it.
 const CLEAR_REQUEST_MAX = 8192;
 
 // Off unless the setting is literally true: a mistake in the file must not have

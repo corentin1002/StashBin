@@ -41,7 +41,7 @@ $expirations = config()['expirations'];
       <label><?= e(t('create.expire_label')) ?>
         <select id="expire">
           <?php foreach ($expirations as $key => $seconds): ?>
-          <option value="<?= e($key) ?>" <?= $seconds === null ? 'data-forever' : '' ?> <?= $key === config()['default_expiration'] ? 'selected' : '' ?>><?= e(t('expire.' . $key)) ?></option>
+          <option value="<?= e($key) ?>" <?= $seconds === null ? 'data-forever' : '' ?> <?= $key === config()['default_expiration'] ? 'selected' : '' ?>><?= e(isset(strings()['expire.' . $key]) ? t('expire.' . $key) : (string) $key) ?></option>
           <?php endforeach; ?>
           <option value="custom"><?= e(t('expire.custom')) ?></option>
         </select>

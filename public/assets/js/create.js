@@ -55,6 +55,11 @@ const syncLanguages = () => offerLanguages(secret.value === '');
 secret.addEventListener('input', syncLanguages);
 syncLanguages();
 
+// A reload empties the form, and a pull of the finger is enough on a phone.
+window.addEventListener('beforeunload', (ev) => {
+  if (secret.value !== '' && !createForm.classList.contains('hidden')) ev.preventDefault();
+});
+
 expire.addEventListener('change', syncExpiry);
 syncExpiry();
 

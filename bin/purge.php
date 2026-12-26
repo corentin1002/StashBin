@@ -1,6 +1,7 @@
 #!/usr/bin/env php
 <?php
-// Wipes what has outlived its time. Meant for cron:
+// Wipes what has outlived its time. Meant for cron, in
+// /etc/cron.d/stashbin:
 //
 //   */15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
 //

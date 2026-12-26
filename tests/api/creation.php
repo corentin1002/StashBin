@@ -205,3 +205,9 @@ test('a secret with a chosen expiry dies at that instant, like any other', funct
     $cause = db()->query('SELECT gone_cause FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
     assert_eq('expired', $cause, 'and reported as expired, not as something else');
 });
+
+test('single use is true or false, never a guess (400)', function () use ($http, $token) {
+    foreach (['false', 'true', 1, 0, []] as $value) {
+        assert_eq(400, $http->createSecret(['burn' => $value], $token)->status, var_export($value, true));
+    }
+});

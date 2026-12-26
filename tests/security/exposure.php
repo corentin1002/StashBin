@@ -71,6 +71,28 @@ test('a crash never writes a password to the log', function () {
     assert_not_contains('hunter2', $trace, 'not with what');
 });
 
+test('plain HTTP leads to HTTPS once it has been seen to work, and never in circles', function () use ($user, $pass) {
+    with_instance(['STASHBIN_TRUST_PROXY' => '1'], static function (string $base) use ($user, $pass): void {
+        db()->exec("DELETE FROM milestones WHERE name = 'https'");
+        $get = static fn (string $path, array $headers): Response => (new Http($base))->request('GET', $path, null, $headers + ['Host' => 'stash.example:8080']);
+        $path = '/view.php?id=abcdefghijkl';
+        assert_eq(200, $get($path, [])->status, 'before that, the site stays reachable');
+        assert_eq(200, $get($path, ['X-Forwarded-Proto' => 'https'])->status, 'HTTPS itself');
+        $res = $get($path, []);
+        assert_eq([302, "https://stash.example$path"], [$res->status, $res->header('Location')], 'the same page, over HTTPS');
+        assert_eq(null, $res->header('Set-Cookie'), 'and no session sent in the clear');
+        assert_eq(200, $get($path, ['Host' => '127.0.0.1:8099'])->status, 'the machine itself needs none');
+
+        $res = (new Http($base))->post('/api.php', '{}', ['Host' => 'stash.example', 'Content-Type' => 'application/json', 'Authorization' => 'Basic ' . base64_encode("$user:$pass")]);
+        assert_eq([403, 'https_required'], [$res->status, $res->json()['code']], 'a program is told');
+    });
+    with_instance(['STASHBIN_TRUST_PROXY' => null], static function (string $base): void {
+        $res = (new Http($base))->request('GET', '/login.php', null, ['Host' => 'stash.example', 'X-Forwarded-Proto' => 'https']);
+        assert_eq(200, $res->status, 'an undeclared proxy already on HTTPS is not sent round');
+    });
+    db()->exec("DELETE FROM milestones WHERE name = 'https'");
+});
+
 test('behind a declared proxy, the cookie is Secure and the reader is the one it names', function () use ($http) {
     $forwarded = ['X-Forwarded-Proto' => 'https', 'X-Forwarded-For' => '198.51.100.7, 203.0.113.9'];
     $id = $http->createSecret()->json()['id'];

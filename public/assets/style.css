@@ -185,7 +185,7 @@ pre {
   border-radius: var(--radius-small);
 }
 
-.ok, .warn, .error {
+.ok, .warn, .error, .critical {
   padding: 0.7rem 0.9rem;
   font-size: 0.95rem;
   border-radius: var(--radius-small);

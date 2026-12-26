@@ -133,6 +133,18 @@ await test('every page fits a 360px screen without touching its edges', async ()
   }
 });
 
+await test('held sideways, the bar still shows the language and the name in full', async () => {
+  const p = await phone.newPage();
+  for (const width of [641, 700, 780]) {
+    await p.setViewportSize({ width, height: 375 });
+    await p.goto(`${BASE}/admin.php`);
+    const cut = await p.evaluate(() => [...document.querySelectorAll('.menu summary span')]
+      .filter((s) => s.scrollWidth > s.clientWidth && getComputedStyle(s).display !== 'inline').map((s) => s.textContent.trim()));
+    assertEq('', cut.join(', '), `cut short at ${width}px`);
+  }
+  await p.close();
+});
+
 await test('no language on offer is too long for that screen', async () => {
   const offered = await signin.evaluate(() => [...document.querySelectorAll('#languages a')].map((a) => a.lang));
   assertTrue(offered.length > 1, 'several languages');

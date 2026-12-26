@@ -74,9 +74,9 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 475 tests, quelques minutes
+./tests/run.sh              # 481 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
-./tests/run.sh --help   # options : version, serveur, matrice complète…
+./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
 
 Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : rien à préparer, rien à nettoyer. Le code de sortie vaut `0` si et seulement si tout passe.
@@ -84,16 +84,16 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 | Suite | Tests | Portée |
 |---|--:|---|
 | Unitaire | 140 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 117 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
-| Sécurité | 87 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
+| API | 120 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Sécurité | 88 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
-| Navigateur | 105 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 107 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
 ### Avec PHP seul
 
-Prérequis : PHP ≥ 8.1 avec `pdo_sqlite` (`php-cli` + `php-pdo` sur Fedora, `php-cli` + `php-sqlite3` sur Debian/Ubuntu), ou `pdo_mysql` pour parler à MariaDB. Aucune dépendance Composer.
+Prérequis : PHP ≥ 8.1 avec `pdo_sqlite` (`php-cli` + `php-pdo` sur Fedora, `php-cli` + `php-sqlite3` sur Debian/Ubuntu), ou `pdo_mysql` pour parler à MariaDB. La base doit être SQLite ≥ 3.25, MariaDB ≥ 10.2 ou MySQL ≥ 8.0. Aucune dépendance Composer.
 
 ```bash
 php bin/user.php add alice          # créer un compte autorisé
@@ -118,7 +118,7 @@ Un détail à connaître en montant depuis PHP 8.3 : à partir de 8.4, le coût 
 
 > **⚠️ Deux règles impératives**
 > 1. Le document root doit pointer sur **`public/`**, jamais sur la racine du projet (sinon `config.php` et la base SQLite seraient exposés).
-> 2. Servez en **HTTPS** : la clé de déchiffrement transite dans l'URL côté client.
+> 2. Servez en **HTTPS** : les navigateurs ne chiffrent pas en HTTP simple. Dès qu'une page a été ouverte en HTTPS, StashBin y renvoie de lui-même le HTTP simple, et tous les liens qu'il donne sont en `https://`.
 
 Le dossier `data/` doit être accessible en écriture par l'utilisateur PHP (`www-data`, `apache`…) — avec SQLite, qui est le défaut ; sur un serveur de base de données, il n'y a rien à y écrire.
 
@@ -201,13 +201,13 @@ En conteneur, les mêmes sous-commandes passent par le script du banc d'essai, q
 
 ### Purge
 
-Personne ne peut lire un secret après son expiration, mais son chiffré n'est effacé que lorsque quelqu'un se sert de l'instance. Si elle est peu fréquentée, ajoutez une tâche cron, sous l'identité du serveur web :
+Personne ne peut lire un secret après son expiration, mais son chiffré n'est effacé que lorsque quelqu'un se sert de l'instance. Si elle est peu fréquentée, ajoutez une tâche cron, sous l'identité du serveur web, par exemple dans `/etc/cron.d/stashbin` :
 
 ```cron
 */15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
 ```
 
-La page d'administration donne la ligne exacte pour votre serveur, et signale une tâche qui ne s'exécute plus.
+La page d'administration donne la ligne exacte pour votre serveur, à coller dans `crontab -e`, et signale une tâche qui ne s'exécute plus.
 
 ## ⚙️ Configuration
 
@@ -331,7 +331,7 @@ curl -u robot https://stash.example.com/api.php \
 
 `curl` demande le mot de passe. `password`, `expire` et `burn` peuvent être omis ; `password` est celui que le lecteur devra saisir.
 
-Il faut d'abord l'autoriser, par `'server_encryption' => true` dans `config.php`, parce que **le serveur voit alors passer le secret**. Il le chiffre aussitôt et n'en garde aucune trace : ni le texte ni la clé ne s'écrivent dans la base, un journal ou un fichier. Mais qui contrôle le serveur pourrait le lire au passage, ce qui n'est vrai d'aucun autre secret. La requête est limitée à 8 Kio, au-delà desquels PHP utiliserait un fichier temporaire. Pour envoyer un fichier, ou garder le secret hors de la liste des commandes en cours : `jq -Rs '{secret: .}' fichier | curl … -d @-`.
+Il faut d'abord l'autoriser, par `'server_encryption' => true` dans `config.php`, parce que **le serveur voit alors passer le secret**. Il le chiffre aussitôt et n'en garde aucune trace : ni le texte ni la clé ne s'écrivent dans la base, un journal ou un fichier. Mais qui contrôle le serveur pourrait le lire au passage, ce qui n'est vrai d'aucun autre secret. La requête est limitée à 8 Kio : plus grosse, elle est refusée, mais PHP a pu la mettre dans un fichier temporaire, effacé aussitôt. Derrière un proxy, `link` n'est juste que si le proxy transmet l'en-tête `Host`. Pour envoyer un fichier, ou garder le secret hors de la liste des commandes en cours : `jq -Rs '{secret: .}' fichier | curl … -d @-`.
 
 ### En chiffrant soi-même
 
