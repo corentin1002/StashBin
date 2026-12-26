@@ -81,6 +81,7 @@ function topbar(?array $user, string $current, bool $languages): string
     // that a middle click or a new tab keeps working.
     return $html . $menus . '<details class="menu" id="account-menu"><summary><span>' . e($user['username']) . '</span></summary><div>'
         . '<a href="account.php' . $lang . '">' . e(t('nav.account')) . '</a>'
+        . '<a href="tokens.php' . $lang . '">' . e(t('nav.tokens')) . '</a>'
         . '<button type="button" class="hidden" data-install>' . e(t('nav.install')) . '</button>'
         . '<form method="post" action="logout.php' . $lang . '">'
         . '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">'

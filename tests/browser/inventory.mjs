@@ -34,7 +34,7 @@ await test('the top bar leads from one page to the other, and marks the current 
 
 await test('the account menu closes when something else is pressed, or on Escape', async () => {
   await page.goto(`${BASE}/index.php`);
-  const account = page.locator('#account-menu a');
+  const account = page.locator('#account-menu a[href^="account.php"]');
   assertTrue(!(await account.isVisible()), 'folded away at first');
   await page.click('#account-menu summary');
   assertTrue(await account.isVisible(), 'unfolded');

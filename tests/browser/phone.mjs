@@ -150,7 +150,7 @@ await test('no language on offer is too long for that screen', async () => {
   assertTrue(offered.length > 1, 'several languages');
   const p = await phone.newPage();
   for (const lang of offered) {
-    for (const name of ['about', 'index', 'secrets', 'account', 'admin', 'users', 'invitations']) {
+    for (const name of ['about', 'index', 'secrets', 'account', 'tokens', 'admin', 'users', 'invitations']) {
       await p.goto(`${BASE}/${name}.php?lang=${lang}`);
       const { extra, culprits } = await sideways(p);
       assertEq(0, extra, `${name} in ${lang}: ${extra}px too wide (${culprits.join(', ')})`);

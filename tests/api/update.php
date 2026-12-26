@@ -22,6 +22,7 @@ test('the first requests after an update migrate the database once, together, an
     db()->exec('DROP TABLE login_attempts');
     db()->exec('DROP TABLE milestones');
     db()->exec('DROP TABLE remembered_logins');
+    db()->exec('DROP TABLE api_tokens');
     foreach (['is_admin', 'disabled', 'last_login', 'invite_hash', 'invite_expires', 'invite_by', 'session_epoch'] as $column) {
         db()->exec("ALTER TABLE users DROP COLUMN $column");
     }

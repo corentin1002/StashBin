@@ -36,6 +36,7 @@ foreach ([
     'health',
     'request',
     'credentials',
+    'tokens',
     'mail',
     'session',
     'i18n',

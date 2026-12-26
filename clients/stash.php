@@ -2,7 +2,7 @@
 <?php
 // Creates a secret from a script, and prints the link that reads it.
 //
-//   export STASHBIN_URL=https://stash.example.com STASHBIN_USER=alice STASHBIN_PASS=…
+//   export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_…
 //   printf %s "$secret" | php stash.php [--expire=1d] [--burn] [--json]
 //   printf %s "$secret" | php stash.php --encrypt [--expire=1d] [--burn] > secret.json
 //
@@ -11,6 +11,8 @@
 //   --json         prints {"link", "delete_link"} rather than the link alone
 //   --encrypt      sends nothing: prints the request for curl to send, and on
 //                  the error output the key, which goes after the # of the link
+//
+// Without a token, STASHBIN_USER and STASHBIN_PASS name an account instead.
 //
 // STASHBIN_SECRET_PASS, when set, is a password the reader will have to type.
 // Passwords come from the environment because any user of the machine can read
@@ -47,17 +49,17 @@ function encrypt(string $text, string $password, string $urlKey, string $salt, s
 }
 
 // @return array{int,array} status, and the decoded answer
-function send(string $url, string $user, string $password, array $body): array
+function send(string $url, string $authorization, array $body): array
 {
     $stream = @fopen($url, 'r', false, stream_context_create(['http' => [
         'method' => 'POST',
         'header' => [
             'Content-Type: application/json',
-            'Authorization: Basic ' . base64_encode("$user:$password"),
+            "Authorization: $authorization",
         ],
         'content' => json_encode($body, JSON_THROW_ON_ERROR),
         'ignore_errors' => true,
-        // The password is for this address, not for wherever it might point.
+        // What identifies us is for this address, not for wherever it might point.
         'follow_location' => 0,
         'timeout' => 30,
     ]]));
@@ -105,7 +107,11 @@ function main(array $arguments): int
         fwrite(STDERR, base64url($urlKey) . "\n");
         return 0;
     }
-    [$status, $answer] = send("$url/api.php", (string) getenv('STASHBIN_USER'), (string) getenv('STASHBIN_PASS'), $body);
+    $token = (string) getenv('STASHBIN_TOKEN');
+    $authorization = $token !== ''
+        ? "Bearer $token"
+        : 'Basic ' . base64_encode(getenv('STASHBIN_USER') . ':' . getenv('STASHBIN_PASS'));
+    [$status, $answer] = send("$url/api.php", $authorization, $body);
     if ($status !== 201 || !isset($answer['id'], $answer['delete_token'])) {
         throw new RuntimeException("Refused (HTTP $status): " . ($answer['error'] ?? 'not an answer from StashBin'));
     }

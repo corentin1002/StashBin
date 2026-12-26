@@ -40,6 +40,7 @@ foreach ([
     'inventory',
     'administration',
     'invitations',
+    'tokens',
     'injection',
 ] as $part) {
     require __DIR__ . "/security/$part.php";

@@ -23,6 +23,15 @@ function basic_credentials(): ?array
         : null;
 }
 
+// The token of an "Authorization: Bearer" header (RFC 6750), or null. Apache's own
+// module leaves it out of $_SERVER, where PHP has decoded nothing.
+function bearer_token(): ?string
+{
+    $header = $_SERVER['HTTP_AUTHORIZATION']
+        ?? (function_exists('getallheaders') ? array_change_key_case(getallheaders())['authorization'] ?? '' : '');
+    return preg_match('/^Bearer +(\S+) *$/Di', $header, $m) === 1 ? $m[1] : null;
+}
+
 // Whether the body is announced as JSON. No other site can have a browser send
 // that without asking us first, which we never allow.
 function sent_json(): bool

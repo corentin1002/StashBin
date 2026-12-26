@@ -21,7 +21,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB (or MySQL) when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — one stylesheet, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **Installable** — a phone adds it to its home screen like an application, from the browser's menu or the button StashBin shows when the browser allows one. Nothing is kept on the device: it still needs the network.
-- **An API** — a script creates secrets with the username and password of an account. It encrypts on its own side, with the small client supplied, or leaves that to the server if you allow it.
+- **An API** — a script creates secrets with a token, which each user creates, limits in time and revokes. It encrypts on its own side, with the small client supplied, or leaves that to the server if you allow it.
 - **An inventory for each creator** — every secret you made, named by the identifier its link carries, with its state (never read, read *n* times, destroyed after reading, deleted, expired), the log of accesses it received, a delete button while it still lives, and one button to clear every finished entry at once. Dates are shown in your own timezone. Secrets are never readable from that page: their key never left the browser that made them.
 - **An administration** — create users and hand them a single-use link, by email if you like, disable or delete accounts, name administrators; a health page checks the installation and says what to fix, cron job included. Administrators see how many secrets an account has, never which ones or who read them.
 
@@ -74,7 +74,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 481 tests, a few minutes
+./tests/run.sh              # 494 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -83,11 +83,11 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 140 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 120 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 88 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| Unit | 142 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| API | 125 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Security | 93 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 107 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 108 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
@@ -304,16 +304,19 @@ Everything else is unchanged: encryption still happens in the browser, the serve
 
 ## 🔌 API
 
-A script can create secrets, with the username and password of an account (HTTP Basic, [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617)). It can do nothing else: no deletion, no list, no administration.
+A script can create secrets with a token. It can do nothing else: no deletion, no list, no administration.
 
-**Use a technical account**, never your own: an ordinary user, not an administrator, created from **Administration → Invitations** — `robot`, for example. If its password leaks, yours is safe, and disabling it stops that script alone. Give each script its own.
+**Create the token** from the account menu, under **API tokens**: a name to recognise it by, and an expiry date if you want one. It is shown once, stored hashed, and can be revoked there at any time. Give each script its own. It is sent as `Authorization: Bearer` ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)), and the secrets it creates appear in your list. Changing your password does not revoke your tokens; an administrator disabling the account deletes them.
+
+The username and password of an account also work (`curl -u`, HTTP Basic), but they open everything that account can do: prefer a token.
+
 
 ### With the client supplied
 
 [`clients/stash.php`](clients/stash.php) encrypts the secret, sends it and prints the link. It is a single file, to be copied wherever the script runs, which needs PHP ≥ 8.1 with `openssl` and nothing of StashBin:
 
 ```bash
-export STASHBIN_URL=https://stash.example.com STASHBIN_USER=robot STASHBIN_PASS=…
+export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_…
 printf %s "$password" | php stash.php --expire=1d --burn
 # https://stash.example.com/view.php?id=…#…
 ```
@@ -323,13 +326,14 @@ printf %s "$password" | php stash.php --expire=1d --burn
 ### With curl alone
 
 ```bash
-curl -u robot https://stash.example.com/api.php \
+curl https://stash.example.com/api.php \
+  -H "Authorization: Bearer $STASHBIN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"secret": "the text to share", "expire": "1d", "burn": true}'
 # {"id":"…","delete_token":"…","link":"https://stash.example.com/view.php?id=…#…"}
 ```
 
-`curl` asks for the password. `password`, `expire` and `burn` may be left out; `password` is the one the reader must type.
+`password`, `expire` and `burn` may be left out; `password` is the one the reader must type.
 
 This has to be allowed first, with `'server_encryption' => true` in `config.php`, because **the server then sees the secret go by**. It encrypts it at once and keeps no trace of it: neither the text nor the key is written to the database, a log or a file. But whoever controls the server could read it on its way, which is not true of any other secret. The request is limited to 8 KiB: a larger one is refused, but PHP may already have put it in a temporary file, erased straight away. Behind a proxy, `link` is only right if the proxy passes the `Host` header. To send a file, or keep the secret out of the list of running commands: `jq -Rs '{secret: .}' file | curl … -d @-`.
 
@@ -342,7 +346,8 @@ So that the server sees nothing, encrypt first and let `curl` send the result. T
 printf %s "$secret" | php stash.php --encrypt --expire=1d --burn > secret.json 2> key.txt
 
 # 2. Send
-curl -u robot https://stash.example.com/api.php \
+curl https://stash.example.com/api.php \
+  -H "Authorization: Bearer $STASHBIN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d @secret.json
 # {"id":"…","delete_token":"…"}
@@ -367,7 +372,7 @@ This is what `secret.json` holds, and what a client in any language has to produ
 - `expire` is a key of `expirations`, or `custom` with `expires_at`, a Unix timestamp. `expire` and `burn` may be left out.
 - The answer is a `201` with `id` and `delete_token`. The link is `view.php?id=ID#K`: **`K` never goes to the server**.
 
-[`tests/vector.json`](tests/vector.json) is a worked example to check a client against. An error carries a stable `code`: `bad_credentials` (401), `throttled` (429), `too_large` (413), `unknown_expiration` (400)… A `429` follows too many failed sign-ins, but also several calls at the same instant, each counting as an attempt until its password is checked: create secrets one after another.
+[`tests/vector.json`](tests/vector.json) is a worked example to check a client against. An error carries a stable `code`: `bad_token` or `bad_credentials` (401), `throttled` (429), `too_large` (413), `unknown_expiration` (400)… With a username and password, a `429` follows too many failed sign-ins, but also several calls at the same instant; tokens have no such limit.
 
 Under Apache with PHP-FPM, add `CGIPassAuth On` to the `<Directory>` block, or PHP never sees the credentials and answers `unauthorized`. On an open instance, any credentials will do, but they must be sent.
 
@@ -390,6 +395,7 @@ public/             document root: pages, API, assets
 ├── delete.php      confirmation page behind the deletion link
 ├── secrets.php     the creator's inventory: states and access log
 ├── account.php     changing one's own password
+├── tokens.php      creating and revoking one's API tokens
 ├── invite.php      choosing a password through an invitation
 ├── admin.php       state and health of the instance (administrators)
 ├── users.php       accounts (administrators)
@@ -412,6 +418,7 @@ src/                shared code, one file per domain, loaded by bootstrap.php
 ├── request.php, response.php       what comes in, what goes out
 ├── session.php, credentials.php    who is signed in; passwords, invitations
 ├── accounts.php, inventory.php     accounts; a creator's own secrets
+├── tokens.php                      API tokens
 ├── pastes.php, maintenance.php     the life of a secret; purging
 ├── encryption.php                  encrypting for a program, when allowed
 ├── mail.php                        sending an invitation

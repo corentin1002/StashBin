@@ -192,6 +192,20 @@ return [
             CONSTRAINT remembered_logins_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
         ) ' . $table);
 
+        // What programs create secrets with: see create_token().
+        $pdo->exec('CREATE TABLE IF NOT EXISTS api_tokens (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            user_id INT UNSIGNED NOT NULL,
+            token_hash CHAR(64) NOT NULL,
+            name VARCHAR(190) NOT NULL,
+            created BIGINT NOT NULL,
+            expires BIGINT NULL,
+            last_used BIGINT NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY api_tokens_hash (token_hash),
+            CONSTRAINT api_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        ) ' . $table);
+
         // Failed sign-ins, for as long as they count against anyone.
         $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
