@@ -303,9 +303,13 @@ Everything else is unchanged: encryption still happens in the browser, the serve
 
 ## 🔌 API
 
-A script can create secrets, with the username and password of an account (HTTP Basic, [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617)). It can do nothing else: no deletion, no list, no administration. Create an account for it: its secrets stay apart, and disabling it stops the script alone.
+A script can create secrets, with the username and password of an account (HTTP Basic, [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617)). It can do nothing else: no deletion, no list, no administration.
 
-The server never encrypts for you, since it would then have read the secret. [`clients/stash.php`](clients/stash.php) does it on your side; it is a single file, which needs PHP ≥ 8.1 with `openssl` and nothing of StashBin:
+**Use a technical account**, never your own: an ordinary user, not an administrator, created from **Administration → Invitations** — `robot`, for example. If its password leaks, yours is safe, and disabling it stops that script alone. Give each script its own.
+
+### With the client supplied
+
+[`clients/stash.php`](clients/stash.php) encrypts the secret, sends it and prints the link. It is a single file, to be copied wherever the script runs, which needs PHP ≥ 8.1 with `openssl` and nothing of StashBin:
 
 ```bash
 export STASHBIN_URL=https://stash.example.com STASHBIN_USER=robot STASHBIN_PASS=…
@@ -315,7 +319,18 @@ printf %s "$password" | php stash.php --expire=1d --burn
 
 `--json` prints the deletion link as well, and the variable `STASHBIN_SECRET_PASS` sets a password the reader must type.
 
-To write a client in another language, send this to `POST /api.php`, as `application/json`:
+### With curl
+
+`curl` sends, but does not encrypt: **the secret has to be encrypted beforehand**. The server will not do it for you, since it would then have read the secret. Once the encrypted secret is in `secret.json`, the call is an ordinary one:
+
+```bash
+curl -u robot https://stash.example.com/api.php \
+  -H 'Content-Type: application/json' \
+  -d @secret.json
+# {"id":"…","delete_token":"…"}
+```
+
+`curl` asks for the password. This is what `secret.json` holds, and what a client in any language has to produce:
 
 ```json
 {
