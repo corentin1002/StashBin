@@ -34,6 +34,8 @@ await test('the browser itself finds nothing that prevents installing', async ()
   const { errors, data } = await devtools.send('Page.getAppManifest');
   assertEq(0, errors.length, `manifest read without a complaint (${JSON.stringify(errors)})`);
   assertEq('fr', JSON.parse(data).lang, 'in the language of the page');
+  assertTrue(!('share_target' in JSON.parse(data)), 'nothing can be shared to it: that would send the text in the clear');
+  assertEq(0, await p.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), 'and no worker could keep a secret');
   const { installabilityErrors } = await devtools.send('Page.getInstallabilityErrors');
   // A private window, which is what a test context is, never installs.
   const reasons = installabilityErrors.map((e) => e.errorId).filter((id) => id !== 'in-incognito');

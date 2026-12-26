@@ -82,10 +82,52 @@ function request_is_https(): bool
     return pick_https($_SERVER['HTTPS'] ?? null, $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null, trust_proxy());
 }
 
+// The machine itself, the one place where browsers encrypt over plain HTTP.
+function is_loopback(string $host): bool
+{
+    return preg_match('/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/D', $host) === 1;
+}
+
+// Sends plain HTTP to HTTPS, once this instance has been seen to answer there:
+// before that, the redirect could lead nowhere, and the administration page,
+// which says what is wrong, would be out of reach.
+function require_https(): void
+{
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+    // Without a proxy being trusted, its word is still enough not to redirect:
+    // the visitor is on HTTPS already, and would go round in circles.
+    $https = request_is_https();
+    if (!$https && (is_loopback($host) || pick_https(null, $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null, true))) {
+        return;
+    }
+    try {
+        $seen = last_milestone('https') !== null;
+        if ($https && !$seen) {
+            milestone('https');
+        }
+    } catch (PDOException) {
+        // Whatever needs the database will say so better than this would.
+        return;
+    }
+    if ($https || !$seen) {
+        return;
+    }
+    // A program is told rather than redirected: its password has just travelled
+    // in the clear, and following would hide it.
+    if (basename((string) $_SERVER['SCRIPT_NAME']) === 'api.php') {
+        json_error(403, 'https_required');
+    }
+    header('Location: https://' . preg_replace('/:\d+$/', '', $host) . $_SERVER['REQUEST_URI'], true, 302);
+    exit;
+}
+
 // The address of this directory as the visitor uses it, with its final slash.
+// Always HTTPS, even when a proxy does not tell us: a link over plain HTTP
+// could not be read, and would expose the key.
 function base_url(): string
 {
-    return (request_is_https() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '')
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+    return (request_is_https() || !is_loopback($host) ? 'https' : 'http') . '://' . $host
         . rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/')), '/') . '/';
 }
 

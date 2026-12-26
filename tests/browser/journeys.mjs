@@ -165,6 +165,25 @@ await test('when the server cannot be reached, the text stays and can be sent ag
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
 });
 
+await test('leaving with a text not yet sent asks first, and only then', async () => {
+  const p = await context.newPage();
+  const asked = [];
+  p.on('dialog', (dialog) => { asked.push(dialog.type()); dialog.accept(); });
+  await p.goto(`${BASE}/index.php`);
+  await p.click('#secret');
+  await p.reload();
+  assertEq(0, asked.length, 'nothing to lose');
+  await p.locator('#secret').pressSequentially('half written');
+  await p.reload();
+  assertEq('beforeunload', asked.join(), 'the browser asks');
+  await p.locator('#secret').pressSequentially('sent');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#result:not(.hidden)');
+  await p.reload();
+  assertEq(1, asked.length, 'not once it is sent');
+  await p.close();
+});
+
 await test('a single-use secret says a password will be needed, and survives a lost connection', async () => {
   const { share } = await createSecret(page, { text: 'deux clés', password: 'sésame', burn: true });
   const p = await context.newPage();

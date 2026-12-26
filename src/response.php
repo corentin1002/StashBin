@@ -2,6 +2,7 @@
 // Headers and JSON answers. HTML pages are drawn by html.php.
 declare(strict_types=1);
 
+// Every page starts here, which is why the way to HTTPS does too.
 function security_headers(): void
 {
     header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
@@ -13,6 +14,7 @@ function security_headers(): void
     // who opened a link. The stylesheet and the script are served by the web
     // server and keep their caching.
     header('Cache-Control: no-store');
+    require_https();
 }
 
 function json_out(int $status, array $data): never

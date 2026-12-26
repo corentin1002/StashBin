@@ -14,12 +14,15 @@ if (!auth_enabled()) {
 $csrf = csrf_token();
 
 $outcome = null;
+$username = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
         $outcome = 'expired';
     } elseif (field($_POST, 'new') !== field($_POST, 'again')) {
         $outcome = 'password_mismatch';
     } else {
+        // Read before the link is spent: nothing else tells them their name.
+        $username = find_invitation(field($_POST, 'token'))['username'] ?? '';
         $outcome = accept_invitation(field($_POST, 'token'), field($_POST, 'new'));
     }
     if ($outcome !== 'accepted') {
@@ -34,7 +37,7 @@ $token = $retry ? field($_POST, 'token') : '';
 <?= page_start('invite.page_title', width: 'narrow', languages: $outcome === null) ?>
   <h1><?= e(t('invite.heading')) ?></h1>
   <?php if ($outcome !== null): ?>
-  <p class="<?= $outcome === 'accepted' ? 'ok' : 'error' ?>" id="outcome" role="status"><?= e(t('account.' . $outcome)) ?></p>
+  <p class="<?= $outcome === 'accepted' ? 'ok' : 'error' ?>" id="outcome" role="status"><?= e(t('account.' . $outcome, ['user' => $username])) ?></p>
   <?php endif; ?>
 
   <?php if ($outcome === 'accepted'): ?>
@@ -50,6 +53,7 @@ $token = $retry ? field($_POST, 'token') : '';
   <form method="post" action="invite.php<?= e(lang_param()) ?>"<?= $retry ? '' : ' data-hash-token="missing_invitation"' ?> class="card stack">
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <input type="hidden" name="token" value="<?= e($token) ?>">
+    <p class="error hidden" data-hash-error role="alert"></p>
     <label><?= e(t('account.new')) ?>
       <input type="password" name="new" required minlength="8" autocomplete="new-password">
     </label>
@@ -57,7 +61,6 @@ $token = $retry ? field($_POST, 'token') : '';
       <input type="password" name="again" required minlength="8" autocomplete="new-password">
     </label>
     <button type="submit" <?= $retry ? '' : 'disabled' ?>><?= e(t('invite.submit')) ?></button>
-    <p class="error hidden" data-hash-error role="alert"></p>
   </form>
   <?php endif; ?>
 <?= page_end('token-form') ?>

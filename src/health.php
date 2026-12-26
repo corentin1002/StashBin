@@ -39,9 +39,9 @@ function ini_bytes(string $value): int
     return (int) $value * $unit;
 }
 
-// Judges each aspect of the installation: "ok", "warn" (it works, but) or
-// "error" (a promise is not kept). "message" names what to say about it, under
-// "health." in the dictionaries.
+// Judges each aspect of the installation: "ok", "warn" (it works, but),
+// "error" (a promise is not kept) or "critical" (nothing works, or not safely).
+// "message" names what to say about it, under "health." in the dictionaries.
 //
 // @return array<string,array{level:string,message:string}>
 function health_checks(array $f): array
@@ -50,8 +50,7 @@ function health_checks(array $f): array
 
     // Browsers offer cryptography over HTTPS and on the machine itself, nowhere
     // else: over plain HTTP nothing can be created or read.
-    $local = preg_match('/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/', $f['host']) === 1;
-    $https = $f['https'] || $local ? $verdict('ok', 'https_ok') : $verdict('error', 'https_missing');
+    $https = $f['https'] || is_loopback($f['host']) ? $verdict('ok', 'https_ok') : $verdict('critical', 'https_missing');
 
     // A proxy that is there and not declared makes every visitor share one
     // address, in the access log and in the count of failed sign-ins. One that
@@ -103,7 +102,12 @@ function health_checks(array $f): array
 function worst_level(array $checks): string
 {
     $levels = array_column($checks, 'level');
-    return in_array('error', $levels, true) ? 'error' : (in_array('warn', $levels, true) ? 'warn' : 'ok');
+    foreach (['critical', 'error', 'warn'] as $level) {
+        if (in_array($level, $levels, true)) {
+            return $level;
+        }
+    }
+    return 'ok';
 }
 
 // Totals only. The keys name their label, under "admin." in the dictionaries.

@@ -159,6 +159,7 @@ test('signing in is not a failure, and forgives none', function () use ($base, $
     $forgive();
     $page = (new Http($base))->attemptLogin('somebody-else', 'wrong')->body;
     assert_contains('value="somebody-else"', $page, 'the name does not have to be typed again');
+    assert_matches('/name="password"[^>]*autofocus/', $page, 'and the keyboard is where the mistake was');
     assert_not_contains('value="wrong"', $page, 'the password does');
     $before = (int) db()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn();
     assert_eq(302, (new Http($base))->attemptLogin($user, $pass)->status, 'signed in');

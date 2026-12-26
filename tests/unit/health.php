@@ -19,12 +19,12 @@ test('a sound installation is reported as such', function () use ($healthy) {
     }
 });
 
-test('plain HTTP is a problem, except on the machine itself', function () use ($verdict) {
-    assert_eq(['error', 'https_missing'], $verdict('https', ['https' => false]), 'ordinary host name');
+test('plain HTTP is critical, except on the machine itself', function () use ($verdict) {
+    assert_eq(['critical', 'https_missing'], $verdict('https', ['https' => false]), 'ordinary host name');
     foreach (['localhost', 'localhost:8080', '127.0.0.1:80', '[::1]:8080'] as $host) {
         assert_eq(['ok', 'https_ok'], $verdict('https', ['https' => false, 'host' => $host]), $host);
     }
-    assert_eq('error', $verdict('https', ['https' => false, 'host' => 'localhost.example'])[0], 'a name that only starts like it');
+    assert_eq('critical', $verdict('https', ['https' => false, 'host' => 'localhost.example'])[0], 'a name that only starts like it');
 });
 
 test('a document root above public/ is a problem', function () use ($verdict) {

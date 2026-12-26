@@ -17,6 +17,8 @@ $forgive = static fn () => db()->exec('DELETE FROM login_attempts');
 test('a username and a password are enough to create a secret, which its owner finds in their list', function () use ($program, $http, $user, $pass) {
     $res = $program($user, $pass);
     assert_eq(201, $res->status, 'created');
+    $large = ['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => str_repeat('C', 100_000)]];
+    assert_eq(201, $program($user, $pass, [], $large)->status, 'a large one too, being encrypted');
     assert_eq([], preg_grep('/^stashbin=/', $res->headerAll('Set-Cookie')), 'no session opened');
     $id = $res->json()['id'];
     assert_contains($id, $http->get('/secrets.php')->body, 'listed for this account');
@@ -144,20 +146,29 @@ test('the client prints a working link, and never sends the key', function () us
     ), 'the text, to the byte');
 });
 
-test('the client can encrypt without sending, for curl to send', function () use ($client, $program, $user, $pass) {
+test('the client can encrypt without sending, for curl to send', function () use ($program, $user, $pass) {
     // No address: nothing can have been sent.
-    [$code, $printed] = $client(['--encrypt', '--burn', '--expire=1h'], 's3cret', ['STASHBIN_URL' => '', 'STASHBIN_USER' => '', 'STASHBIN_PASS' => '']);
-    assert_eq(0, $code, $printed);
-    assert_eq(1, preg_match('/^\{.*\}$/m', $printed, $request), 'the request');
-    assert_eq(1, preg_match('/^[\w-]{43}$/m', $printed, $key), 'the key, on a line of its own');
-    assert_not_contains($key[0], $request[0], 'the key is not part of what is sent');
-    $body = json_decode($request[0], true);
+    $process = proc_open(
+        [PHP_BINARY, ROOT . '/clients/stash.php', '--encrypt', '--burn', '--expire=1h'],
+        [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+        $pipes,
+        null,
+        ['STASHBIN_URL' => '', 'STASHBIN_USER' => '', 'STASHBIN_PASS' => ''] + getenv()
+    );
+    fwrite($pipes[0], 's3cret');
+    fclose($pipes[0]);
+    [$request, $urlKey] = [stream_get_contents($pipes[1]), trim(stream_get_contents($pipes[2]))];
+    assert_eq(0, proc_close($process), $urlKey);
+    assert_matches('/^[\w-]{43}$/', $urlKey, 'the key, alone on the error output');
+    assert_not_contains($urlKey, $request, 'and not in what curl will send');
+    $body = json_decode($request, true);
+    assert_eq(0, $body['payload']['pwd'], 'no password: the reader must not be asked for one');
     assert_eq([true, '1h'], [$body['burn'], $body['expire']], 'the options');
     assert_eq(201, $program($user, $pass, [], $body)->status, 'accepted as it is');
 
     $payload = $body['payload'];
     $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
-    $aes = hash_pbkdf2('sha256', $bytes($key[0]), $bytes($payload['salt']), $payload['iter'], 32, true);
+    $aes = hash_pbkdf2('sha256', $bytes($urlKey), $bytes($payload['salt']), $payload['iter'], 32, true);
     $sealed = $bytes($payload['ct']);
     assert_eq('s3cret', openssl_decrypt(
         substr($sealed, 0, -16), 'aes-256-gcm', $aes, OPENSSL_RAW_DATA, $bytes($payload['iv']), substr($sealed, -16)

@@ -17,6 +17,9 @@
 // this file and never from a request.
 declare(strict_types=1);
 
+// json_extract() returns SQLite's own 1 and 0 for a JSON true and false, and
+// raises on the empty string a headstone carries — hence the guard, without
+// which reading the flag would die on the first finished secret.
 $jsonBool = static fn (string $column, string $path): string
     => "CASE WHEN json_valid($column) THEN json_extract($column, '$path') END";
 
@@ -158,10 +161,6 @@ return [
         return $pdo;
     },
 
-    // Creates what is missing, on an empty database as well as on one that
-    // predates the creator's inventory. There is no migration table: SQLite
-    // describes its own schema, which is a more reliable answer to "which
-    // version is this" than a number we would have to remember to bump.
     'migrate' => static function (PDO $pdo) use ($migrate): void {
         // One migration at a time, and all of it or nothing: the first requests
         // after an update arrive together, and each would add the same column.
@@ -174,10 +173,6 @@ return [
             throw $e;
         }
     },
-
-    // json_extract() returns SQLite's own 1 and 0 for a JSON true and false,
-    // and raises on the empty string a headstone carries — hence the guard,
-    // without which reading the flag would die on the first finished secret.
 
     // SQLite compares by storage class, and an integer is *always* smaller
     // than a string: PDO binds parameters as text, so "COUNT(*) < ?" is true

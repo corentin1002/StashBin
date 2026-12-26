@@ -39,7 +39,7 @@ await test('an administrator invites somebody, who chooses a password and signs 
   await p.fill('input[name="new"]', 'guest password');
   await p.fill('input[name="again"]', 'guest password');
   await p.click('button[type="submit"]');
-  assertTrue((await p.textContent('#outcome')).includes('Mot de passe enregistré'), 'and can be corrected');
+  assertTrue(/Mot de passe enregistré.*«\u00A0browser-guest\u00A0»/.test(await p.textContent('#outcome')), 'and can be corrected, and the name to sign in with is given');
   assertTrue(sent.every((url) => !url.includes(invited.split('#')[1])), 'the token never sits in a requested address');
 
   await p.click('a.btn');
