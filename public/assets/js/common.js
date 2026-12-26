@@ -6,25 +6,50 @@ import './languages.js';
 // The button answers in place of its own label, which is why it is announced.
 for (const btn of document.querySelectorAll('button.copy')) btn.setAttribute('aria-live', 'polite');
 
+// Kept once: a second press must not take the answer for the label.
+function answer(btn, key) {
+  btn.dataset.label ??= btn.textContent;
+  btn.textContent = t(key);
+  clearTimeout(btn.restoring);
+  btn.restoring = setTimeout(() => { btn.textContent = btn.dataset.label; }, key === 'copied' ? 1500 : 4000);
+}
+
+// Refused by the browser: the text is left selected, ready to be copied.
+function leaveSelected(el) {
+  getSelection().selectAllChildren(el);
+  if (el.tagName === 'INPUT') el.select();
+}
+
 document.addEventListener('click', async (ev) => {
   const btn = ev.target.closest('button.copy');
   if (!btn) return;
   const el = document.getElementById(btn.dataset.copy);
-  // Kept once: a second press must not take the answer for the label.
-  btn.dataset.label ??= btn.textContent;
-  let answer = 'copied';
   try {
     await navigator.clipboard.writeText(el.tagName === 'INPUT' ? el.value : el.textContent);
+    answer(btn, 'copied');
   } catch {
-    // Refused by the browser: the text is left selected, ready to be copied.
-    getSelection().selectAllChildren(el);
-    if (el.tagName === 'INPUT') el.select();
-    answer = 'copy_failed';
+    leaveSelected(el);
+    answer(btn, 'copy_failed');
   }
-  btn.textContent = t(answer);
-  clearTimeout(btn.restoring);
-  btn.restoring = setTimeout(() => { btn.textContent = btn.dataset.label; }, answer === 'copied' ? 1500 : 4000);
 });
+
+// Hands a link to an application, through the system's own menu. Offered where
+// there is one: phones and tablets, and some computers.
+for (const btn of navigator.share ? document.querySelectorAll('button.share') : []) {
+  btn.setAttribute('aria-live', 'polite');
+  btn.classList.remove('hidden');
+  btn.addEventListener('click', async () => {
+    const el = document.getElementById(btn.dataset.share);
+    try {
+      await navigator.share({ url: el.value });
+    } catch (err) {
+      // Closing the menu without choosing is not a failure.
+      if (err.name === 'AbortError') return;
+      leaveSelected(el);
+      answer(btn, 'copy_failed');
+    }
+  });
+}
 
 // Shows what a password field holds, so that what guards the secret can be
 // read back before it is set for good. The field's own type carries the state:

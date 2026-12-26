@@ -36,6 +36,7 @@ return [
     'create.delete_link'         => 'Lien de suppression',
     'create.delete_link_auth'    => 'Lien de suppression (nécessite d\'être connecté)',
     'create.copy'                => 'Copier',
+    'create.share'               => 'Partager…',
     'create.another'             => 'Créer un autre secret',
 
     // --- Lifetimes ----------------------------------------------------------

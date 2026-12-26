@@ -118,6 +118,10 @@ label.checkbox .muted { display: block; font-weight: 400; }
 .copy-row input, .field-row input { flex: 1; min-width: 0; margin-top: 0; }
 label + .muted { margin-top: 0.5rem; }
 .copy-row input { font-family: var(--mono); }
+@media (max-width: 30rem) {
+  .copy-row { flex-wrap: wrap; }
+  .copy-row .share { flex-basis: 100%; }
+}
 
 /* --- Buttons --------------------------------------------------------------- */
 

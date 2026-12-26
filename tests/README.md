@@ -22,7 +22,7 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 
 ## What is covered
 
-**437 tests** across five suites, played against SQLite and against MariaDB.
+**438 tests** across five suites, played against SQLite and against MariaDB.
 
 | Suite | Tests | Scope |
 |---|--:|---|
@@ -30,7 +30,7 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 | `api.test.php` | 99 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, burn after reading and the single reader it is promised to, deletion links, ownership, the access log and the headstones left behind, managing accounts and the health page, refused methods, error codes and the language of the response |
 | `security.test.php` | 86 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, the administration closed to everyone else, invitations that work once, injection, and the fact that choosing a language opens nothing |
 | `noauth.test.php` | 24 | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
-| `browser.test.mjs` | 91 | Real Chromium: end-to-end cryptography, complete interface journeys, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the layout on a phone-sized screen, an invitation followed to the end, and what a visitor without JavaScript is told |
+| `browser.test.mjs` | 92 | Real Chromium: end-to-end cryptography, complete interface journeys, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the layout on a phone-sized screen, an invitation followed to the end, and what a visitor without JavaScript is told |
 
 Each suite is a short file that sets the scene, then loads the files of the directory of the same name — `tests/api/reading.php`, `tests/browser/phone.mjs` — one subject each. They share its variables and its instance, and run in the order it lists them: a new file has to be added there.
 
