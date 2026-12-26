@@ -19,9 +19,9 @@ test('nothing of the project outside public/ can be requested', function () use 
 group('Security headers');
 
 test('the content security policy allows this origin and nothing else', function () use ($http) {
-    $expected = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; "
+    $expected = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; "
         . "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
-    foreach (['/login.php', '/index.php', '/view.php', '/api.php?id=!!'] as $path) {
+    foreach (['/login.php', '/index.php', '/view.php', '/about.php', '/manifest.php', '/api.php?id=!!'] as $path) {
         assert_eq($expected, $http->get($path)->header('Content-Security-Policy'), $path);
     }
 });

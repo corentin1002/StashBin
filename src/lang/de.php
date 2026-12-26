@@ -111,6 +111,26 @@ return [
     'nav.invitations' => 'Einladungen',
     'nav.cancel'      => 'Abbrechen',
     'nav.logout'      => 'Abmelden',
+    'nav.about'       => 'Über StashBin',
+    'nav.install'     => 'App installieren',
+
+    // --- About ---------------------------------------------------------------
+    'about.page_title'       => 'StashBin — Über StashBin',
+    'about.heading'          => 'Über StashBin',
+    'about.purpose_heading'  => 'Wozu es dient',
+    'about.purpose'          => 'Ein Passwort oder andere vertrauliche Informationen über einen einfachen Link weitergeben, ohne sie in einer E-Mail oder einem Chat liegen zu lassen.',
+    'about.encrypted'        => 'Das Geheimnis wird im Browser verschlüsselt. Der Schlüssel steht im Link hinter dem #: Der Server erhält ihn nie und kann nichts lesen.',
+    'about.accounts'         => 'Nur berechtigte Personen erstellen Geheimnisse. Zum Lesen genügt der Link.',
+    'about.open'             => 'Diese Website ist offen: Jeder Besucher kann ein Geheimnis erstellen. Zum Lesen genügt der Link.',
+    'about.recorded'         => 'Ein Geheimnis kann ablaufen, ein Passwort verlangen oder nach dem ersten Lesen vernichtet werden.',
+    'about.install_heading'  => 'Auf Ihrem Smartphone',
+    'about.install'          => 'StashBin lässt sich wie eine App installieren, mit eigenem Symbol auf dem Startbildschirm. Eine Internetverbindung bleibt nötig.',
+    'about.install_android'  => 'Android: Wählen Sie im Menü des Browsers „App installieren“ oder „Zum Startbildschirm hinzufügen“.',
+    'about.install_ios'      => 'iPhone und iPad: Tippen Sie auf die Teilen-Schaltfläche und dann auf „Zum Home-Bildschirm“.',
+    'about.source_heading'   => 'Freie Software',
+    'about.licence'          => 'StashBin steht unter der {licence}-Lizenz: Jeder darf es benutzen, ändern und auf dem eigenen Server installieren.',
+    'about.source'           => 'Der Quellcode liegt auf {github}. Dort lassen sich auch Probleme melden.',
+    'about.inspired'         => 'Das Konzept ist von {privatebin} inspiriert, ohne dessen Code zu übernehmen.',
 
     // --- My account ----------------------------------------------------------
     'account.page_title'        => 'StashBin — Mein Konto',

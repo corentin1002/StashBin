@@ -19,12 +19,13 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 - **« Rester connecté » est un jeton comme les autres** : haché en base (`remembered_logins`), non coché par défaut, 30 jours. Il porte l'empreinte de session, donc tout ce qui ferme les sessions d'un compte le ferme aussi ; se déconnecter l'efface côté serveur, pas seulement dans le navigateur. La reprise se fait dans `start_session()`, et le jeton CSRF en dérive : une page restée ouverte plus longtemps que sa session peut encore envoyer son secret.
 - **Le moteur de stockage est interchangeable, la promesse ne l'est pas.** SQLite par défaut, MariaDB si on le configure ; dans les deux cas le serveur ne stocke qu'un payload opaque, les identifiants restent sensibles à la casse (collation binaire imposée à la création des tables — sous une collation qui ignore la casse, `aB3` et `Ab3` deviennent le même secret, donc un lecteur reçoit le chiffré d'un autre), et StashBin crée ses tables, jamais la base.
 - **Le document root est `public/`.** Le reste du dépôt ne doit jamais être servi.
+- **L'application installée n'a pas de service worker, et n'est pas une cible de partage.** Le premier serait un endroit où garder un secret ; la seconde enverrait le texte en clair au serveur. `manifest.php` suffit à l'installation.
 - **HTTPS est une condition de fonctionnement, pas un durcissement.** `crypto.subtle` n'existe que dans un contexte sécurisé (HTTPS ou origine loopback) : servi en HTTP simple sur un nom d'hôte ordinaire, StashBin ne peut rien chiffrer du tout.
 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 438 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 444 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB
 ./tests/run.sh --matrix           # suites PHP sur les huit combinaisons version × serveur
@@ -68,7 +69,7 @@ Chacun a coûté du temps une fois ; ils sont documentés pour ne pas le refaire
 - **`view.php` sonde `?meta` avant tout le reste.** Un lecteur qui arrive après la disparition du secret n'atteint donc jamais la requête du payload : c'est pourquoi le journal enregistre la sonde *quand le secret est mort*, et elle seule. La sonde sur un secret vivant, elle, n'est pas une lecture — la compter afficherait « consulté » pour un secret que personne n'a vu.
 - **`created` est en secondes.** Deux secrets créés dans la même seconde ne s'ordonnent pas d'eux-mêmes : l'inventaire trie `created DESC, rowid DESC`. Sans le second critère, l'ordre est indéterminé et un test navigateur le voit passer une fois sur deux.
 - **La validation HTML5 native empêche l'événement `submit` d'être émis.** Le champ de date porte un `min` : Chromium refuse le formulaire lui-même, le gestionnaire `submit` n'est jamais appelé, et un test qui attend le message de l'application patiente jusqu'au délai d'attente. Le filet applicatif reste indispensable — un navigateur qui ne connaît pas `type="date"` le rend en champ texte et ne valide rien — et pour l'éprouver, un test pose `form.noValidate = true`.
-- **Sept pages sur onze fonctionnent sans JavaScript, quatre ne le peuvent pas.** `login.php`, `logout.php`, `secrets.php`, `account.php`, `admin.php`, `users.php` et `invitations.php` sont du HTML et des POST classiques : gardez-les ainsi. `index.php` et `view.php` chiffrent ou déchiffrent, `delete.php` et `invite.php` lisent leur jeton dans le fragment, donc elles portent un `<noscript>` qui le dit. « Chargement… » est écrit par le script, jamais par le HTML — sinon la page promet sans script ce qu'elle ne tiendra pas.
+- **Huit pages sur douze fonctionnent sans JavaScript, quatre ne le peuvent pas.** `login.php`, `logout.php`, `secrets.php`, `account.php`, `admin.php`, `users.php`, `invitations.php` et `about.php` sont du HTML et des POST classiques : gardez-les ainsi. `index.php` et `view.php` chiffrent ou déchiffrent, `delete.php` et `invite.php` lisent leur jeton dans le fragment, donc elles portent un `<noscript>` qui le dit. « Chargement… » est écrit par le script, jamais par le HTML — sinon la page promet sans script ce qu'elle ne tiendra pas.
 - **Les instants sont écrits en UTC et localisés par le navigateur.** `time_tag()` pose l'instant trois fois dans un même élément — `datetime` pour la machine, `data-stamp` pour le script, et le texte UTC pour qui n'exécute aucun script — et `assets/js/common.js` réécrit ce texte. Ne remplacez pas ça par une conversion côté serveur : il ne connaît pas le fuseau du lecteur. C'est aussi pourquoi `secrets.php` charge le script.
 - **PDO lie les paramètres en texte, et SQLite compare par classe de stockage : un entier est *toujours* inférieur à une chaîne.** `COUNT(*) < ?` avec `100` lié en texte est donc vrai quel que soit le compte — le plafond du journal n'a rien plafonné jusqu'à ce qu'on écrive `CAST(? AS INTEGER)`. Les comparaisons sur une colonne (`expires < ?`) y échappent : l'affinité `INTEGER` de la colonne convertit le paramètre. Le piège n'existe que lorsque les deux côtés sont des expressions.
 - **Une requête laissée ouverte retient une transaction de lecture WAL.** `$stmt->fetch()` sans `closeCursor()`, puis une écriture sur la même connexion : « database is locked », et `busy_timeout` ne réessaie pas ce refus-là — c'est un conflit d'instantané, pas une attente de verrou. `api.php` ferme le curseur juste après la lecture, et toutes les écritures qui suivent en dépendent.
@@ -98,6 +99,7 @@ public/             document root — pages, api.php, assets/
   secrets.php         inventaire du créateur : états, journal des accès
   admin.php           état et santé de l'instance ; users.php, les comptes ;
                       invitations.php, créer un utilisateur et gérer les liens en attente
+  about.php           but, licence, GitHub ; manifest.php, l'installation sur mobile
   invite.php          choisir son mot de passe par un lien ; account.php, le changer
   assets/style.css    couleurs, formulaires, boutons, messages ; app.css, la barre,
                       les listes et l'administration

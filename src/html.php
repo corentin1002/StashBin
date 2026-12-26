@@ -55,6 +55,9 @@ function language_menu(array $query): string
     return $html . '</div></details>';
 }
 
+// Where the source code is, for the about page.
+const PROJECT_URL = 'https://github.com/corentin1002/StashBin';
+
 // The bar at the top of every page. Somebody signed in gets the way to the other
 // pages, with the one named by $current marked; a visitor gets the languages alone.
 function topbar(?array $user, string $current, bool $languages): string
@@ -78,6 +81,7 @@ function topbar(?array $user, string $current, bool $languages): string
     // that a middle click or a new tab keeps working.
     return $html . $menus . '<details class="menu" id="account-menu"><summary><span>' . e($user['username']) . '</span></summary><div>'
         . '<a href="account.php' . $lang . '">' . e(t('nav.account')) . '</a>'
+        . '<button type="button" class="hidden" data-install>' . e(t('nav.install')) . '</button>'
         . '<form method="post" action="logout.php' . $lang . '">'
         . '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">'
         . '<button type="submit">' . e(t('nav.logout')) . "</button></form></div></details></div></div></header>\n";
@@ -115,7 +119,11 @@ function page_start(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>' . e(t($title)) . '</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a2124" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="manifest.php?lang=' . e(locale()) . '">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/app.css">
 ' . $head . '</head>
@@ -124,10 +132,12 @@ function page_start(
 ';
 }
 
-// $script names a module of assets/js/, for the pages that need one.
+// $script names a module of assets/js/, for the pages that need one. The link
+// opens beside the page: what this one shows may be there only once.
 function page_end(?string $script = null): string
 {
     return "</main>\n"
+        . '<footer><a href="about.php' . e(lang_param()) . '" target="_blank" rel="noopener">' . e(t('nav.about')) . "</a></footer>\n"
         . ($script === null ? '' : '<script type="module" src="assets/js/' . $script . '.js"></script>' . "\n")
         . "</body>\n</html>\n";
 }

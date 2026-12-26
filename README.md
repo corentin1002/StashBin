@@ -20,6 +20,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Multilingual interface** — English, French and German, chosen from the browser's language or from the menu at the top of any page; adding a language means dropping a file into `src/lang/`.
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB (or MySQL) when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — one stylesheet, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
+- **Installable** — a phone adds it to its home screen like an application, from the browser's menu or the button StashBin shows when the browser allows one. Nothing is kept on the device: it still needs the network.
 - **An inventory for each creator** — every secret you made, named by the identifier its link carries, with its state (never read, read *n* times, destroyed after reading, deleted, expired), the log of accesses it received, a delete button while it still lives, and one button to clear every finished entry at once. Dates are shown in your own timezone. Secrets are never readable from that page: their key never left the browser that made them.
 - **An administration** — create users and hand them a single-use link, by email if you like, disable or delete accounts, name administrators; a health page checks the installation and says what to fix, cron job included. Administrators see how many secrets an account has, never which ones or who read them.
 
@@ -72,7 +73,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 438 tests, a few minutes
+./tests/run.sh              # 444 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -84,8 +85,8 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 | Unit | 137 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
 | API | 99 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 86 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
-| Open instance | 24 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 92 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Open instance | 25 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
+| Browser | 97 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: 124 regressions deliberately introduced into the code, 124 caught. See [`tests/README.md`](tests/README.md).
 
@@ -323,6 +324,8 @@ public/             document root: pages, API, assets
 ├── users.php       accounts (administrators)
 ├── invitations.php creating a user, and the pending links (administrators)
 ├── login.php       sign-in
+├── about.php       purpose, licence, source code, how to install on a phone
+├── manifest.php    what a browser needs to install it as an application
 └── assets/         styles, and js/: crypto.js, then one module per page
 tests/              full test set (see its README)
 ├── run.sh          single runner: builds, plays, cleans up

@@ -100,6 +100,23 @@ for (const menu of document.querySelectorAll('details.menu')) {
   });
 }
 
+// Some browsers let a page offer its own installation. Elsewhere the about page
+// says which of the browser's menus does it.
+window.addEventListener('beforeinstallprompt', (offer) => {
+  const buttons = document.querySelectorAll('[data-install]');
+  // Without a button of ours, the browser's own offer is left alone.
+  if (buttons.length === 0) return;
+  offer.preventDefault();
+  for (const button of buttons) {
+    button.classList.remove('hidden');
+    // An offer serves once: if it is declined, the browser sends another.
+    button.onclick = () => {
+      buttons.forEach((el) => el.classList.add('hidden'));
+      offer.prompt();
+    };
+  }
+});
+
 // Recent browsers open and close a dialog from the markup alone; this does it
 // for the others.
 if (!('command' in HTMLButtonElement.prototype)) {

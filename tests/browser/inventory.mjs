@@ -50,7 +50,7 @@ await test('the sign-out button closes the session', async () => {
   const p = await own.newPage();
   await login(p);
   await p.click('#account-menu summary');
-  await p.click('#account-menu button');
+  await p.click('#account-menu form button');
   await p.waitForURL('**/login.php*');
   await p.goto(`${BASE}/index.php`);
   assertTrue(p.url().includes('login.php'), 'creation asks to sign in again');

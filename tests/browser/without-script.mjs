@@ -83,12 +83,19 @@ await test('the inventory works, and its dates fall back to UTC', async () => {
   await p.locator('article.secret summary').first().click();
   assertTrue(await p.locator('article.secret button').first().isVisible(), 'and still unfolds its buttons');
   await p.click('#account-menu summary');
-  assertTrue(await p.locator('#account-menu button').isVisible(), 'as does the account menu');
+  assertTrue(await p.locator('#account-menu form button').isVisible(), 'as does the account menu');
 
   const first = p.locator('article.secret .facts time').first();
   const [iso, text] = [await first.getAttribute('datetime'), (await first.textContent()).trim()];
   assertTrue(text.endsWith('UTC'), `UTC fallback shown (got: ${text})`);
   assertEq(new Date(iso).toISOString().slice(0, 16).replace('T', ' ') + ' UTC', text, 'and it is the right instant');
+  await p.close();
+});
+
+await test('the about page is complete, without a button that would do nothing', async () => {
+  const p = await scriptlessPage('/about.php');
+  assertTrue(await p.locator('#install li').first().isVisible(), 'how to install is written out');
+  assertEq(0, await p.locator('[data-install]:visible').count(), 'no installation button');
   await p.close();
 });
 

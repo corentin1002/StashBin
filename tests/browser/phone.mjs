@@ -50,10 +50,12 @@ function tinyFields(p) {
     .map((el) => `${el.id || el.name}=${getComputedStyle(el).fontSize}`));
 }
 
-/** Visible tap targets shorter than 44px. */
+/** Visible tap targets shorter than 44px. A link inside a sentence is as tall as
+ *  its line, which WCAG 2.5.8 allows. */
 function tinyTargets(p) {
   return p.evaluate(() => [...document.querySelectorAll('button, a, label.checkbox, summary')]
     .filter((el) => {
+      if (el.matches('p a')) return false;
       const h = el.getBoundingClientRect().height;
       return h > 0 && h < 44;
     })
@@ -102,7 +104,11 @@ await accounts.goto(`${BASE}/users.php`);
 const links = await phone.newPage();
 await links.goto(`${BASE}/invitations.php`);
 
+const about = await phone.newPage();
+await about.goto(`${BASE}/about.php`);
+
 const phonePages = [
+  ['about.php', about],
   ['admin.php', status],
   ['users.php', accounts],
   ['invitations.php', links],
@@ -131,7 +137,7 @@ await test('no language on offer is too long for that screen', async () => {
   assertTrue(offered.length > 1, 'several languages');
   const p = await phone.newPage();
   for (const lang of offered) {
-    for (const name of ['index', 'secrets', 'account', 'admin', 'users', 'invitations']) {
+    for (const name of ['about', 'index', 'secrets', 'account', 'admin', 'users', 'invitations']) {
       await p.goto(`${BASE}/${name}.php?lang=${lang}`);
       const { extra, culprits } = await sideways(p);
       assertEq(0, extra, `${name} in ${lang}: ${extra}px too wide (${culprits.join(', ')})`);
