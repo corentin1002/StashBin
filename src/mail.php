@@ -21,7 +21,7 @@ function valid_email(string $address): bool
 function mailer_present(): bool
 {
     $program = strtok((string) ini_get('sendmail_path'), ' ');
-    return function_exists('mail') && $program !== false
+    return $program !== false
         && ((string) ini_get('open_basedir') !== '' || !str_starts_with($program, '/') || is_executable($program));
 }
 

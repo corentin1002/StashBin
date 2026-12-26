@@ -279,6 +279,7 @@ return [
     'health.mail_off'         => 'Aucun envoi : les liens d’invitation se copient à la main. Pour en envoyer, renseignez mail_from dans config.php.',
     'health.mail_ok'          => 'Les invitations peuvent être envoyées.',
     'health.mail_bad_sender'  => 'mail_from, dans config.php, n’est pas une adresse email : rien n’est envoyé.',
+    'health.mail_disabled'    => 'La fonction mail() de PHP est désactivée : rien ne peut être envoyé. Activez-la chez votre hébergeur ou dans php.ini.',
     'health.mail_no_program'  => 'PHP n’a aucun programme pour envoyer les messages. Vérifiez sendmail_path dans php.ini.',
 
     // --- Sign-in page -------------------------------------------------------
