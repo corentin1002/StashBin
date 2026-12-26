@@ -100,7 +100,9 @@
 /* --- Page ------------------------------------------------------------------ */
 
 /* Centred at every width, and never flush against the edge of the screen. */
-main { width: calc(100% - 2rem); max-width: 56rem; margin: 2.25rem auto 4rem; }
+main { width: calc(100% - 2rem); max-width: 56rem; margin: 2.25rem auto 2rem; }
+footer { padding: 0 1rem 1.5rem; text-align: center; font-size: 0.9rem; }
+footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); }
 main.reading { max-width: 42rem; }
 main.narrow { max-width: 25rem; }
 

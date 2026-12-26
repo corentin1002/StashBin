@@ -112,6 +112,26 @@ return [
     'nav.invitations' => 'Invitations',
     'nav.cancel' => 'Cancel',
     'nav.logout'  => 'Sign out',
+    'nav.about'       => 'About',
+    'nav.install'     => 'Install the application',
+
+    // --- About ---------------------------------------------------------------
+    'about.page_title'       => 'StashBin — About',
+    'about.heading'          => 'About StashBin',
+    'about.purpose_heading'  => 'What it is for',
+    'about.purpose'          => 'Passing on a password, or anything else confidential, through a simple link, without leaving it lying in an email or a chat.',
+    'about.encrypted'        => 'The secret is encrypted in the browser. The key is in the link, after the #: the server never receives it and cannot read anything.',
+    'about.accounts'         => 'Only authorised people create secrets. To read one, the link is enough.',
+    'about.open'             => 'This site is open: any visitor can create a secret. To read one, the link is enough.',
+    'about.recorded'         => 'A secret can expire, require a password, or be destroyed as soon as it is read.',
+    'about.install_heading'  => 'On your phone',
+    'about.install'          => 'StashBin installs like an application, with its icon on the home screen. It still needs an Internet connection.',
+    'about.install_android'  => 'Android: in the browser’s menu, choose “Install app” or “Add to Home screen”.',
+    'about.install_ios'      => 'iPhone and iPad: tap the share button, then “Add to Home Screen”.',
+    'about.source_heading'   => 'Free software',
+    'about.licence'          => 'StashBin is distributed under the {licence} licence: anyone may use it, change it and install it on their own server.',
+    'about.source'           => 'The source code is on {github}, which is also where to report a problem.',
+    'about.inspired'         => 'The concept is inspired by {privatebin}, without any of its code.',
 
     // --- My account ----------------------------------------------------------
     'account.page_title'        => 'StashBin — My account',

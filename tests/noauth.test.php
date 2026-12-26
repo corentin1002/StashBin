@@ -149,6 +149,13 @@ test('nothing is logged about the readers', function () use ($http, $token) {
 });
 
 // ---------------------------------------------------------------------------
+test('the about page and the installed application do not speak of accounts', function () use ($base) {
+    $anon = new Http($base);
+    assert_contains('tout visiteur peut créer un secret', $anon->get('/about.php')->body, 'who creates secrets here');
+    assert_eq(['index.php'], array_column($anon->get('/manifest.php')->json()['shortcuts'], 'url'), 'no inventory offered');
+});
+
+// ---------------------------------------------------------------------------
 group('What opening up does not change');
 
 test('the configuration reports authentication as disabled', function () {

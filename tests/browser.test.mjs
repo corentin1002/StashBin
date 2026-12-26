@@ -21,6 +21,7 @@ for (const part of [
   'without-script',
   'language',
   'phone',
+  'about',
   'administration',
 ]) {
   await import(`./browser/${part}.mjs`);
