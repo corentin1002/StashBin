@@ -92,7 +92,7 @@ test('a language we cannot serve yields English, never an empty dictionary', fun
     // login.php rather than index.php: the client has no session, and a
     // redirect would return no body to inspect.
     $silent = new Http($base, language: null);
-    foreach ([null, 'de, es', 'xx-yy'] as $header) {
+    foreach ([null, 'tlh, xx', 'xx-yy'] as $header) {
         $res = $silent->request('GET', '/login.php', null, $header === null ? [] : ['Accept-Language' => $header]);
         assert_contains('lang="en"', $res->body, 'English served for want of better');
         assert_contains('Sign in', $res->body, 'labels really translated');

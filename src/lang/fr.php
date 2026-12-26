@@ -9,6 +9,10 @@
 // keys are the API messages, whose code, by contrast, is not translated. The
 // {placeholders} are substituted at display time.
 return [
+    // The first is what this language calls itself.
+    'language.name'  => 'Français',
+    'language.label' => 'Langue',
+
     // --- Creation page ------------------------------------------------------
     'create.page_title'          => 'StashBin — Nouveau secret',
     'create.heading'             => 'Nouveau secret',
@@ -206,7 +210,6 @@ return [
     'invitations.mail_failed'      => 'Le message n’est pas parti. Copiez le lien, et regardez l’onglet État.',
 
     // --- Emails --------------------------------------------------------------
-    'mail.language'         => 'Français',
     'mail.new_subject'      => 'Votre compte StashBin',
     'mail.new_heading'      => 'Votre compte est prêt',
     'mail.new_intro'        => 'Un compte StashBin a été créé pour vous. Vous pourrez y partager mots de passe et autres secrets par un simple lien : ils sont chiffrés dans votre navigateur, et le serveur ne peut pas les lire.',

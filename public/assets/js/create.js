@@ -3,8 +3,10 @@ import { nameReveal } from './common.js';
 import { canDecrypt, encryptText } from './crypto.js';
 import { hide, setText, show } from './dom.js';
 import { apiError, t } from './i18n.js';
+import { offerLanguages } from './languages.js';
 
 const createForm = document.getElementById('create-form');
+const secret = document.getElementById('secret');
 const expire = document.getElementById('expire');
 const expireAtField = document.getElementById('expire-at-field');
 const expireDate = document.getElementById('expire-date');
@@ -47,6 +49,11 @@ function syncExpiry() {
   expireDate.min = dateValue(soon);
 }
 
+// Still hidden once the links are shown: the field keeps its text until then.
+const syncLanguages = () => offerLanguages(secret.value === '');
+secret.addEventListener('input', syncLanguages);
+syncLanguages();
+
 expire.addEventListener('change', syncExpiry);
 syncExpiry();
 
@@ -73,7 +80,7 @@ createForm.addEventListener('submit', async (ev) => {
 
     if (!canDecrypt()) throw new Error(t('insecure_context'));
 
-    const text = document.getElementById('secret').value;
+    const text = secret.value;
     const password = document.getElementById('password').value;
     const { urlKey, payload } = await encryptText(text, password);
 
@@ -115,7 +122,8 @@ createForm.addEventListener('submit', async (ev) => {
 });
 
 document.getElementById('new-paste').addEventListener('click', () => {
-  document.getElementById('secret').value = '';
+  secret.value = '';
+  syncLanguages();
   // Emptied and hidden again: the next password starts under the same
   // protection as the first, whatever the previous one was revealed as.
   const password = document.getElementById('password');
@@ -126,5 +134,5 @@ document.getElementById('new-paste').addEventListener('click', () => {
   syncExpiry();
   hide('result');
   createForm.classList.remove('hidden');
-  document.getElementById('secret').focus();
+  secret.focus();
 });

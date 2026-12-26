@@ -39,7 +39,9 @@
 
 /* A native disclosure rather than a scripted menu: it opens without one, and
    the keyboard already knows how to use it. */
-.menu { position: relative; margin-left: auto; min-width: 0; }
+.menus { display: flex; gap: 0.25rem; margin-left: auto; min-width: 0; }
+.menu { position: relative; min-width: 0; }
+.menu a[aria-current] { font-weight: 700; background: var(--sunken); }
 .menu summary {
   display: flex;
   align-items: center;

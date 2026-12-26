@@ -2,6 +2,10 @@
 // English. The keys are those of fr.php, which is the reference: a key missing
 // from here is served in French rather than shown as an identifier.
 return [
+    // The first is what this language calls itself.
+    'language.name'  => 'English',
+    'language.label' => 'Language',
+
     // --- Creation page ------------------------------------------------------
     'create.page_title'          => 'StashBin — New secret',
     'create.heading'             => 'New secret',
@@ -199,7 +203,6 @@ return [
     'invitations.mail_failed'      => 'The message was not sent. Copy the link, and look at the Status tab.',
 
     // --- Emails --------------------------------------------------------------
-    'mail.language'         => 'English',
     'mail.new_subject'      => 'Your StashBin account',
     'mail.new_heading'      => 'Your account is ready',
     'mail.new_intro'        => 'A StashBin account has been created for you. Use it to share passwords and other secrets through a simple link: they are encrypted in your browser, and the server cannot read them.',

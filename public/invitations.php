@@ -71,7 +71,7 @@ $path = isset($notice['token']) ? 'invite.php#' . $notice['token'] : null;
 $here = (request_is_https() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '')
     . rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/')), '/') . '/';
 ?>
-<?= page_start('invitations.page_title', $user, 'admin') ?>
+<?= page_start('invitations.page_title', $user, 'admin', languages: $path === null && $asked === null) ?>
   <h1><?= e(t('admin.heading')) ?></h1>
   <?= admin_tabs('invitations') ?>
   <?= notice_line($notice) ?>
@@ -109,7 +109,7 @@ $here = (request_is_https() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST']
         <label><?= e(t('invitations.locale')) ?>
           <select name="locale">
             <?php foreach (available_locales() as $locale): ?>
-            <option value="<?= e($locale) ?>" <?= $locale === locale() ? 'selected' : '' ?>><?= e(t('mail.language', [], $locale)) ?></option>
+            <option value="<?= e($locale) ?>" <?= $locale === locale() ? 'selected' : '' ?>><?= e(language_name($locale)) ?></option>
             <?php endforeach; ?>
           </select>
         </label>

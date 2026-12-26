@@ -17,7 +17,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Expiry** — from 1 hour to never, or a date and time of your own choosing, with automatic purging.
 - **Burn after reading** — with a confirmation screen before the secret is consumed.
 - **Deletion link** — handed to the creator, usable only by a signed-in user.
-- **Multilingual interface** — English and French, chosen from the browser's language; adding a language means dropping a file into `src/lang/`.
+- **Multilingual interface** — English, French and German, chosen from the browser's language or from the menu at the top of any page; adding a language means dropping a file into `src/lang/`.
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB (or MySQL) when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — one stylesheet, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **An inventory for each creator** — every secret you made, named by the identifier its link carries, with its state (never read, read *n* times, destroyed after reading, deleted, expired), the log of accesses it received, a delete button while it still lives, and one button to clear every finished entry at once. Dates are shown in your own timezone. Secrets are never readable from that page: their key never left the browser that made them.
@@ -72,7 +72,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 431 tests, a few minutes
+./tests/run.sh              # 436 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -81,11 +81,11 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 136 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 97 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Unit | 137 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| API | 98 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 86 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 24 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 88 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 91 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: 124 regressions deliberately introduced into the code, 124 caught. See [`tests/README.md`](tests/README.md).
 
@@ -173,7 +173,7 @@ The first account is created from the command line — the sign-in page says how
 
 When updating an instance that has a single account, that account becomes the administrator. With several, nothing says which one is: name it with `promote`.
 
-**Sending the link by email** — set `mail_from` to the sender's address. The page that shows a new link then offers to send it, in French or in English. Messages go through the mail program PHP is set up with (`sendmail_path`), which a container usually lacks: install `msmtp` or the like there. The recipient's address is not stored. Whoever can read that mailbox can use the link, once, until it expires.
+**Sending the link by email** — set `mail_from` to the sender's address. The page that shows a new link then offers to send it, in any language on offer. Messages go through the mail program PHP is set up with (`sendmail_path`), which a container usually lacks: install `msmtp` or the like there. The recipient's address is not stored. Whoever can read that mailbox can use the link, once, until it expires.
 
 The command line does the same, and is the way back in when nobody can administer the instance any more:
 
@@ -263,9 +263,9 @@ Nothing else changes: the payload stays opaque to the server, the key still neve
 
 The interface is served in the visitor's language, deduced from the `Accept-Language` header their browser sends. A regional tag falls back to its language — `fr-CA` is served as `fr`.
 
-**When none of the requested languages is translated, English is served** (`default_locale`), as the more widely read of the two. A German- or Spanish-speaking visitor therefore gets the English interface, never a half-translated page.
+**When none of the requested languages is translated, English is served** (`default_locale`), as the most widely read. A Spanish-speaking visitor therefore gets the English interface, never a half-translated page.
 
-The `?lang=` parameter forces the language of a page, whatever the browser says:
+A menu at the top of every page changes it. It goes away while loading the page again would lose something: a secret being typed, one that can only be read once, a link shown only once. It relies on the `?lang=` parameter, which forces the language of a page, whatever the browser says:
 
 ```
 https://example.org/index.php?lang=fr
@@ -273,7 +273,7 @@ https://example.org/index.php?lang=fr
 
 That choice is stateless: neither a cookie nor a session remembers it, it is simply carried over onto the links the application builds itself.
 
-**Adding a language** — drop a file into `src/lang/`, named after its tag (`de.php`, `pt-br.php`), returning the same array of keys as `src/lang/fr.php`. Nothing else: the code discovers the languages on offer by listing that directory. An incomplete translation is accepted, missing keys being borrowed from another language rather than shown as identifiers.
+**Adding a language** — drop a file into `src/lang/`, named after its tag (`de.php`, `pt-br.php`), returning the same array of keys as `src/lang/fr.php`. Nothing else: the code discovers the languages on offer by listing that directory, and the menu follows, showing each under the name its file gives in `language.name`. An incomplete translation is accepted, missing keys being borrowed from another language rather than shown as identifiers.
 
 Two roles not to be confused:
 

@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $retry = in_array($outcome, ['password_mismatch', 'password_short', 'password_long'], true);
 $token = $retry ? field($_POST, 'token') : '';
 ?>
-<?= page_start('invite.page_title', width: 'narrow') ?>
+<?= page_start('invite.page_title', width: 'narrow', languages: $outcome === null) ?>
   <h1><?= e(t('invite.heading')) ?></h1>
   <?php if ($outcome !== null): ?>
   <p class="<?= $outcome === 'accepted' ? 'ok' : 'error' ?>" id="outcome"><?= e(t('account.' . $outcome)) ?></p>

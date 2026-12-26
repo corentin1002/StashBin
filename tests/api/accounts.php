@@ -171,6 +171,15 @@ $link_of = static function (string $body): string {
     return $m[1] ?? '';
 };
 
+test('no other language is offered next to a link shown only once', function () use ($http, $find, $link_of) {
+    $http->submit('/invitations.php', ['action' => 'create', 'username' => 'adm-language']);
+    $page = $http->get('/invitations.php')->body;
+    assert_true($link_of($page) !== '', 'the link is there');
+    assert_not_contains('id="languages"', $page, 'following one would lose it');
+    assert_contains('id="languages"', $http->get('/invitations.php')->body, 'back once it is gone');
+    delete_account((int) $find('adm-language')['id']);
+});
+
 test('the link of a new user can be sent by email, and stays there to copy', function () use ($http, $find, $mailed, $link_of) {
     @unlink('/tmp/stashbin-mail');
     $http->submit('/invitations.php', ['action' => 'create', 'username' => 'adm-mailed']);

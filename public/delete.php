@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     http_response_code(['deleted' => 200, 'not_found' => 404][$outcome] ?? 403);
 }
 ?>
-<?= page_start('delete.page_title', width: 'reading') ?>
+<?= page_start('delete.page_title', width: 'reading', languages: $outcome === null) ?>
   <h1><?= e(t('delete.heading')) ?></h1>
 
   <?php if ($outcome !== null): ?>

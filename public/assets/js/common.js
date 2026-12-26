@@ -1,6 +1,7 @@
 // What several pages share: copy buttons, passwords that can be shown, dates in
 // the reader's own timezone.
 import { t } from './i18n.js';
+import './languages.js';
 
 // The button answers in place of its own label, which is why it is announced.
 for (const btn of document.querySelectorAll('button.copy')) btn.setAttribute('aria-live', 'polite');
@@ -62,9 +63,8 @@ for (const el of document.querySelectorAll('time[data-stamp]')) {
   });
 }
 
-// The menu opens without a script; closing it by pressing elsewhere takes one.
-const menu = document.querySelector('details.menu');
-if (menu) {
+// The menus open without a script; closing them by pressing elsewhere takes one.
+for (const menu of document.querySelectorAll('details.menu')) {
   document.addEventListener('click', (ev) => {
     if (!menu.contains(ev.target)) menu.open = false;
   });

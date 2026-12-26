@@ -82,8 +82,8 @@ await test('the inventory works, and its dates fall back to UTC', async () => {
   assertTrue(await p.locator('article.secret').count() > 0, 'the list is drawn');
   await p.locator('article.secret summary').first().click();
   assertTrue(await p.locator('article.secret button').first().isVisible(), 'and still unfolds its buttons');
-  await p.click('.menu summary');
-  assertTrue(await p.locator('.menu button').isVisible(), 'as does the account menu');
+  await p.click('#account-menu summary');
+  assertTrue(await p.locator('#account-menu button').isVisible(), 'as does the account menu');
 
   const first = p.locator('article.secret .facts time').first();
   const [iso, text] = [await first.getAttribute('datetime'), (await first.textContent()).trim()];

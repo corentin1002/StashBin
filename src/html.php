@@ -42,9 +42,22 @@ function human_bytes(int|float $bytes): string
     return round($bytes, 1) . ' GiB';
 }
 
+// This page in each language of src/lang/. The links are relative to the address
+// in use, and keep what it asks for.
+function language_menu(array $query): string
+{
+    $html = '<details class="menu" id="languages"><summary aria-label="' . e(t('language.label') . ' : ' . language_name(locale()))
+        . '"><span>' . e(language_name(locale())) . '</span></summary><div>';
+    foreach (available_locales() as $locale) {
+        $html .= '<a href="?' . e(http_build_query(['lang' => $locale] + $query)) . '" lang="' . e($locale) . '"'
+            . ($locale === locale() ? ' aria-current="true"' : '') . '>' . e(language_name($locale)) . '</a>';
+    }
+    return $html . '</div></details>';
+}
+
 // The bar at the top of every page. Somebody signed in gets the way to the other
-// pages, with the one named by $current marked; a visitor gets the name alone.
-function topbar(?array $user, string $current): string
+// pages, with the one named by $current marked; a visitor gets the languages alone.
+function topbar(?array $user, string $current, bool $languages): string
 {
     $lang = e(lang_param());
     $link = static fn (string $page, string $label): string
@@ -53,8 +66,9 @@ function topbar(?array $user, string $current): string
 
     $brand = '<img src="assets/icon.svg" alt="" width="24" height="24">StashBin';
     $html = '<header class="topbar"><div>';
+    $menus = '<div class="menus">' . ($languages ? language_menu($_GET) : '');
     if ($user === null) {
-        return $html . '<span class="brand">' . $brand . "</span></div></header>\n";
+        return $html . '<span class="brand">' . $brand . '</span>' . $menus . "</div></div></header>\n";
     }
     $html .= '<a class="brand" href="index.php' . $lang . '">' . $brand . '</a>'
         . '<nav class="tabs" aria-label="' . e(t('nav.label')) . '">'
@@ -62,11 +76,11 @@ function topbar(?array $user, string $current): string
         . ($user['is_admin'] ? $link('admin', 'nav.admin') : '') . '</nav>';
     // Signing out changes something, so it is a form; the rest are links, so
     // that a middle click or a new tab keeps working.
-    return $html . '<details class="menu"><summary><span>' . e($user['username']) . '</span></summary><div>'
+    return $html . $menus . '<details class="menu" id="account-menu"><summary><span>' . e($user['username']) . '</span></summary><div>'
         . '<a href="account.php' . $lang . '">' . e(t('nav.account')) . '</a>'
         . '<form method="post" action="logout.php' . $lang . '">'
         . '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">'
-        . '<button type="submit">' . e(t('nav.logout')) . "</button></form></div></details></div></header>\n";
+        . '<button type="submit">' . e(t('nav.logout')) . "</button></form></div></details></div></div></header>\n";
 }
 
 // The parts of the administration.
@@ -82,7 +96,8 @@ function admin_tabs(string $current): string
 
 // Everything before a page's own content, and everything after it. The title is
 // a dictionary key; $head goes into <head> as it is. $width is "", "reading" or
-// "narrow".
+// "narrow". $languages is false when loading the page again would lose what it
+// shows, such as a link given only once.
 //
 // The strings the script needs travel in an attribute of <body>: the content
 // security policy forbids the inline script that would otherwise carry them.
@@ -91,7 +106,8 @@ function page_start(
     ?array $user = null,
     string $current = '',
     string $width = '',
-    string $head = ''
+    string $head = '',
+    bool $languages = true
 ): string {
     return '<!doctype html>
 <html lang="' . e(locale()) . '">
@@ -104,7 +120,7 @@ function page_start(
 <link rel="stylesheet" href="assets/app.css">
 ' . $head . '</head>
 <body data-i18n="' . e(client_strings()) . '">
-' . topbar($user, $current) . '<main class="' . trim('stack ' . $width) . '">
+' . topbar($user, $current, $languages) . '<main class="' . trim('stack ' . $width) . '">
 ';
 }
 

@@ -54,7 +54,7 @@ test('falls back when nothing matches', function () {
 test('a language we cannot serve yields English', function () {
     // This is the shipped setting: default_locale is "en".
     assert_eq('en', fallback_locale(), 'fallback configured to English');
-    assert_eq('en', negotiate_locale('de, es, it', null, available_locales(), fallback_locale()), 'none of them matches');
+    assert_eq('en', negotiate_locale('tlh, xx', null, available_locales(), fallback_locale()), 'none of them matches');
     assert_eq('en', negotiate_locale(null, null, available_locales(), fallback_locale()), 'no header at all');
 });
 
@@ -94,13 +94,27 @@ test('no translation leaves an orphan placeholder', function () {
     // A {placeholder} present on one side and absent on the other would show
     // stray text, or lose the data it was meant to carry.
     $fr = load_lang(reference_locale());
-    foreach (load_lang('en') as $key => $text) {
-        preg_match_all('/\{(\w+)\}/', $fr[$key] ?? '', $expected);
-        preg_match_all('/\{(\w+)\}/', $text, $actual);
-        sort($expected[1]);
-        sort($actual[1]);
-        assert_eq($expected[1], $actual[1], "placeholders of \"$key\"");
+    foreach (available_locales() as $locale) {
+        foreach (load_lang($locale) as $key => $text) {
+            preg_match_all('/\{(\w+)\}/', $fr[$key] ?? '', $expected);
+            preg_match_all('/\{(\w+)\}/', $text, $actual);
+            sort($expected[1]);
+            sort($actual[1]);
+            assert_eq($expected[1], $actual[1], "placeholders of \"$key\" in \"$locale\"");
+        }
     }
+});
+
+test('every language of src/lang/ is offered on the page, under its own name', function () {
+    $files = array_map(static fn (string $f): string => basename($f, '.php'), glob(ROOT . '/src/lang/*.php'));
+    $html = language_menu(['id' => 'a"b', 'lang' => 'fr']);
+    foreach ($files as $locale) {
+        assert_contains('href="?lang=' . $locale . '&amp;id=a%22b" lang="' . $locale . '"', $html, "$locale: this very page");
+        assert_contains('>' . load_lang($locale)['language.name'] . '</a>', $html, "$locale: named");
+    }
+    assert_eq(count($files), substr_count($html, '<a '), 'and no other');
+    assert_matches('/lang="' . locale() . '" aria-current="true"/', $html, 'the one in use is marked');
+    assert_eq('xx', language_name('xx'), 'a file that does not name itself goes by its tag');
 });
 
 test('a language name that is a path reads no file', function () {

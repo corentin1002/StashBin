@@ -17,7 +17,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **Expiration** — de 1 heure à jamais, ou une date et une heure précises, purge automatique.
 - **Destruction après lecture** — avec écran de confirmation avant de consommer le secret.
 - **Lien de suppression** — remis au créateur, utilisable uniquement par un utilisateur connecté.
-- **Interface multilingue** — français et anglais, choisis d'après la langue du navigateur ; ajouter une langue, c'est déposer un fichier dans `src/lang/`.
+- **Interface multilingue** — français, anglais et allemand, choisis d'après la langue du navigateur ou par le menu en haut de chaque page ; ajouter une langue, c'est déposer un fichier dans `src/lang/`.
 - **La base de votre choix** — SQLite par défaut, sans rien à installer ni à faire tourner ; MariaDB (ou MySQL) quand vous en avez déjà une. Ajouter un moteur, c'est déposer un fichier dans `src/db/`.
 - **Utilisable sur téléphone** — une feuille de style, aucun framework : la mise en page se replie jusqu'à un écran de 360 px, les champs restent à 16 px pour que Safari iOS ne zoome pas à la mise au point, et les cibles tactiles atteignent 44 px.
 - **Un inventaire pour chaque créateur** — chaque secret créé, désigné par l'identifiant que porte son lien, avec son état (jamais consulté, consulté *n* fois, détruit après lecture, supprimé, expiré), le journal des accès reçus, un bouton de suppression tant qu'il vit, et un bouton unique pour vider d'un coup toutes les entrées terminées. Les dates s'affichent dans votre fuseau horaire. Les secrets ne sont jamais consultables depuis cette page : leur clé n'a pas quitté le navigateur qui les a créés.
@@ -72,7 +72,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 431 tests, quelques minutes
+./tests/run.sh              # 436 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -81,11 +81,11 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 136 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 97 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Unitaire | 137 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| API | 98 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
 | Sécurité | 86 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 24 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
-| Navigateur | 88 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 91 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble a été éprouvé par mutation : 124 régressions introduites volontairement dans le code, 124 détectées. Voir [`tests/README.md`](tests/README.md).
 
@@ -173,7 +173,7 @@ Le premier compte se crée en ligne de commande — la page de connexion dit com
 
 À la mise à jour d'une instance qui n'a qu'un compte, celui-ci devient administrateur. S'il y en a plusieurs, rien ne dit lequel l'est : désignez-le avec `promote`.
 
-**Envoyer le lien par email** — renseignez dans `mail_from` l'adresse d'expédition. La page qui affiche un nouveau lien propose alors de l'envoyer, en français ou en anglais. Les messages passent par le programme de messagerie réglé dans PHP (`sendmail_path`), souvent absent d'un conteneur : installez-y `msmtp` ou un équivalent. L'adresse du destinataire n'est pas enregistrée. Qui peut lire cette boîte peut utiliser le lien, une fois, jusqu'à son expiration.
+**Envoyer le lien par email** — renseignez dans `mail_from` l'adresse d'expédition. La page qui affiche un nouveau lien propose alors de l'envoyer, dans l'une des langues offertes. Les messages passent par le programme de messagerie réglé dans PHP (`sendmail_path`), souvent absent d'un conteneur : installez-y `msmtp` ou un équivalent. L'adresse du destinataire n'est pas enregistrée. Qui peut lire cette boîte peut utiliser le lien, une fois, jusqu'à son expiration.
 
 La ligne de commande fait la même chose, et sert de recours quand plus personne ne peut administrer l'instance :
 
@@ -263,9 +263,9 @@ Rien d'autre ne change : le payload reste opaque au serveur, la clé ne quitte t
 
 L'interface est servie dans la langue du visiteur, déduite de l'en-tête `Accept-Language` qu'envoie son navigateur. Une étiquette régionale retombe sur sa langue — `fr-CA` est servi en `fr`.
 
-**Quand aucune des langues demandées n'est traduite, c'est l'anglais qui est servi** (`default_locale`), comme plus largement lu que le français. Un visiteur germanophone ou hispanophone obtient donc l'interface anglaise, jamais une page à moitié traduite.
+**Quand aucune des langues demandées n'est traduite, c'est l'anglais qui est servi** (`default_locale`), comme le plus largement lu. Un visiteur hispanophone obtient donc l'interface anglaise, jamais une page à moitié traduite.
 
-Le paramètre `?lang=` force la langue d'une page, quel que soit le navigateur :
+Un menu en haut de chaque page permet d'en changer. Il disparaît tant que recharger la page ferait perdre quelque chose : un secret en cours de saisie, un secret lisible une seule fois, un lien affiché une seule fois. Il s'appuie sur le paramètre `?lang=`, qui force la langue d'une page, quel que soit le navigateur :
 
 ```
 https://exemple.org/index.php?lang=en
@@ -273,7 +273,7 @@ https://exemple.org/index.php?lang=en
 
 Ce choix est sans état : ni cookie ni session ne le mémorisent, il est simplement reconduit sur les liens que l'application fabrique elle-même.
 
-**Ajouter une langue** — déposez un fichier dans `src/lang/`, nommé d'après son étiquette (`de.php`, `pt-br.php`), qui retourne le même tableau de clés que `src/lang/fr.php`. Rien d'autre : le code découvre les langues offertes en listant ce dossier. Une traduction incomplète est acceptée, les clés manquantes étant empruntées à une autre langue plutôt qu'affichées sous forme d'identifiants.
+**Ajouter une langue** — déposez un fichier dans `src/lang/`, nommé d'après son étiquette (`de.php`, `pt-br.php`), qui retourne le même tableau de clés que `src/lang/fr.php`. Rien d'autre : le code découvre les langues offertes en listant ce dossier, et le menu suit, en montrant chacune sous le nom que son fichier donne dans `language.name`. Une traduction incomplète est acceptée, les clés manquantes étant empruntées à une autre langue plutôt qu'affichées sous forme d'identifiants.
 
 Deux rôles à ne pas confondre :
 
