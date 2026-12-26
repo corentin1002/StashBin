@@ -303,9 +303,13 @@ Tout le reste est inchangé : le chiffrement se fait toujours dans le navigateur
 
 ## 🔌 API
 
-Un script peut créer des secrets, avec l'identifiant et le mot de passe d'un compte (HTTP Basic, [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617)). Il ne peut rien faire d'autre : ni suppression, ni liste, ni administration. Créez-lui un compte : ses secrets restent à part, et le désactiver n'arrête que lui.
+Un script peut créer des secrets, avec l'identifiant et le mot de passe d'un compte (HTTP Basic, [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617)). Il ne peut rien faire d'autre : ni suppression, ni liste, ni administration.
 
-Le serveur ne chiffre jamais à votre place, puisqu'il aurait alors lu le secret. [`clients/stash.php`](clients/stash.php) s'en charge de votre côté ; c'est un fichier unique, qui demande PHP ≥ 8.1 avec `openssl` et rien de StashBin :
+**Utilisez un compte technique**, jamais le vôtre : un utilisateur ordinaire, pas un administrateur, créé depuis **Administration → Invitations** — `robot`, par exemple. Si son mot de passe fuit, le vôtre est à l'abri, et le désactiver n'arrête que ce script. Donnez un compte à chaque script.
+
+### Avec le client fourni
+
+[`clients/stash.php`](clients/stash.php) chiffre le secret, l'envoie et affiche le lien. C'est un fichier unique, à copier là où tourne le script, qui demande PHP ≥ 8.1 avec `openssl` et rien de StashBin :
 
 ```bash
 export STASHBIN_URL=https://stash.example.com STASHBIN_USER=robot STASHBIN_PASS=…
@@ -315,7 +319,18 @@ printf %s "$password" | php stash.php --expire=1d --burn
 
 `--json` affiche aussi le lien de suppression, et la variable `STASHBIN_SECRET_PASS` pose un mot de passe que le lecteur devra saisir.
 
-Pour écrire un client dans un autre langage, envoyez ceci à `POST /api.php`, en `application/json` :
+### Avec curl
+
+`curl` envoie, mais ne chiffre pas : **le secret doit être chiffré avant**. Le serveur ne le fera pas à votre place, puisqu'il aurait alors lu le secret. Une fois le secret chiffré dans `secret.json`, l'appel n'a rien de particulier :
+
+```bash
+curl -u robot https://stash.example.com/api.php \
+  -H 'Content-Type: application/json' \
+  -d @secret.json
+# {"id":"…","delete_token":"…"}
+```
+
+`curl` demande le mot de passe. Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'importe quel langage :
 
 ```json
 {
