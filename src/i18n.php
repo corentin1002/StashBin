@@ -70,7 +70,7 @@ function parse_accept_language(string $header): array
     return array_column($tags, 'tag');
 }
 
-// Picks the language to serve: explicit parameter, then Accept-Language by
+// Picks the language to serve: explicit choice, then Accept-Language by
 // decreasing quality, then fallback.
 //
 // A regional tag falls back to its language — "fr-CA" is served as "fr" —
@@ -94,13 +94,32 @@ function negotiate_locale(?string $header, ?string $override, array $available, 
     return $fallback;
 }
 
+// The language this address asks for, and the one this browser chose earlier.
+// Null when there is none, or none we can serve.
+function asked_locale(): ?string
+{
+    $asked = strtolower(trim(field($_GET, 'lang')));
+    return in_array($asked, available_locales(), true) ? $asked : null;
+}
+
+function kept_locale(): ?string
+{
+    $kept = field($_COOKIE, locale_cookie());
+    return in_array($kept, available_locales(), true) ? $kept : null;
+}
+
+function locale_cookie(): string
+{
+    return config()['session_name'] . '_lang';
+}
+
 function locale(): string
 {
     static $locale = null;
     if ($locale === null) {
         $locale = negotiate_locale(
             $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? null,
-            isset($_GET['lang']) ? strtolower(trim(field($_GET, 'lang'))) : null,
+            asked_locale() ?? kept_locale(),
             available_locales(),
             fallback_locale(),
         );
@@ -174,19 +193,25 @@ function client_strings(): string
     return json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 }
 
-// Carries an explicit language choice from one page to the next. The parameter
-// is stateless — neither cookie nor session remembers it — so it must be passed
-// on to the URLs the application builds itself, otherwise the first navigation
-// would bring the browser's language back.
+// Carries an explicit language choice from one page to the next, for a browser
+// that keeps no cookie. It also keeps this tab in its language when another one
+// has since picked a different one.
 function lang_param(string $separator = '?'): string
 {
     return isset($_GET['lang']) ? $separator . 'lang=' . urlencode(locale()) : '';
 }
 
-// The content depends on the language requested: without this header, an
+// The content depends on the language requested: without the first header, an
 // intermediate cache would serve the first response it received to every
 // subsequent visitor, whatever their language.
-function vary_language(): void
+//
+// A language picked from the menu is kept for a year in this browser, and
+// nowhere else.
+function language_headers(): void
 {
-    header('Vary: Accept-Language');
+    header('Vary: Accept-Language, Cookie');
+    $asked = asked_locale();
+    if ($asked !== null) {
+        setcookie(locale_cookie(), $asked, ['expires' => time() + 365 * 86400] + cookie_options());
+    }
 }

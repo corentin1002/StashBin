@@ -72,7 +72,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 436 tests, quelques minutes
+./tests/run.sh              # 437 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -82,7 +82,7 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 | Suite | Tests | Portée |
 |---|--:|---|
 | Unitaire | 137 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 98 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| API | 99 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
 | Sécurité | 86 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 24 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Navigateur | 91 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
@@ -271,7 +271,7 @@ Un menu en haut de chaque page permet d'en changer. Il disparaît tant que recha
 https://exemple.org/index.php?lang=en
 ```
 
-Ce choix est sans état : ni cookie ni session ne le mémorisent, il est simplement reconduit sur les liens que l'application fabrique elle-même.
+Le choix est gardé un an dans un cookie de ce navigateur (`stashbin_lang`, qui ne contient que la langue), et rien n'est enregistré sur le serveur. Il est aussi reconduit sur les liens que l'application fabrique elle-même, pour les navigateurs qui refusent les cookies.
 
 **Ajouter une langue** — déposez un fichier dans `src/lang/`, nommé d'après son étiquette (`de.php`, `pt-br.php`), qui retourne le même tableau de clés que `src/lang/fr.php`. Rien d'autre : le code découvre les langues offertes en listant ce dossier, et le menu suit, en montrant chacune sous le nom que son fichier donne dans `language.name`. Une traduction incomplète est acceptée, les clés manquantes étant empruntées à une autre langue plutôt qu'affichées sous forme d'identifiants.
 

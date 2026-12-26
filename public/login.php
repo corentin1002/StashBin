@@ -3,7 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 security_headers();
-vary_language();
+language_headers();
 
 // Without authentication there is nothing to sign in to: no form, and not even
 // a session opened in passing.

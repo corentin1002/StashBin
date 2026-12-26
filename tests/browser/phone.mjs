@@ -135,6 +135,8 @@ await test('no language on offer is too long for that screen', async () => {
       assertEq(0, extra, `${name} in ${lang}: ${extra}px too wide (${culprits.join(', ')})`);
     }
   }
+  // The choice is remembered, and the tests that follow read French.
+  await p.goto(`${BASE}/index.php?lang=fr`);
   await p.close();
 });
 

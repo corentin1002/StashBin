@@ -51,10 +51,12 @@ await test('a browser asking for an untranslated language gets English', async (
 });
 
 await test('the "lang" parameter outranks the browser language', async () => {
-  const p = await english.newPage();
+  // A context of its own: the choice is remembered.
+  const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US' });
+  const p = await own.newPage();
   await p.goto(`${BASE}/login.php?lang=fr`);
   assertEq('fr', await p.getAttribute('html', 'lang'), 'explicit choice honoured');
-  await p.close();
+  await own.close();
 });
 
 await test('the messages the JavaScript produces are translated too', async () => {

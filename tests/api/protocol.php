@@ -40,3 +40,26 @@ test('every response announces that it depends on the requested language', funct
     $res = $http->get('/api.php?id=' . str_repeat('z', 16));
     assert_contains('Accept-Language', (string) $res->header('Vary'), 'Vary header set');
 });
+
+test('a language picked once is served from then on, in this browser alone', function () use ($base) {
+    $served = static function (Http $browser, string $query = ''): string {
+        preg_match('/<html lang="([^"]+)"/', $browser->get('/login.php' . $query)->body, $m);
+        return $m[1] ?? '';
+    };
+    $browser = new Http($base);
+    assert_eq('fr', $served($browser), 'its own language first');
+    $browser->get('/login.php?lang=klingon');
+    assert_eq('fr', $served($browser), 'a language that does not exist is not a choice');
+
+    $cookie = implode("\n", preg_grep('/^stashbin_lang=/', $browser->get('/login.php?lang=de')->headerAll('Set-Cookie')));
+    assert_matches('/^stashbin_lang=de;.*Max-Age=31536000/', $cookie, 'kept for a year');
+    assert_contains('HttpOnly', $cookie, 'like the other cookies');
+    assert_eq('de', $served($browser), 'the choice outranks the browser');
+    assert_eq('nicht gefunden', $browser->get('/api.php?id=' . str_repeat('z', 16))->json()['error'], 'in the messages too');
+    assert_eq('en', $served($browser, '?lang=en'), 'the address outranks it');
+    assert_eq('en', $served($browser), 'and becomes the new choice');
+    assert_eq('fr', $served(new Http($base)), 'another browser is left alone');
+
+    $forged = (new Http($base))->request('GET', '/login.php', null, ['Cookie' => 'stashbin_lang=../../config']);
+    assert_contains('<html lang="fr"', $forged->body, 'a cookie naming no language is ignored');
+});
