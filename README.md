@@ -72,7 +72,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 436 tests, a few minutes
+./tests/run.sh              # 437 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -82,7 +82,7 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 | Suite | Tests | Scope |
 |---|--:|---|
 | Unit | 137 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 98 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| API | 99 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 86 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 24 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Browser | 91 | Real Chromium: end-to-end cryptography, interface journeys, language served |
@@ -271,7 +271,7 @@ A menu at the top of every page changes it. It goes away while loading the page 
 https://example.org/index.php?lang=fr
 ```
 
-That choice is stateless: neither a cookie nor a session remembers it, it is simply carried over onto the links the application builds itself.
+The choice is kept for a year in a cookie of that browser (`stashbin_lang`, which holds nothing but the language), and nothing is recorded on the server. It is also carried over onto the links the application builds itself, for browsers that refuse cookies.
 
 **Adding a language** — drop a file into `src/lang/`, named after its tag (`de.php`, `pt-br.php`), returning the same array of keys as `src/lang/fr.php`. Nothing else: the code discovers the languages on offer by listing that directory, and the menu follows, showing each under the name its file gives in `language.name`. An incomplete translation is accepted, missing keys being borrowed from another language rather than shown as identifiers.
 

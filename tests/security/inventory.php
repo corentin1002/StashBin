@@ -212,6 +212,8 @@ test('the links between pages lead there, in the language being read', function 
     assert_contains('<html lang="en">', $next, 'still in English');
     assert_eq(1, preg_match('/rel="prev" href="([^"]+)"/', $next, $m), 'and a way back');
     assert_contains('lang=en', $m[1], 'in English too');
+    // The choice is remembered, and the tests that follow read French.
+    $librarian->get('/secrets.php?lang=fr');
 });
 
 test('acting on an entry comes back to the page it was on', function () use ($librarian) {

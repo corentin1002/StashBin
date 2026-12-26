@@ -3,7 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 security_headers();
-vary_language();
+language_headers();
 $user = require_login();
 
 // Before any output at all: csrf_token() opens the session, and session_start()

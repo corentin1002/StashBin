@@ -3,7 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 security_headers();
-vary_language();
+language_headers();
 $user = require_login();
 
 // Without accounts there is no password to change.
