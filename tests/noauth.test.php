@@ -149,6 +149,14 @@ test('nothing is logged about the readers', function () use ($http, $token) {
 });
 
 // ---------------------------------------------------------------------------
+test('a program creates a secret too, whatever account it names', function () use ($base) {
+    $payload = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C'];
+    $send = static fn (array $headers): Response => (new Http($base))->post('/api.php', json_encode(['payload' => $payload]), $headers);
+    $auth = ['Authorization' => 'Basic ' . base64_encode('anyone:anything')];
+    assert_eq(201, $send($auth + ['Content-Type' => 'application/json'])->status, 'created');
+    assert_eq(415, $send($auth + ['Content-Type' => 'text/plain'])->status, 'still not from another site');
+});
+
 test('the about page and the installed application do not speak of accounts', function () use ($base) {
     $anon = new Http($base);
     assert_contains('tout visiteur peut créer un secret', $anon->get('/about.php')->body, 'who creates secrets here');

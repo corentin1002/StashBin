@@ -11,6 +11,25 @@ function field(array $source, string $name): string
     return is_string($value) ? $value : '';
 }
 
+// The name and password of an "Authorization: Basic" header (RFC 7617), or null.
+// PHP has already decoded it, where the web server let it through: Apache hides
+// it from PHP-FPM unless told "CGIPassAuth On".
+//
+// @return array{string,string}|null
+function basic_credentials(): ?array
+{
+    return isset($_SERVER['PHP_AUTH_USER'])
+        ? [(string) $_SERVER['PHP_AUTH_USER'], (string) ($_SERVER['PHP_AUTH_PW'] ?? '')]
+        : null;
+}
+
+// Whether the body is announced as JSON. No other site can have a browser send
+// that without asking us first, which we never allow.
+function sent_json(): bool
+{
+    return strtolower(trim(explode(';', (string) ($_SERVER['CONTENT_TYPE'] ?? ''))[0])) === 'application/json';
+}
+
 // Whether a proxy in front of us may be believed. Off by default: X-Forwarded-*
 // is written by whoever sends the request, so believing it unconditionally lets
 // any reader dictate both what the log says about them and whether their

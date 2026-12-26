@@ -1,0 +1,161 @@
+<?php
+// Creating a secret from a program: HTTP Basic, and clients/stash.php.
+declare(strict_types=1);
+
+group('Creation by a program — HTTP Basic');
+
+// No cookie, no CSRF token: what curl -u sends.
+$program = static function (string $user, string $pass, array $headers = [], ?array $body = null) use ($base): Response {
+    $body ??= ['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C'], 'expire' => '1h'];
+    return (new Http($base))->post('/api.php', json_encode($body), $headers + [
+        'Authorization' => 'Basic ' . base64_encode("$user:$pass"),
+        'Content-Type' => 'application/json',
+    ]);
+};
+$forgive = static fn () => db()->exec('DELETE FROM login_attempts');
+
+test('a username and a password are enough to create a secret, which its owner finds in their list', function () use ($program, $http, $user, $pass) {
+    $res = $program($user, $pass);
+    assert_eq(201, $res->status, 'created');
+    assert_eq([], preg_grep('/^stashbin=/', $res->headerAll('Set-Cookie')), 'no session opened');
+    $id = $res->json()['id'];
+    assert_contains($id, $http->get('/secrets.php')->body, 'listed for this account');
+    assert_eq(200, $http->get("/api.php?id=$id")->status, 'readable by its link');
+});
+
+test('wrong credentials create nothing, whatever is wrong with them (401)', function () use ($program, $user, $forgive) {
+    $forgive();
+    $count = static fn (): int => (int) db()->query('SELECT COUNT(*) FROM pastes')->fetchColumn();
+    $before = $count();
+    foreach ([[$user, 'wrong'], ['nobody', 'wrong'], [$user, ''], ['', '']] as [$name, $password]) {
+        $res = $program($name, $password);
+        assert_eq(401, $res->status, 'refused');
+        assert_eq('bad_credentials', $res->json()['code'], 'stable code');
+        assert_contains('Basic realm=', (string) $res->header('WWW-Authenticate'), 'the scheme is named');
+    }
+    assert_eq($before, $count(), 'nothing created');
+    $forgive();
+});
+
+test('a disabled account creates nothing either', function () use ($program, $forgive) {
+    $id = create_account('robot', password_hash('robotpassword', PASSWORD_DEFAULT));
+    assert_eq(201, $program('robot', 'robotpassword')->status, 'while it is open');
+    change_account($id, 'disable');
+    assert_eq(401, $program('robot', 'robotpassword')->status, 'once it is closed');
+    delete_account($id);
+    $forgive();
+});
+
+test('guessing through the API and through the form is counted together (429)', function () use ($program, $base, $user, $pass, $forgive) {
+    $forgive();
+    for ($i = 0; $i < config()['login_max_failures']; $i++) {
+        $program("guess-$i", 'wrong');
+    }
+    $res = $program($user, $pass);
+    assert_eq(429, $res->status, 'refused, even with the right password');
+    assert_eq('throttled', $res->json()['code'], 'stable code');
+    assert_eq((string) config()['login_window'], $res->header('Retry-After'), 'and for how long');
+    assert_eq(429, (new Http($base))->attemptLogin($user, $pass)->status, 'the form is closed too');
+    $forgive();
+});
+
+test('what another site could have a browser send is refused (415)', function () use ($program, $user, $pass) {
+    // A browser remembers Basic credentials and adds them by itself. JSON is
+    // what it will not send elsewhere without asking, and nothing here says yes.
+    foreach (['text/plain', 'application/x-www-form-urlencoded', 'text/plain; x=application/json'] as $type) {
+        $res = $program($user, $pass, ['Content-Type' => $type]);
+        assert_eq(415, $res->status, $type);
+        assert_eq('json_expected', $res->json()['code'], 'stable code');
+    }
+    assert_eq(201, $program($user, $pass, ['Content-Type' => 'Application/JSON; charset=utf-8'])->status, 'however JSON is written');
+});
+
+test('credentials meant for the web server do not disturb a signed-in browser', function () use ($http, $token) {
+    // A site behind a Basic password of its own: the browser sends it everywhere.
+    $body = json_encode(['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C']]);
+    $sent = static fn (string $csrf): Response => $http->post('/api.php', $body, [
+        'Content-Type' => 'application/json',
+        'X-CSRF-Token' => $csrf,
+        'Authorization' => 'Basic ' . base64_encode('site:password'),
+    ]);
+    assert_eq(201, $sent($token)->status, 'the session decides');
+    assert_eq(403, $sent('wrong')->status, 'and its token is still required');
+});
+
+test('a browser is never shown a password dialog, a program is told what to send', function () use ($base) {
+    $refused = static fn (array $headers): Response => (new Http($base))->post('/api.php', '{}', $headers);
+    assert_eq(null, $refused(['X-CSRF-Token' => 'stale'])->header('WWW-Authenticate'), 'our own page, signed out');
+    assert_contains('Basic', (string) $refused([])->header('WWW-Authenticate'), 'anything else');
+});
+
+test('credentials open nothing but the creation of a secret', function () use ($base, $user, $pass) {
+    $auth = ['Authorization' => 'Basic ' . base64_encode("$user:$pass")];
+    foreach (['secrets', 'account', 'admin', 'users', 'invitations', 'index'] as $page) {
+        assert_eq(302, (new Http($base))->request('GET', "/$page.php", null, $auth)->status, "$page.php stays closed");
+    }
+});
+
+// ---------------------------------------------------------------------------
+group('Creation by a program — clients/stash.php');
+
+// @return array{int,string} exit code, and everything it printed
+$client = static fn (array $arguments, string $secret, array $env = []): array => run_cli('../clients/stash.php', $arguments, $secret, $env + [
+    'STASHBIN_URL' => $base,
+    'STASHBIN_USER' => $user,
+    'STASHBIN_PASS' => $pass,
+]);
+
+// The other direction, on the very same vector, is in browser/crypto.mjs.
+test('the client encrypts exactly as the browser does', function () {
+    require_once ROOT . '/clients/stash.php';
+    $vector = json_decode((string) file_get_contents(ROOT . '/tests/vector.json'), true);
+    $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
+    assert_eq($vector['payload'], encrypt(
+        $vector['text'],
+        $vector['password'],
+        $bytes($vector['urlKey']),
+        $bytes($vector['payload']['salt']),
+        $bytes($vector['payload']['iv'])
+    ), 'same bytes for the same random values');
+});
+
+test('the client prints a working link, and never sends the key', function () use ($client, $http) {
+    [$code, $printed] = $client(['--expire=1d', '--burn', '--json'], "s3cret\n", ['STASHBIN_SECRET_PASS' => 'shared']);
+    assert_eq(0, $code, $printed);
+    $links = json_decode($printed, true);
+    assert_matches('~/view\.php\?id=[\w-]{16}#[\w-]{43}$~', $links['link'], 'the reading link');
+    assert_matches('~/delete\.php\?id=[\w-]{16}#[\w-]{24}$~', $links['delete_link'], 'the deletion link');
+
+    [$before, $urlKey] = explode('#', $links['link']);
+    $id = substr($before, -16);
+    $row = find_paste($id);
+    assert_not_contains($urlKey, json_encode($row), 'the key is not in the database');
+    assert_true(abs($row['expires'] - time() - 86400) < 30, 'the lifetime asked for');
+
+    $answer = $http->get("/api.php?id=$id")->json();
+    assert_eq(true, $answer['burn'], 'single use');
+    $payload = $answer['payload'];
+    assert_eq(1, $payload['pwd'], 'the reader will be asked for the password');
+    $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
+    $key = hash_pbkdf2('sha256', $bytes($urlKey) . 'shared', $bytes($payload['salt']), $payload['iter'], 32, true);
+    $sealed = $bytes($payload['ct']);
+    assert_eq("s3cret\n", openssl_decrypt(
+        substr($sealed, 0, -16), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $bytes($payload['iv']), substr($sealed, -16)
+    ), 'the text, to the byte');
+});
+
+test('the client says why it failed, and fails', function () use ($client, $forgive) {
+    foreach ([
+        'Refused (HTTP 401)' => [[], 'x', ['STASHBIN_PASS' => 'wrong']],
+        'Refused (HTTP 400)' => [['--expire=someday'], 'x', []],
+        'Unknown option' => [['--brun'], 'x', []],
+        'standard input' => [[], '', []],
+        'https://' => [[], 'x', ['STASHBIN_URL' => 'http://127.0.0.1.example.org']],
+        'Could not reach' => [[], 'x', ['STASHBIN_URL' => 'http://127.0.0.1:9']],
+    ] as $reason => $call) {
+        [$code, $printed] = $client(...$call);
+        assert_eq(1, $code, "$reason: exit code");
+        assert_contains($reason, $printed, 'the reason');
+    }
+    $forgive();
+});

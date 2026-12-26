@@ -1,0 +1,13 @@
+{
+  "text": "mot de passe : « été » 🔐\nligne 2",
+  "password": "clé partagée",
+  "urlKey": "hbSBi36A5Tte82ujeRGggiHDIaQmA4Y3dhtekXQJg0c",
+  "payload": {
+    "v": 1,
+    "iv": "N7jBmCxz2xv8VMKe",
+    "salt": "Ugf42NVa3WiQOUAE8IVArg",
+    "iter": 600000,
+    "pwd": 1,
+    "ct": "gJz7UgpnL7mNnBQ7_W4diz6ZFXE-7w_ZVL5VmDL9jqvarPYY8v-3g6Hkbs48sWvIYE18oQrFvw"
+  }
+}

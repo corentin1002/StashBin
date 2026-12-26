@@ -1,4 +1,5 @@
 // assets/js/crypto.js, called directly: the heart of the product.
+import { readFileSync } from 'node:fs';
 import {
   assertEq,
   assertTrue,
@@ -51,6 +52,13 @@ for (const [label, text] of [
     assertEq(text, out, 'text returned unchanged');
   });
 }
+
+await test('decrypts what clients/stash.php produces', async () => {
+  // tests/api/basic.php checks that the client produces this very vector.
+  const vector = JSON.parse(readFileSync('/app/tests/vector.json', 'utf8'));
+  const out = await lab.evaluate((v) => decryptPayload(v.payload, v.urlKey, v.password), vector);
+  assertEq(vector.text, out, 'text returned unchanged');
+});
 
 await test('decrypts a password-protected secret', async () => {
   const out = await lab.evaluate(async () => {

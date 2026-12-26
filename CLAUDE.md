@@ -20,12 +20,13 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 - **Le moteur de stockage est interchangeable, la promesse ne l'est pas.** SQLite par défaut, MariaDB si on le configure ; dans les deux cas le serveur ne stocke qu'un payload opaque, les identifiants restent sensibles à la casse (collation binaire imposée à la création des tables — sous une collation qui ignore la casse, `aB3` et `Ab3` deviennent le même secret, donc un lecteur reçoit le chiffré d'un autre), et StashBin crée ses tables, jamais la base.
 - **Le document root est `public/`.** Le reste du dépôt ne doit jamais être servi.
 - **L'application installée n'a pas de service worker, et n'est pas une cible de partage.** Le premier serait un endroit où garder un secret ; la seconde enverrait le texte en clair au serveur. `manifest.php` suffit à l'installation.
+- **L'API ne crée que des secrets, et ne reçoit jamais de texte en clair.** Un programme s'identifie en HTTP Basic par `sign_in()`, le même chemin et le même compte d'échecs que le formulaire. Il se reconnaît à l'absence de `X-CSRF-Token`, et doit annoncer du JSON : c'est ce qui remplace le jeton CSRF, un navigateur n'en envoyant pas à un autre site sans le lui demander. Le format de `clients/stash.php` et celui de `crypto.js` sont tenus ensemble par `tests/vector.json`.
 - **HTTPS est une condition de fonctionnement, pas un durcissement.** `crypto.subtle` n'existe que dans un contexte sécurisé (HTTPS ou origine loopback) : servi en HTTP simple sur un nom d'hôte ordinaire, StashBin ne peut rien chiffrer du tout.
 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 444 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 457 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB
 ./tests/run.sh --matrix           # suites PHP sur les huit combinaisons version × serveur
@@ -117,6 +118,7 @@ src/db/             un fichier par moteur offert ; sqlite.php documente le contr
 src/lang/           un fichier par langue offerte ; fr.php fait référence
 bin/user.php        gestion des comptes en CLI
 bin/purge.php       efface ce qui a expiré, pour cron
+clients/stash.php   créer un secret depuis un script ; aucun lien avec src/
 containers/         banc d'essai PHP 8.3→8.6 × Apache/nginx
 tests/              jeu de test — voir tests/README.md
 data/               base SQLite (ignorée par git)

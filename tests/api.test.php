@@ -18,6 +18,7 @@ $token = $http->login($user, $pass);
 foreach ([
     'storage',
     'creation',
+    'basic',
     'reading',
     'deletion',
     'ownership',
