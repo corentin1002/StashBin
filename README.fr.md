@@ -72,7 +72,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 426 tests, quelques minutes
+./tests/run.sh              # 431 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -83,7 +83,7 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 |---|--:|---|
 | Unitaire | 136 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
 | API | 97 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
-| Sécurité | 81 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
+| Sécurité | 86 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 24 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Navigateur | 88 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
@@ -360,6 +360,7 @@ data/               base SQLite (créée automatiquement ; inutilisée sur serve
 - Un administrateur voit des totaux, jamais les secrets d'un autre compte ni qui les a lus, et ne peut modifier aucun réglage depuis l'interface : ils restent dans `config.php`. Il peut en revanche créer un lien de réinitialisation pour n'importe quel compte et s'en servir lui-même ; le propriétaire s'en apercevrait, son mot de passe cessant de fonctionner. Un lien cesse de fonctionner quand l'administrateur qui l'a émis est rétrogradé, désactivé ou supprimé, et la personne visée peut l'annuler.
 - Un secret à usage unique est revendiqué par une écriture conditionnelle avant d'être servi, pour que des lecteurs simultanés ne puissent pas en repartir chacun avec une copie.
 - JavaScript est nécessaire pour créer et pour lire un secret, puisque c'est là que le chiffrement a lieu — les deux pages concernées le disent quand il est désactivé. La connexion, l'inventaire et l'administration fonctionnent sans. Une exception : un navigateur antérieur aux commandes de `<dialog>` (2025) a besoin du script pour promouvoir ou supprimer un compte depuis l'interface ; `bin/user.php` fait les deux.
+- « Rester connecté » n'agit que si on le coche. Il laisse un cookie valable 30 jours à partir de la connexion, dont le serveur ne garde qu'une empreinte. Se déconnecter l'annule ; changer le mot de passe ou désactiver le compte l'annule sur tous les navigateurs.
 - Sessions `HttpOnly`/`SameSite`, jetons CSRF, CSP stricte, mots de passe hachés (`password_hash`).
 - Ce que le serveur peut faire s'il est compromis : supprimer des secrets, servir du JavaScript malveillant aux futurs visiteurs. C'est la même limite que PrivateBin — l'intégrité du serveur reste importante.
 

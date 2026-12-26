@@ -188,3 +188,90 @@ test('the creation page is unreachable without a session', function () use ($bas
     assert_eq(302, $res->status, 'redirect');
     assert_contains('login.php', (string) $res->header('Location'), 'to the sign-in page');
 });
+
+// Signed in with the box ticked, on an account made for the test.
+$stay = static function (string $name, string $password = 'a long password') use ($base): Http {
+    $browser = new Http($base);
+    assert_eq(302, $browser->submit('/login.php', ['username' => $name, 'password' => $password, 'remember' => '1'])->status, 'signed in');
+    return $browser;
+};
+$open = static fn (Http $browser): bool => $browser->get('/index.php')->status === 200;
+
+test('staying signed in is asked for, and only its digest is stored', function () use ($base, $user, $pass) {
+    $plain = new Http($base);
+    $res = $plain->attemptLogin($user, $pass);
+    assert_not_contains('stashbin_remember', implode(' ', $res->headerAll('Set-Cookie')), 'nothing by default');
+    assert_eq(302, $plain->withoutSession()->get('/index.php')->status, 'and the session is all there is');
+
+    $res = (new Http($base))->submit('/login.php', ['username' => $user, 'password' => $pass, 'remember' => '1']);
+    $cookie = implode("\n", preg_grep('/^stashbin_remember=/', $res->headerAll('Set-Cookie')));
+    assert_matches('/^stashbin_remember=([\w-]{43});/', $cookie, 'a cookie of its own');
+    assert_contains('HttpOnly', $cookie, 'unreachable from JavaScript');
+    assert_contains('SameSite=Lax', $cookie, 'protected against cross-site requests');
+    assert_contains('Max-Age=' . REMEMBER_DAYS * 86400, $cookie, 'and an end');
+    preg_match('/=([\w-]+)/', $cookie, $m);
+    $stored = json_encode(db()->query('SELECT * FROM remembered_logins')->fetchAll());
+    assert_not_contains($m[1], $stored, 'the token is not in the database');
+    assert_contains(hash('sha256', $m[1]), $stored, 'its digest is');
+});
+
+test('a browser that stays signed in outlives its session, and so does the form it left open', function () use ($stay, $open, $user, $pass) {
+    $browser = $stay($user, $pass);
+    $csrf = $browser->csrfToken();
+    $later = $browser->withoutSession();
+    assert_eq(201, $later->createSecret([], $csrf)->status, 'the secret being written is accepted');
+    assert_true($open($later), 'and the pages open');
+    $again = $browser->withoutSession();
+    assert_eq(403, $again->createSecret([], str_repeat('0', 64))->status, 'the CSRF token is still required');
+});
+
+test('signing out ends it, even for a copy of the cookie', function () use ($stay, $open, $user, $pass) {
+    $browser = $stay($user, $pass);
+    $other = $stay($user, $pass);
+    $csrf = $browser->csrfToken();
+    $copy = $browser->withoutSession();
+    // From a page left open longer than its session lasted.
+    $late = $browser->withoutSession();
+    $late->post('/logout.php', ['csrf' => $csrf]);
+    assert_true(!$open($late), 'signed out');
+    assert_true(!$open($copy), 'the copy opens nothing');
+    assert_true($open($other->withoutSession()), 'another browser stays signed in');
+});
+
+test('whatever ends the sessions of an account ends this too', function () use ($account, $stay, $open) {
+    [$id] = $account('sec-remember');
+    $changes = [
+        'password changed' => static fn () => set_password($id, 'a long password'),
+        'closed, then opened again' => static function () use ($id): void {
+            change_account($id, 'disable');
+            change_account($id, 'enable');
+        },
+        'expired' => static fn () => db()->prepare('UPDATE remembered_logins SET expires = ? WHERE user_id = ?')
+            ->execute([time() - 1, $id]),
+    ];
+    foreach ($changes as $what => $change) {
+        $browser = $stay('sec-remember');
+        assert_true($open($browser->withoutSession()), "before: $what");
+        $change();
+        assert_true(!$open($browser->withoutSession()), $what);
+    }
+    $count = static fn (): int => (int) db()->query("SELECT COUNT(*) FROM remembered_logins WHERE user_id = $id")->fetchColumn();
+    $stay('sec-remember');
+    db()->exec("UPDATE remembered_logins SET expires = 1 WHERE user_id = $id");
+    run_purge('web');
+    assert_eq(0, $count(), 'what has expired is purged');
+    $browser = $stay('sec-remember');
+    delete_account($id);
+    assert_eq(0, $count(), 'and nothing is left of a deleted account');
+    assert_true(!$open($browser->withoutSession()), 'which opens nothing');
+});
+
+test('changing one\'s password keeps this browser signed in, and no other', function () use ($account, $stay, $open) {
+    [$id] = $account('sec-remember-change');
+    $mine = $stay('sec-remember-change');
+    $other = $stay('sec-remember-change');
+    $mine->submit('/account.php', ['current' => 'a long password', 'new' => 'another password', 'again' => 'another password']);
+    assert_true($open($mine->withoutSession()), 'this one');
+    assert_true(!$open($other->withoutSession()), 'not the other');
+    delete_account($id);
+});

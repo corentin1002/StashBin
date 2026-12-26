@@ -2,19 +2,32 @@
 // Who is signed in, what they may open, and the CSRF token of their forms.
 declare(strict_types=1);
 
+// How long "stay signed in" lasts, counted from signing in.
+const REMEMBER_DAYS = 30;
+
 function start_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
     session_name(config()['session_name']);
-    session_set_cookie_params([
+    session_set_cookie_params(cookie_options());
+    session_start();
+    // Here rather than in current_user(): a form left open must find its CSRF
+    // token again even when the session that issued it is gone.
+    if (empty($_SESSION['user_id']) && auth_enabled()) {
+        resume_login();
+    }
+}
+
+function cookie_options(): array
+{
+    return [
         'httponly' => true,
         'samesite' => 'Lax',
         'secure' => request_is_https(),
         'path' => '/',
-    ]);
-    session_start();
+    ];
 }
 
 // What ties a session to the password that opened it, and to a number that goes
@@ -36,6 +49,68 @@ function open_session(array $user): void
     unset($_SESSION['csrf']);
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['fingerprint'] = session_fingerprint($user);
+}
+
+function remember_cookie(): string
+{
+    return config()['session_name'] . '_remember';
+}
+
+// Keeps this browser signed in once its session is gone: PHP forgets one after
+// some twenty minutes without a visit. Only a digest of the token is stored, with
+// the fingerprint a session carries: whatever ends the account's sessions ends
+// this too.
+function remember_login(array $user): void
+{
+    forget_login();
+    $token = random_token(32);
+    $expires = time() + REMEMBER_DAYS * 86400;
+    db()->prepare('INSERT INTO remembered_logins (token_hash, user_id, fingerprint, expires) VALUES (?, ?, ?, ?)')
+        ->execute([hash('sha256', $token), $user['id'], session_fingerprint($user), $expires]);
+    setcookie(remember_cookie(), $token, ['expires' => $expires] + cookie_options());
+    $_SESSION['csrf'] = remembered_csrf($token);
+}
+
+// Withdraws what this browser was given, on the server as well: a copy of the
+// cookie is worth nothing afterwards.
+function forget_login(): void
+{
+    $token = field($_COOKIE, remember_cookie());
+    if ($token === '') {
+        return;
+    }
+    db()->prepare('DELETE FROM remembered_logins WHERE token_hash = ?')->execute([hash('sha256', $token)]);
+    setcookie(remember_cookie(), '', ['expires' => 1] + cookie_options());
+    unset($_COOKIE[remember_cookie()]);
+}
+
+function resume_login(): void
+{
+    $token = field($_COOKIE, remember_cookie());
+    if ($token === '') {
+        return;
+    }
+    $stmt = db()->prepare(
+        'SELECT u.id, u.pass_hash, u.session_epoch, u.disabled, r.fingerprint
+           FROM remembered_logins r JOIN users u ON u.id = r.user_id
+          WHERE r.token_hash = ? AND r.expires > ?'
+    );
+    $stmt->execute([hash('sha256', $token), time()]);
+    $user = $stmt->fetch();
+    $stmt->closeCursor();
+    if (!$user || (int) $user['disabled'] === 1 || !hash_equals(session_fingerprint($user), $user['fingerprint'])) {
+        forget_login();
+        return;
+    }
+    open_session($user);
+    $_SESSION['csrf'] = remembered_csrf($token);
+}
+
+// The same for every session this token opens: a secret being written when one of
+// them ends can still be sent.
+function remembered_csrf(string $token): string
+{
+    return hash_hmac('sha256', 'csrf', $token);
 }
 
 // Changing a password has to put out whoever was using the old one: a session

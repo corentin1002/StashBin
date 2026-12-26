@@ -42,6 +42,7 @@ function forget_readers(?int $days): int
 function run_purge(string $by): array
 {
     $done = [purge_expired(), forget_readers(config()['access_log_days'] ?? null)];
+    db()->prepare('DELETE FROM remembered_logins WHERE expires <= ?')->execute([time()]);
     milestone('purge_' . $by);
     return $done;
 }

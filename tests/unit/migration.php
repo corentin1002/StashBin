@@ -127,7 +127,7 @@ test('the only account of an older database becomes its administrator', function
 });
 
 test('a database missing only what the administration added is not taken for up to date', function () use ($legacy) {
-    foreach (['ALTER TABLE users DROP COLUMN is_admin', 'DROP TABLE milestones'] as $older) {
+    foreach (['ALTER TABLE users DROP COLUMN is_admin', 'DROP TABLE milestones', 'DROP TABLE remembered_logins'] as $older) {
         $pdo = $legacy();
         migrate_schema($pdo);
         $pdo->exec($older);

@@ -175,6 +175,16 @@ return [
                          WHERE (SELECT total FROM (SELECT COUNT(*) AS total FROM users) AS counted) = 1');
         }
 
+        // Browsers that asked to stay signed in: see remember_login().
+        $pdo->exec('CREATE TABLE IF NOT EXISTS remembered_logins (
+            token_hash CHAR(64) NOT NULL,
+            user_id INT UNSIGNED NOT NULL,
+            fingerprint CHAR(64) NOT NULL,
+            expires BIGINT NOT NULL,
+            PRIMARY KEY (token_hash),
+            CONSTRAINT remembered_logins_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        ) ' . $table);
+
         // Failed sign-ins, for as long as they count against anyone.
         $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
