@@ -21,6 +21,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB (or MySQL) when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — one stylesheet, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **Installable** — a phone adds it to its home screen like an application, from the browser's menu or the button StashBin shows when the browser allows one. Nothing is kept on the device: it still needs the network.
+- **An API** — a script creates secrets with the username and password of an account. It encrypts on its own side, and a small client is supplied.
 - **An inventory for each creator** — every secret you made, named by the identifier its link carries, with its state (never read, read *n* times, destroyed after reading, deleted, expired), the log of accesses it received, a delete button while it still lives, and one button to clear every finished entry at once. Dates are shown in your own timezone. Secrets are never readable from that page: their key never left the browser that made them.
 - **An administration** — create users and hand them a single-use link, by email if you like, disable or delete accounts, name administrators; a health page checks the installation and says what to fix, cron job included. Administrators see how many secrets an account has, never which ones or who read them.
 
@@ -73,7 +74,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 444 tests, a few minutes
+./tests/run.sh              # 457 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -83,10 +84,10 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 | Suite | Tests | Scope |
 |---|--:|---|
 | Unit | 137 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 99 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| API | 110 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 86 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
-| Open instance | 25 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 97 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
+| Browser | 98 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: 124 regressions deliberately introduced into the code, 124 caught. See [`tests/README.md`](tests/README.md).
 
@@ -300,6 +301,40 @@ Creation and deletion then become available to any visitor: no more accounts, no
 
 Everything else is unchanged: encryption still happens in the browser, the server still reads nothing, the deletion token is still stored hashed, and CSRF protection and hardening headers stay in place. Those guarantees are verified separately against an open instance by the `tests/noauth.test.php` suite.
 
+## 🔌 API
+
+A script can create secrets, with the username and password of an account (HTTP Basic, [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617)). It can do nothing else: no deletion, no list, no administration. Create an account for it: its secrets stay apart, and disabling it stops the script alone.
+
+The server never encrypts for you, since it would then have read the secret. [`clients/stash.php`](clients/stash.php) does it on your side; it is a single file, which needs PHP ≥ 8.1 with `openssl` and nothing of StashBin:
+
+```bash
+export STASHBIN_URL=https://stash.example.com STASHBIN_USER=robot STASHBIN_PASS=…
+printf %s "$password" | php stash.php --expire=1d --burn
+# https://stash.example.com/view.php?id=…#…
+```
+
+`--json` prints the deletion link as well, and the variable `STASHBIN_SECRET_PASS` sets a password the reader must type.
+
+To write a client in another language, send this to `POST /api.php`, as `application/json`:
+
+```json
+{
+  "payload": { "v": 1, "iv": "…", "salt": "…", "iter": 600000, "pwd": 0, "ct": "…" },
+  "expire": "1d",
+  "burn": true
+}
+```
+
+- `K` is 32 random bytes, `salt` 16, `iv` 12. All of them, and `ct`, are written in base64url without padding.
+- The AES key is PBKDF2-SHA256 of `K` followed by the password if there is one, over `salt`, `iter` times, for 32 bytes. `pwd` is `1` when there is a password.
+- `ct` is the UTF-8 text encrypted with AES-256-GCM, its 16-byte tag at the end.
+- `expire` is a key of `expirations`, or `custom` with `expires_at`, a Unix timestamp. `expire` and `burn` may be left out.
+- The answer is a `201` with `id` and `delete_token`. The link is `view.php?id=ID#K`: **`K` never goes to the server**.
+
+[`tests/vector.json`](tests/vector.json) is a worked example to check a client against. An error carries a stable `code`: `bad_credentials` (401), `throttled` (429), `too_large` (413), `unknown_expiration` (400)… A `429` follows too many failed sign-ins, or more than ten calls at the same instant: wait and try again.
+
+Under Apache with PHP-FPM, add `CGIPassAuth On` to the `<Directory>` block, or PHP never sees the credentials and answers `unauthorized`. On an open instance, any credentials will do, but they must be sent.
+
 ## 🗂 Structure
 
 ```
@@ -346,6 +381,7 @@ src/                shared code, one file per domain, loaded by bootstrap.php
 └── health.php, html.php, i18n.php  health checks; shared markup; language
 src/db/             one file per database engine on offer (sqlite.php, mysql.php)
 src/lang/           one file per language on offer (fr.php is the reference)
+clients/stash.php   creates a secret from a script; stands on its own
 bin/user.php        account management from the CLI
 bin/purge.php       wipes expired secrets, for cron
 data/               SQLite database (created automatically; unused on a server)

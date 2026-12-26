@@ -21,6 +21,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **La base de votre choix** — SQLite par défaut, sans rien à installer ni à faire tourner ; MariaDB (ou MySQL) quand vous en avez déjà une. Ajouter un moteur, c'est déposer un fichier dans `src/db/`.
 - **Utilisable sur téléphone** — une feuille de style, aucun framework : la mise en page se replie jusqu'à un écran de 360 px, les champs restent à 16 px pour que Safari iOS ne zoome pas à la mise au point, et les cibles tactiles atteignent 44 px.
 - **Installable** — un téléphone l'ajoute à son écran d'accueil comme une application, depuis le menu du navigateur ou le bouton que StashBin affiche quand le navigateur le permet. Rien n'est gardé sur l'appareil : le réseau reste nécessaire.
+- **Une API** — un script crée des secrets avec l'identifiant et le mot de passe d'un compte. Il chiffre de son côté, et un petit client est fourni.
 - **Un inventaire pour chaque créateur** — chaque secret créé, désigné par l'identifiant que porte son lien, avec son état (jamais consulté, consulté *n* fois, détruit après lecture, supprimé, expiré), le journal des accès reçus, un bouton de suppression tant qu'il vit, et un bouton unique pour vider d'un coup toutes les entrées terminées. Les dates s'affichent dans votre fuseau horaire. Les secrets ne sont jamais consultables depuis cette page : leur clé n'a pas quitté le navigateur qui les a créés.
 - **Une administration** — créer des utilisateurs et leur remettre un lien à usage unique, par email si vous le souhaitez, désactiver ou supprimer des comptes, nommer des administrateurs ; une page de santé contrôle l'installation et dit quoi corriger, tâche cron comprise. Un administrateur voit combien de secrets possède un compte, jamais lesquels ni qui les a lus.
 
@@ -73,7 +74,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 444 tests, quelques minutes
+./tests/run.sh              # 457 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -83,10 +84,10 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 | Suite | Tests | Portée |
 |---|--:|---|
 | Unitaire | 137 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 99 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| API | 110 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
 | Sécurité | 86 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
-| Instance ouverte | 25 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
-| Navigateur | 97 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
+| Navigateur | 98 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble a été éprouvé par mutation : 124 régressions introduites volontairement dans le code, 124 détectées. Voir [`tests/README.md`](tests/README.md).
 
@@ -300,6 +301,40 @@ La création et la suppression deviennent alors accessibles à tout visiteur : p
 
 Tout le reste est inchangé : le chiffrement se fait toujours dans le navigateur, le serveur ne lit toujours rien, le jeton de suppression reste stocké haché, la protection CSRF et les en-têtes de durcissement restent en place. Ces garanties sont vérifiées séparément sur une instance ouverte par la suite `tests/noauth.test.php`.
 
+## 🔌 API
+
+Un script peut créer des secrets, avec l'identifiant et le mot de passe d'un compte (HTTP Basic, [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617)). Il ne peut rien faire d'autre : ni suppression, ni liste, ni administration. Créez-lui un compte : ses secrets restent à part, et le désactiver n'arrête que lui.
+
+Le serveur ne chiffre jamais à votre place, puisqu'il aurait alors lu le secret. [`clients/stash.php`](clients/stash.php) s'en charge de votre côté ; c'est un fichier unique, qui demande PHP ≥ 8.1 avec `openssl` et rien de StashBin :
+
+```bash
+export STASHBIN_URL=https://stash.example.com STASHBIN_USER=robot STASHBIN_PASS=…
+printf %s "$password" | php stash.php --expire=1d --burn
+# https://stash.example.com/view.php?id=…#…
+```
+
+`--json` affiche aussi le lien de suppression, et la variable `STASHBIN_SECRET_PASS` pose un mot de passe que le lecteur devra saisir.
+
+Pour écrire un client dans un autre langage, envoyez ceci à `POST /api.php`, en `application/json` :
+
+```json
+{
+  "payload": { "v": 1, "iv": "…", "salt": "…", "iter": 600000, "pwd": 0, "ct": "…" },
+  "expire": "1d",
+  "burn": true
+}
+```
+
+- `K` fait 32 octets aléatoires, `salt` 16, `iv` 12. Tous, ainsi que `ct`, s'écrivent en base64url sans remplissage.
+- La clé AES est le PBKDF2-SHA256 de `K` suivi du mot de passe s'il y en a un, sur `salt`, `iter` fois, pour 32 octets. `pwd` vaut `1` quand il y a un mot de passe.
+- `ct` est le texte UTF-8 chiffré en AES-256-GCM, son étiquette de 16 octets à la fin.
+- `expire` est une clé de `expirations`, ou `custom` avec `expires_at`, un horodatage Unix. `expire` et `burn` peuvent être omis.
+- La réponse est un `201` avec `id` et `delete_token`. Le lien est `view.php?id=ID#K` : **`K` ne va jamais au serveur**.
+
+[`tests/vector.json`](tests/vector.json) est un exemple complet pour vérifier un client. Une erreur porte un `code` stable : `bad_credentials` (401), `throttled` (429), `too_large` (413), `unknown_expiration` (400)… Un `429` suit trop d'échecs de connexion, ou plus de dix appels au même instant : attendez et recommencez.
+
+Sous Apache avec PHP-FPM, ajoutez `CGIPassAuth On` au bloc `<Directory>`, sinon PHP ne voit jamais les identifiants et répond `unauthorized`. Sur une instance ouverte, n'importe quels identifiants conviennent, mais il faut en envoyer.
+
 ## 🗂 Structure
 
 ```
@@ -346,6 +381,7 @@ src/                code partagé, un fichier par domaine, chargé par bootstrap
 └── health.php, html.php, i18n.php  contrôles de santé ; HTML commun ; langue
 src/db/             un fichier par moteur offert (sqlite.php, mysql.php)
 src/lang/           un fichier par langue offerte (fr.php fait référence)
+clients/stash.php   crée un secret depuis un script ; se suffit à lui-même
 bin/user.php        gestion des comptes en CLI
 bin/purge.php       efface les secrets expirés, pour cron
 data/               base SQLite (créée automatiquement ; inutilisée sur serveur)

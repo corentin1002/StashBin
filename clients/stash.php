@@ -1,0 +1,117 @@
+#!/usr/bin/env php
+<?php
+// Creates a secret from a script, and prints the link that reads it.
+//
+//   export STASHBIN_URL=https://stash.example.com STASHBIN_USER=alice STASHBIN_PASS=…
+//   printf %s "$secret" | php stash.php [--expire=1d] [--burn] [--json]
+//
+//   --expire=KEY   1h, 1d, 1w, 1m or never (the instance decides otherwise)
+//   --burn         destroyed as soon as it is read
+//   --json         prints {"link", "delete_link"} rather than the link alone
+//
+// STASHBIN_SECRET_PASS, when set, is a password the reader will have to type.
+// Passwords come from the environment because any user of the machine can read
+// the arguments of a command.
+//
+// The secret is encrypted here: the server never receives it, nor the key. This
+// file stands on its own, so that it can be copied anywhere PHP is.
+declare(strict_types=1);
+
+const ITERATIONS = 600000;
+
+function base64url(string $bytes): string
+{
+    return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+}
+
+// What encryptText() does in public/assets/js/crypto.js. The three random values
+// are arguments only so that a test can check the result byte for byte.
+function encrypt(string $text, string $password, string $urlKey, string $salt, string $iv): array
+{
+    $key = hash_pbkdf2('sha256', $urlKey . $password, $salt, ITERATIONS, 32, true);
+    $ciphertext = openssl_encrypt($text, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
+    if ($ciphertext === false) {
+        throw new RuntimeException('OpenSSL could not encrypt.');
+    }
+    return [
+        'v' => 1,
+        'iv' => base64url($iv),
+        'salt' => base64url($salt),
+        'iter' => ITERATIONS,
+        'pwd' => $password === '' ? 0 : 1,
+        'ct' => base64url($ciphertext . $tag),
+    ];
+}
+
+// @return array{int,array} status, and the decoded answer
+function send(string $url, string $user, string $password, array $body): array
+{
+    $stream = @fopen($url, 'r', false, stream_context_create(['http' => [
+        'method' => 'POST',
+        'header' => [
+            'Content-Type: application/json',
+            'Authorization: Basic ' . base64_encode("$user:$password"),
+        ],
+        'content' => json_encode($body, JSON_THROW_ON_ERROR),
+        'ignore_errors' => true,
+        // The password is for this address, not for wherever it might point.
+        'follow_location' => 0,
+        'timeout' => 30,
+    ]]));
+    if ($stream === false) {
+        throw new RuntimeException("Could not reach $url.");
+    }
+    preg_match('/^HTTP\/\S+ (\d+)/', (string) (stream_get_meta_data($stream)['wrapper_data'][0] ?? ''), $m);
+    $answer = json_decode((string) stream_get_contents($stream), true);
+    return [(int) ($m[1] ?? 0), is_array($answer) ? $answer : []];
+}
+
+function main(array $arguments): int
+{
+    $body = [];
+    $json = false;
+    foreach ($arguments as $argument) {
+        if ($argument === '--burn') {
+            $body['burn'] = true;
+        } elseif ($argument === '--json') {
+            $json = true;
+        } elseif (str_starts_with($argument, '--expire=')) {
+            $body['expire'] = substr($argument, strlen('--expire='));
+        } else {
+            throw new RuntimeException("Unknown option: $argument");
+        }
+    }
+
+    $url = rtrim((string) getenv('STASHBIN_URL'), '/');
+    $local = preg_match('#^http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)#', $url) === 1;
+    if (!$local && !str_starts_with($url, 'https://')) {
+        throw new RuntimeException('STASHBIN_URL must be an https:// address: a password is sent there.');
+    }
+
+    $text = (string) stream_get_contents(STDIN);
+    if ($text === '' || !preg_match('//u', $text)) {
+        throw new RuntimeException('The secret is read from standard input, as UTF-8 text.');
+    }
+
+    $urlKey = random_bytes(32);
+    $body['payload'] = encrypt($text, (string) getenv('STASHBIN_SECRET_PASS'), $urlKey, random_bytes(16), random_bytes(12));
+    [$status, $answer] = send("$url/api.php", (string) getenv('STASHBIN_USER'), (string) getenv('STASHBIN_PASS'), $body);
+    if ($status !== 201 || !isset($answer['id'], $answer['delete_token'])) {
+        throw new RuntimeException("Refused (HTTP $status): " . ($answer['error'] ?? 'not an answer from StashBin'));
+    }
+
+    $link = "$url/view.php?id={$answer['id']}#" . base64url($urlKey);
+    echo $json
+        ? json_encode(['link' => $link, 'delete_link' => "$url/delete.php?id={$answer['id']}#{$answer['delete_token']}"], JSON_UNESCAPED_SLASHES)
+        : $link, "\n";
+    return 0;
+}
+
+if (realpath((string) $_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    try {
+        exit(main(array_slice($argv, 1)));
+    } catch (RuntimeException $e) {
+        fwrite(STDERR, $e->getMessage() . "\n");
+        exit(1);
+    }
+}

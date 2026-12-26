@@ -24,27 +24,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
         $error = t('login.expired');
     } else {
-        $username = trim(field($_POST, 'username'));
         // Counted rather than slowed down: a sleep() holds a PHP process for
         // its whole duration, and a handful of failures sent together was
         // enough to leave none for anybody else.
-        $attempt = claim_login_attempt($username, client_ip());
-        if ($attempt === null) {
+        $user = sign_in(field($_POST, 'username'), field($_POST, 'password'));
+        if ($user) {
+            open_session($user);
+            if (field($_POST, 'remember') === '1') {
+                remember_login($user);
+            }
+            header('Location: index.php' . lang_param());
+            exit;
+        }
+        if ($user === false) {
             http_response_code(429);
-            header('Retry-After: ' . login_window());
             $error = t('login.throttled', ['minutes' => (int) ceil(login_window() / 60)]);
         } else {
-            $user = verify_credentials($username, field($_POST, 'password'));
-            if ($user !== null) {
-                release_login_attempt($attempt);
-                open_session($user);
-                if (field($_POST, 'remember') === '1') {
-                    remember_login($user);
-                }
-                note_login((int) $user['id']);
-                header('Location: index.php' . lang_param());
-                exit;
-            }
             $error = t('login.bad_credentials');
         }
     }

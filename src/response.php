@@ -23,6 +23,13 @@ function json_out(int $status, array $data): never
     exit;
 }
 
+// How a program may identify itself. Never sent to our own pages: a browser
+// would answer it with a password dialog of its own.
+function basic_challenge(): void
+{
+    header('WWW-Authenticate: Basic realm="StashBin", charset="UTF-8"');
+}
+
 // An API error. The "code" is stable and forms the contract with the
 // JavaScript; the "error" beside it is translated, hence meant for display and
 // nothing else. Comparing the message would make the client depend on the

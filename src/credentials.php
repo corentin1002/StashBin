@@ -113,6 +113,25 @@ function verify_credentials(string $username, string $password): ?array
     return $user;
 }
 
+// The account these credentials open, null when they open none, or false when
+// too many attempts have failed lately to look at them at all. Every way in goes
+// through here, so that guessing is counted once, wherever it is tried.
+function sign_in(string $username, string $password): array|false|null
+{
+    $username = trim($username);
+    $attempt = claim_login_attempt($username, client_ip());
+    if ($attempt === null) {
+        header('Retry-After: ' . login_window());
+        return false;
+    }
+    $user = verify_credentials($username, $password);
+    if ($user !== null) {
+        release_login_attempt($attempt);
+        note_login((int) $user['id']);
+    }
+    return $user;
+}
+
 // What is wrong with a password somebody chose, or null. The upper bound is
 // bcrypt's own: it ignores what comes after 72 bytes, and a password half of
 // which does nothing is not the one its owner thinks they have.

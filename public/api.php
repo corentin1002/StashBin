@@ -70,13 +70,37 @@ if ($method === 'GET') {
 
 // --- Creation (authenticated, unless configured otherwise) ------------------
 if ($method === 'POST') {
-    if (!is_authorized()) {
-        json_error(401, 'unauthorized');
-    }
-    // The CSRF check does not depend on authentication: it stops another site
-    // from having a visitor's browser create secrets.
-    if (!check_csrf($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '')) {
-        json_error(403, 'bad_csrf');
+    // Our own pages always send this header. Without it the caller is a program,
+    // which has neither session nor cookie: it names its account with each
+    // request. The order matters behind a web server with a Basic password of
+    // its own, which the browser adds to everything it sends.
+    $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+    $credentials = $csrf === null ? basic_credentials() : null;
+    if ($credentials !== null) {
+        if (!sent_json()) {
+            json_error(415, 'json_expected');
+        }
+        $user = auth_enabled() ? sign_in(...$credentials) : null;
+        if ($user === false) {
+            json_error(429, 'throttled');
+        }
+        if ($user === null && auth_enabled()) {
+            basic_challenge();
+            json_error(401, 'bad_credentials');
+        }
+    } else {
+        if (!is_authorized()) {
+            if ($csrf === null) {
+                basic_challenge();
+            }
+            json_error(401, 'unauthorized');
+        }
+        // The CSRF check does not depend on authentication: it stops another
+        // site from having a visitor's browser create secrets.
+        if (!check_csrf((string) $csrf)) {
+            json_error(403, 'bad_csrf');
+        }
+        $user = current_user();
     }
 
     $raw = file_get_contents('php://input', length: config()['max_size'] + 4096);
@@ -108,11 +132,6 @@ if ($method === 'POST') {
         json_error(400, 'bad_payload');
     }
 
-    // Recorded so that the creator's list can exist at all. It is the only
-    // thing the server learns about a secret beyond its lifetime: nothing
-    // describes the content, not even a label.
-    $user = current_user();
-
     // "custom" is not one of the configured lifetimes: it carries an instant of
     // the creator's own choosing, sent as a Unix timestamp.
     $expirations = config()['expirations'];
@@ -135,6 +154,9 @@ if ($method === 'POST') {
         burn: !empty($body['burn']),
         password: (bool) $payload['pwd'],
         expires: $expires,
+        // Recorded so that the creator's list can exist at all. It is the only
+        // thing the server learns about a secret beyond its lifetime: nothing
+        // describes the content, not even a label.
         owner: $user === null ? null : (int) $user['id'],
     );
     json_out(201, ['id' => $id, 'delete_token' => $deleteToken]);
