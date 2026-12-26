@@ -50,7 +50,7 @@ function delete_account(int $id): void
 // exists.
 //
 // Losing the administration, or the account, also withdraws the links that
-// account issued. Closing it ends its sessions for good.
+// account issued. Closing it ends its sessions and its tokens for good.
 function change_account(int $id, string $action): bool
 {
     $change = [
@@ -72,6 +72,9 @@ function change_account(int $id, string $action): bool
         db()->prepare("UPDATE users SET $change[$action] WHERE id = ?")->execute([$id]);
         if ($action === 'demote' || $action === 'disable') {
             withdraw_invitations_of($id);
+        }
+        if ($action === 'disable') {
+            db()->prepare('DELETE FROM api_tokens WHERE user_id = ?')->execute([$id]);
         }
         return true;
     });

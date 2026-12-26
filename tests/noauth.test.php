@@ -84,7 +84,7 @@ test('logout.php redirects to the creation page', function () use ($base) {
 });
 
 test('an open instance has no administration, rather than one open to all', function () use ($base) {
-    foreach (['/admin.php', '/users.php', '/invitations.php', '/account.php', '/invite.php'] as $page) {
+    foreach (['/admin.php', '/users.php', '/invitations.php', '/account.php', '/tokens.php', '/invite.php'] as $page) {
         foreach (['GET', 'POST'] as $method) {
             $res = (new Http($base))->request($method, $page);
             assert_eq(302, $res->status, "$method $page");

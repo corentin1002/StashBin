@@ -130,6 +130,17 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         expires INTEGER NOT NULL
     )');
 
+    // What programs create secrets with: see create_token().
+    $pdo->exec('CREATE TABLE IF NOT EXISTS api_tokens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        created INTEGER NOT NULL,
+        expires INTEGER,
+        last_used INTEGER
+    )');
+
     // Failed sign-ins, for as long as they count against anyone.
     $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

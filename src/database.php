@@ -26,8 +26,9 @@ function schema_ready(PDO $pdo): bool
 {
     try {
         $pdo->query(
-            'SELECT p.pwd, r.token_hash, a.bucket, u.is_admin, u.invite_by, u.session_epoch, m.at
-               FROM pastes p, remembered_logins r, login_attempts a, users u, milestones m LIMIT 0'
+            'SELECT p.pwd, r.token_hash, a.bucket, u.is_admin, u.invite_by, u.session_epoch, m.at, t.last_used
+               FROM pastes p, remembered_logins r, login_attempts a, users u, milestones m,
+                    api_tokens t LIMIT 0'
         )->closeCursor();
         return true;
     } catch (PDOException) {

@@ -194,4 +194,29 @@ await test('the administration fits a phone', async () => {
   }
 });
 
+await test('anyone creates a token for a program from their menu, copies it once, and revokes it', async () => {
+  await desk.goto(`${BASE}/index.php`);
+  await desk.click('#account-menu summary');
+  await desk.click('#account-menu a[href^="tokens.php"]');
+  await desk.fill('#create-token input[name="name"]', 'Nightly backup');
+  await desk.fill('#create-token input[name="expires"]', '2099-12-31');
+  await desk.click('#create-token button');
+  assertTrue(/^stash_[\w-]{43}$/.test(await desk.inputValue('#token')), 'the token, whole');
+  assertEq(0, await desk.locator('#languages').count(), 'no menu that would reload the page and lose it');
+  const over = await desk.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assertTrue(over <= 0, `fits a phone, ${over}px too wide`);
+  await desk.reload();
+  assertEq(0, await desk.locator('#token').count(), 'shown once');
+
+  const entry = desk.locator('.token', { hasText: 'Nightly backup' });
+  assertTrue(/Expire le .*2099|Expire le .*2100/.test(await entry.textContent()), 'with its expiry');
+  await entry.locator('button').click();
+  await desk.click('dialog[open] button[command="close"]');
+  assertEq(1, await entry.count(), 'cancelling keeps it');
+  await entry.locator('button').click();
+  await desk.click('dialog[open] button[value="revoke"]');
+  await desk.waitForSelector('#notice');
+  assertEq(0, await entry.count(), 'revoked');
+});
+
 await office.close();

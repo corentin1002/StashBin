@@ -21,7 +21,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **La base de votre choix** — SQLite par défaut, sans rien à installer ni à faire tourner ; MariaDB (ou MySQL) quand vous en avez déjà une. Ajouter un moteur, c'est déposer un fichier dans `src/db/`.
 - **Utilisable sur téléphone** — une feuille de style, aucun framework : la mise en page se replie jusqu'à un écran de 360 px, les champs restent à 16 px pour que Safari iOS ne zoome pas à la mise au point, et les cibles tactiles atteignent 44 px.
 - **Installable** — un téléphone l'ajoute à son écran d'accueil comme une application, depuis le menu du navigateur ou le bouton que StashBin affiche quand le navigateur le permet. Rien n'est gardé sur l'appareil : le réseau reste nécessaire.
-- **Une API** — un script crée des secrets avec l'identifiant et le mot de passe d'un compte. Il chiffre de son côté, avec le petit client fourni, ou laisse ce soin au serveur si vous l'autorisez.
+- **Une API** — un script crée des secrets avec un token, que chaque utilisateur crée, limite dans le temps et révoque. Il chiffre de son côté, avec le petit client fourni, ou laisse ce soin au serveur si vous l'autorisez.
 - **Un inventaire pour chaque créateur** — chaque secret créé, désigné par l'identifiant que porte son lien, avec son état (jamais consulté, consulté *n* fois, détruit après lecture, supprimé, expiré), le journal des accès reçus, un bouton de suppression tant qu'il vit, et un bouton unique pour vider d'un coup toutes les entrées terminées. Les dates s'affichent dans votre fuseau horaire. Les secrets ne sont jamais consultables depuis cette page : leur clé n'a pas quitté le navigateur qui les a créés.
 - **Une administration** — créer des utilisateurs et leur remettre un lien à usage unique, par email si vous le souhaitez, désactiver ou supprimer des comptes, nommer des administrateurs ; une page de santé contrôle l'installation et dit quoi corriger, tâche cron comprise. Un administrateur voit combien de secrets possède un compte, jamais lesquels ni qui les a lus.
 
@@ -74,7 +74,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 481 tests, quelques minutes
+./tests/run.sh              # 494 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
@@ -83,11 +83,11 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 140 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 120 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
-| Sécurité | 88 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
+| Unitaire | 142 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| API | 125 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Sécurité | 93 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
-| Navigateur | 107 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 108 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
@@ -304,16 +304,19 @@ Tout le reste est inchangé : le chiffrement se fait toujours dans le navigateur
 
 ## 🔌 API
 
-Un script peut créer des secrets, avec l'identifiant et le mot de passe d'un compte (HTTP Basic, [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617)). Il ne peut rien faire d'autre : ni suppression, ni liste, ni administration.
+Un script peut créer des secrets avec un token. Il ne peut rien faire d'autre : ni suppression, ni liste, ni administration.
 
-**Utilisez un compte technique**, jamais le vôtre : un utilisateur ordinaire, pas un administrateur, créé depuis **Administration → Invitations** — `robot`, par exemple. Si son mot de passe fuit, le vôtre est à l'abri, et le désactiver n'arrête que ce script. Donnez un compte à chaque script.
+**Créez le token** depuis le menu du compte, dans **Tokens d'API** : un nom pour le reconnaître, et une date d'expiration si vous le souhaitez. Il s'affiche une seule fois, est stocké haché, et peut y être révoqué à tout moment. Donnez un token à chaque script. Il s'envoie en `Authorization: Bearer` ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)), et les secrets qu'il crée apparaissent dans votre liste. Changer de mot de passe ne révoque pas vos tokens ; un administrateur qui désactive le compte les supprime.
+
+L'identifiant et le mot de passe d'un compte fonctionnent aussi (`curl -u`, HTTP Basic), mais ils ouvrent tout ce que ce compte peut faire : préférez un token.
+
 
 ### Avec le client fourni
 
 [`clients/stash.php`](clients/stash.php) chiffre le secret, l'envoie et affiche le lien. C'est un fichier unique, à copier là où tourne le script, qui demande PHP ≥ 8.1 avec `openssl` et rien de StashBin :
 
 ```bash
-export STASHBIN_URL=https://stash.example.com STASHBIN_USER=robot STASHBIN_PASS=…
+export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_…
 printf %s "$password" | php stash.php --expire=1d --burn
 # https://stash.example.com/view.php?id=…#…
 ```
@@ -323,13 +326,14 @@ printf %s "$password" | php stash.php --expire=1d --burn
 ### Avec curl seul
 
 ```bash
-curl -u robot https://stash.example.com/api.php \
+curl https://stash.example.com/api.php \
+  -H "Authorization: Bearer $STASHBIN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"secret": "le texte à partager", "expire": "1d", "burn": true}'
 # {"id":"…","delete_token":"…","link":"https://stash.example.com/view.php?id=…#…"}
 ```
 
-`curl` demande le mot de passe. `password`, `expire` et `burn` peuvent être omis ; `password` est celui que le lecteur devra saisir.
+`password`, `expire` et `burn` peuvent être omis ; `password` est celui que le lecteur devra saisir.
 
 Il faut d'abord l'autoriser, par `'server_encryption' => true` dans `config.php`, parce que **le serveur voit alors passer le secret**. Il le chiffre aussitôt et n'en garde aucune trace : ni le texte ni la clé ne s'écrivent dans la base, un journal ou un fichier. Mais qui contrôle le serveur pourrait le lire au passage, ce qui n'est vrai d'aucun autre secret. La requête est limitée à 8 Kio : plus grosse, elle est refusée, mais PHP a pu la mettre dans un fichier temporaire, effacé aussitôt. Derrière un proxy, `link` n'est juste que si le proxy transmet l'en-tête `Host`. Pour envoyer un fichier, ou garder le secret hors de la liste des commandes en cours : `jq -Rs '{secret: .}' fichier | curl … -d @-`.
 
@@ -342,7 +346,8 @@ Pour que le serveur ne voie rien, chiffrez d'abord et laissez `curl` envoyer le 
 printf %s "$secret" | php stash.php --encrypt --expire=1d --burn > secret.json 2> key.txt
 
 # 2. Envoyer
-curl -u robot https://stash.example.com/api.php \
+curl https://stash.example.com/api.php \
+  -H "Authorization: Bearer $STASHBIN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d @secret.json
 # {"id":"…","delete_token":"…"}
@@ -367,7 +372,7 @@ Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'imp
 - `expire` est une clé de `expirations`, ou `custom` avec `expires_at`, un horodatage Unix. `expire` et `burn` peuvent être omis.
 - La réponse est un `201` avec `id` et `delete_token`. Le lien est `view.php?id=ID#K` : **`K` ne va jamais au serveur**.
 
-[`tests/vector.json`](tests/vector.json) est un exemple complet pour vérifier un client. Une erreur porte un `code` stable : `bad_credentials` (401), `throttled` (429), `too_large` (413), `unknown_expiration` (400)… Un `429` suit trop d'échecs de connexion, mais aussi plusieurs appels au même instant, chacun comptant comme une tentative tant que son mot de passe n'est pas vérifié : créez les secrets l'un après l'autre.
+[`tests/vector.json`](tests/vector.json) est un exemple complet pour vérifier un client. Une erreur porte un `code` stable : `bad_token` ou `bad_credentials` (401), `throttled` (429), `too_large` (413), `unknown_expiration` (400)… Avec un identifiant et un mot de passe, un `429` suit trop d'échecs de connexion, mais aussi plusieurs appels au même instant ; les tokens n'ont pas cette limite.
 
 Sous Apache avec PHP-FPM, ajoutez `CGIPassAuth On` au bloc `<Directory>`, sinon PHP ne voit jamais les identifiants et répond `unauthorized`. Sur une instance ouverte, n'importe quels identifiants conviennent, mais il faut en envoyer.
 
@@ -390,6 +395,7 @@ public/             document root : pages, API, assets
 ├── delete.php      page de confirmation derrière le lien de suppression
 ├── secrets.php     inventaire du créateur : états et journal des accès
 ├── account.php     changer son propre mot de passe
+├── tokens.php      créer et révoquer ses tokens d'API
 ├── invite.php      choisir un mot de passe par une invitation
 ├── admin.php       état et santé de l'instance (administrateurs)
 ├── users.php       comptes (administrateurs)
@@ -412,6 +418,7 @@ src/                code partagé, un fichier par domaine, chargé par bootstrap
 ├── request.php, response.php       ce qui entre, ce qui sort
 ├── session.php, credentials.php    qui est connecté ; mots de passe, invitations
 ├── accounts.php, inventory.php     comptes ; secrets d'un créateur
+├── tokens.php                      tokens d'API
 ├── pastes.php, maintenance.php     vie d'un secret ; purge
 ├── encryption.php                  chiffrer pour un programme, si c'est autorisé
 ├── mail.php                        envoi d'une invitation

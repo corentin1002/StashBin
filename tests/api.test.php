@@ -20,6 +20,7 @@ foreach ([
     'creation',
     'basic',
     'encryption',
+    'tokens',
     'reading',
     'deletion',
     'ownership',

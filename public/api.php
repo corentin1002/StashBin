@@ -72,12 +72,23 @@ if ($method === 'GET') {
 // --- Creation (authenticated, unless configured otherwise) ------------------
 if ($method === 'POST') {
     // Our own pages always send this header. Without it the caller is a program,
-    // which has neither session nor cookie: it names its account with each
-    // request. The order matters behind a web server with a Basic password of
+    // which has neither session nor cookie: it names its account, or
+    // shows a token, with each request. The order matters behind a web server with a Basic password of
     // its own, which the browser adds to everything it sends.
     $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+    $bearer = $csrf === null ? bearer_token() : null;
     $credentials = $csrf === null ? basic_credentials() : null;
-    if ($credentials !== null) {
+    $program = $bearer !== null || $credentials !== null;
+    if ($bearer !== null) {
+        if (!sent_json()) {
+            json_error(415, 'json_expected');
+        }
+        $user = auth_enabled() ? token_owner($bearer) : null;
+        if ($user === null && auth_enabled()) {
+            header('WWW-Authenticate: Bearer realm="StashBin", error="invalid_token"');
+            json_error(401, 'bad_token');
+        }
+    } elseif ($credentials !== null) {
         if (!sent_json()) {
             json_error(415, 'json_expected');
         }
@@ -113,7 +124,7 @@ if ($method === 'POST') {
     // A program may leave the encryption to us, where that is allowed. The key
     // is then handed back in the link, and forgotten with the text.
     $urlKey = null;
-    if ($credentials !== null && is_array($body) && isset($body['secret'])) {
+    if ($program && is_array($body) && isset($body['secret'])) {
         if (!server_encryption(config())) {
             json_error(403, 'encryption_disabled');
         }
