@@ -9,7 +9,7 @@ $healthy = [
     'forwarded_for' => null, 'trust_proxy' => false,
     'document_root' => '/srv/stashbin/public', 'project_root' => '/srv/stashbin',
     'writable' => true, 'schema' => true, 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2,
-    'cron' => 1_000_000 - 900, 'mail_from' => '', 'mailer' => false,
+    'cron' => 1_000_000 - 900, 'mail_from' => '', 'mail_function' => true, 'mailer' => false,
 ];
 $verdict = static fn (string $check, array $facts): array => array_values(health_checks($facts + $healthy)[$check]);
 
@@ -86,6 +86,7 @@ test('sending emails is optional, but a setting that cannot work is a problem', 
     assert_eq(['ok', 'mail_off'], $verdict('mail', []), 'not configured');
     assert_eq(['ok', 'mail_ok'], $verdict('mail', ['mail_from' => 'a@example.org', 'mailer' => true]), 'configured');
     assert_eq(['error', 'mail_bad_sender'], $verdict('mail', ['mail_from' => 'nobody', 'mailer' => true]), 'not an address');
+    assert_eq(['error', 'mail_disabled'], $verdict('mail', ['mail_from' => 'a@example.org', 'mail_function' => false]), 'mail() disabled');
     assert_eq(['error', 'mail_no_program'], $verdict('mail', ['mail_from' => 'a@example.org']), 'nothing to send with');
 });
 

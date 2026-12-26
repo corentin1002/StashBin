@@ -272,6 +272,7 @@ return [
     'health.mail_off'         => 'Nothing is sent: invitation links are copied by hand. To send them, set mail_from in config.php.',
     'health.mail_ok'          => 'Invitations can be sent.',
     'health.mail_bad_sender'  => 'mail_from, in config.php, is not an email address: nothing is sent.',
+    'health.mail_disabled'    => 'PHP’s mail() function is disabled: nothing can be sent. Enable it at your hosting provider or in php.ini.',
     'health.mail_no_program'  => 'PHP has no program to send messages with. Check sendmail_path in php.ini.',
 
     // --- Sign-in page -------------------------------------------------------

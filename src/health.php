@@ -28,6 +28,7 @@ function health_facts(): array
         'max_size'      => (int) config()['max_size'],
         'cron'          => last_milestone('purge_cron'),
         'mail_from'     => trim((string) (config()['mail_from'] ?? '')),
+        'mail_function' => function_exists('mail'),
         'mailer'        => mailer_present(),
     ];
 }
@@ -81,6 +82,8 @@ function health_checks(array $f): array
         $mail = $verdict('ok', 'mail_off');
     } elseif (!valid_email($f['mail_from'])) {
         $mail = $verdict('error', 'mail_bad_sender');
+    } elseif (!$f['mail_function']) {
+        $mail = $verdict('error', 'mail_disabled');
     } else {
         $mail = $f['mailer'] ? $verdict('ok', 'mail_ok') : $verdict('error', 'mail_no_program');
     }
