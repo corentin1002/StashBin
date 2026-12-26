@@ -34,7 +34,7 @@ $token = $retry ? field($_POST, 'token') : '';
 <?= page_start('invite.page_title', width: 'narrow', languages: $outcome === null) ?>
   <h1><?= e(t('invite.heading')) ?></h1>
   <?php if ($outcome !== null): ?>
-  <p class="<?= $outcome === 'accepted' ? 'ok' : 'error' ?>" id="outcome"><?= e(t('account.' . $outcome)) ?></p>
+  <p class="<?= $outcome === 'accepted' ? 'ok' : 'error' ?>" id="outcome" role="status"><?= e(t('account.' . $outcome)) ?></p>
   <?php endif; ?>
 
   <?php if ($outcome === 'accepted'): ?>

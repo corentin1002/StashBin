@@ -118,7 +118,7 @@ await test('deleting from the list makes the link stop working', async () => {
   const target = page.locator('article.secret').filter({ hasText: id }).first();
   await target.locator('summary').click();
   await target.locator('button').click();
-  await page.waitForURL('**/secrets.php?done=deleted');
+  await page.waitForSelector('#notice');
 
   const after = page.locator('article.secret').filter({ hasText: id }).first();
   assertTrue((await after.locator('.badge.state').textContent()).includes('Supprimé'), 'entry reads as deleted');
@@ -169,10 +169,12 @@ await test('one button clears every finished entry at once', async () => {
   }
 
   await page.goto(`${BASE}/secrets.php`);
-  const sweep = page.locator('form.sweep button');
-  assertTrue((await sweep.textContent()).includes("Vider l'historique"), 'the sweep is offered');
+  const sweep = page.locator('button[command="show-modal"][commandfor="clear"]');
+  assertTrue((await sweep.textContent()).includes('Vider l’historique'), 'the sweep is offered');
   await sweep.click();
-  await page.waitForURL(/secrets\.php\?done=cleared/);
+  assertTrue((await page.textContent('#clear-text')).includes('journal de leurs accès'), 'asked first');
+  await page.click('#clear .danger');
+  await page.waitForSelector('#notice');
 
   const notice = await page.locator('#notice').textContent();
   assertTrue(notice.includes('retirées'), `the sweep says what it took (got: ${notice})`);
@@ -180,7 +182,7 @@ await test('one button clears every finished entry at once', async () => {
     assertEq(0, await page.locator('article.secret').filter({ hasText: id }).count(), `${id} swept`);
   }
   assertEq(1, await page.locator('article.secret').filter({ hasText: live }).count(), 'the live secret stays');
-  assertEq(0, await page.locator('form.sweep').count(), 'nothing left to sweep, no button');
+  assertEq(0, await page.locator('button[command="show-modal"][commandfor="clear"]').count(), 'nothing left to sweep, no button');
 });
 
 await test('dates are shown in the reader\'s own timezone', async () => {
@@ -211,6 +213,6 @@ await test('an entry can be removed from the history once the secret is gone', a
   const target = page.locator('article.secret').filter({ hasText: id }).first();
   await target.locator('summary').click();
   await target.locator('button').click();
-  await page.waitForURL('**/secrets.php?done=forgotten');
+  await page.waitForSelector('#notice');
   assertEq(0, await page.locator('article.secret').filter({ hasText: id }).count(), 'entry gone from the list');
 });

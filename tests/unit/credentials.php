@@ -16,7 +16,7 @@ test('a name that could not be typed again is refused', function () {
     foreach (['alice', 'Zoé Dupont', 'a@b.example'] as $name) {
         assert_true(valid_username($name), $name);
     }
-    foreach (['', ' alice', "ali\nce", str_repeat('a', 191), "\xff"] as $name) {
+    foreach (['', ' alice', "ali\nce", str_repeat('a', 191), "\xff", 'svc:ci', "alice\n"] as $name) {
         assert_true(!valid_username($name), json_encode($name, JSON_INVALID_UTF8_SUBSTITUTE));
     }
 });

@@ -23,7 +23,6 @@ function health_facts(): array
         'document_root' => $root === '' ? '' : (string) realpath($root),
         'project_root'  => (string) realpath(dirname(__DIR__)),
         'writable'      => $writable,
-        'schema'        => schema_ready(db()),
         'post_max'      => ini_bytes((string) ini_get('post_max_size')),
         'max_size'      => (int) config()['max_size'],
         'cron'          => last_milestone('purge_cron'),
@@ -91,8 +90,7 @@ function health_checks(array $f): array
     return [
         'https'    => $https,
         'root'     => $exposed ? $verdict('error', 'root_exposed') : $verdict('ok', 'root_ok'),
-        'database' => !$f['writable'] ? $verdict('error', 'database_readonly')
-            : ($f['schema'] ? $verdict('ok', 'database_ok') : $verdict('error', 'database_schema')),
+        'database' => $f['writable'] ? $verdict('ok', 'database_ok') : $verdict('error', 'database_readonly'),
         'proxy'    => $proxy,
         'size'     => $f['post_max'] > 0 && $f['post_max'] < $f['max_size']
             ? $verdict('warn', 'size_capped')

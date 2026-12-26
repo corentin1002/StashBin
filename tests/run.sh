@@ -97,9 +97,7 @@ if [[ $database == mariadb ]]; then
 fi
 
 php_tag() {
-    local v=$1 s=$2 base
-    [[ $v == 8.6 ]] && base=8.6-rc || base=$v
-    [[ $s == apache ]] && echo "${base}-apache" || echo "${base}-fpm"
+    [[ $2 == apache ]] && echo "$1-apache" || echo "$1-fpm"
 }
 
 # Starts the database server, once per run, and waits until it answers. The
@@ -243,7 +241,7 @@ record() {
     [[ $2 == OK ]] || failed=1
 }
 
-info "${BOLD}Jeu de test StashBin${OFF}"
+info "${BOLD}StashBin test set${OFF}"
 
 if (( matrix )); then
     info "PHP suites on all eight combinations ($database), browser tests on $REF_VERSION/$REF_SERVER."

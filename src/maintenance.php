@@ -2,7 +2,7 @@
 // What has to happen with time passing, whether a visit or cron asks for it.
 declare(strict_types=1);
 
-// Retires expired secrets (called on every creation and by bin/purge.php). They stop
+// Retires expired secrets (on creations, visits to the inventory, and by bin/purge.php). They stop
 // being readable the moment they expire, wherever they are read from: this only
 // decides what is left behind. Returns how many were wiped.
 function purge_expired(): int

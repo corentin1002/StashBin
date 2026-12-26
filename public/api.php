@@ -10,7 +10,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 // --- Reading (public) -------------------------------------------------------
 if ($method === 'GET') {
     $id = field($_GET, 'id');
-    if (!preg_match('/^[A-Za-z0-9_-]{8,32}$/', $id)) {
+    if (!preg_match('/^[A-Za-z0-9_-]{8,32}$/D', $id)) {
         json_error(400, 'invalid_id');
     }
 
@@ -48,9 +48,10 @@ if ($method === 'GET') {
     }
 
     // Metadata probe: lets a confirmation be shown before a read-once paste is
-    // consumed.
+    // consumed, and say that a password will be asked for: whoever does not have
+    // it at hand would lose the secret.
     if (isset($_GET['meta'])) {
-        json_out(200, ['burn' => (bool) $paste['burn']]);
+        json_out(200, ['burn' => (bool) $paste['burn'], 'pwd' => (bool) $paste['pwd']]);
     }
 
     // Claimed before it is served, never after: the payload below was read

@@ -157,7 +157,9 @@ test('signing in is not a failure, and forgives none', function () use ($base, $
     // Otherwise anyone with an account of their own could reset the count
     // between two guesses at somebody else's.
     $forgive();
-    (new Http($base))->attemptLogin('somebody-else', 'wrong');
+    $page = (new Http($base))->attemptLogin('somebody-else', 'wrong')->body;
+    assert_contains('value="somebody-else"', $page, 'the name does not have to be typed again');
+    assert_not_contains('value="wrong"', $page, 'the password does');
     $before = (int) db()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn();
     assert_eq(302, (new Http($base))->attemptLogin($user, $pass)->status, 'signed in');
     assert_eq($before, (int) db()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn(), 'the count did not move');

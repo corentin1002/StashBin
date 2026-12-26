@@ -26,15 +26,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // session left open must not be enough to take the account over, nor a
     // place to guess at leisure.
     if ($outcome === null) {
-        $attempt = claim_login_attempt($user['username'], client_ip());
-        if ($attempt === null) {
+        $account = sign_in($user['username'], field($_POST, 'current'));
+        if ($account === false) {
             http_response_code(429);
-            header('Retry-After: ' . login_window());
             $outcome = 'throttled';
-        } elseif (($account = verify_credentials($user['username'], field($_POST, 'current'))) === null) {
+        } elseif ($account === null) {
             $outcome = 'password_wrong';
         } else {
-            release_login_attempt($attempt);
             // Every other session of this account closes; this one is opened
             // again under the new password.
             $account = ['pass_hash' => set_password((int) $user['id'], $new)] + $account;
@@ -42,13 +40,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (field($_COOKIE, remember_cookie()) !== '') {
                 remember_login($account);
             }
-            header('Location: account.php?done=changed' . lang_param('&'));
-            exit;
+            leave_notice('account', 'account.changed');
         }
     }
 }
 $minutes = ['minutes' => (int) ceil(login_window() / 60)];
 $csrf = csrf_token();
+$notice = take_notice('account');
 ?>
 <?= page_start('account.page_title', $user, 'account', 'narrow') ?>
   <div>
@@ -58,9 +56,8 @@ $csrf = csrf_token();
 
   <?php if ($outcome !== null): ?>
   <p class="error" id="outcome" role="alert"><?= e(t('account.' . $outcome, $minutes)) ?></p>
-  <?php elseif (field($_GET, 'done') === 'changed'): ?>
-  <p class="ok" id="outcome" role="status"><?= e(t('account.changed')) ?></p>
   <?php endif; ?>
+<?= notice_line($notice) ?>
 
   <form method="post" action="account.php<?= e(lang_param()) ?>" class="card stack">
     <h2><?= e(t('account.change_heading')) ?></h2>

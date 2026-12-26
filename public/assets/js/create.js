@@ -2,7 +2,7 @@
 import { nameReveal } from './common.js';
 import { canDecrypt, encryptText } from './crypto.js';
 import { hide, setText, show } from './dom.js';
-import { apiError, t } from './i18n.js';
+import { request, t } from './i18n.js';
 import { offerLanguages } from './languages.js';
 
 const createForm = document.getElementById('create-form');
@@ -22,9 +22,10 @@ function chosenInstant() {
   return Math.floor(new Date(`${expireDate.value}T${expireTime.value}`).getTime() / 1000);
 }
 
-/** Now, rounded up to the next whole minute — the fields have no seconds. */
+/** Between one and two minutes from now: the fields have no seconds, and what is
+ *  offered must still be ahead once the form is sent. */
 function nextMinute() {
-  const d = new Date(Date.now() + 60000);
+  const d = new Date(Date.now() + 120000);
   d.setSeconds(0, 0);
   return d;
 }
@@ -84,7 +85,7 @@ createForm.addEventListener('submit', async (ev) => {
     const password = document.getElementById('password').value;
     const { urlKey, payload } = await encryptText(text, password);
 
-    const res = await fetch('api.php', {
+    const data = await request('api.php', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -97,8 +98,6 @@ createForm.addEventListener('submit', async (ev) => {
         burn: document.getElementById('burn').checked,
       }),
     });
-    const data = await res.json();
-    if (!res.ok) throw apiError(data);
 
     const base = new URL('view.php', window.location.href);
     document.getElementById('share-link').value =
@@ -113,7 +112,8 @@ createForm.addEventListener('submit', async (ev) => {
     // starts over from the top, and a screen reader says nothing.
     document.getElementById('created').focus();
   } catch (err) {
-    setText('create-error', t('create_failed', { error: err.message }));
+    const expired = err.code === 'unauthorized' || err.code === 'bad_csrf';
+    setText('create-error', expired ? t('session_expired') : t('create_failed', { error: err.message }));
     show('create-error');
   } finally {
     btn.disabled = false;

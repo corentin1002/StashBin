@@ -4,7 +4,10 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 security_headers();
 language_headers();
-require_login();
+// The address keeps its token through signing in only if it is opened again.
+if (!is_authorized()) {
+    leave_notice('login', 'delete.sign_in_first', refused: true);
+}
 
 // Before any output: see index.php.
 $csrf = csrf_token();
@@ -21,11 +24,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     http_response_code(['deleted' => 200, 'not_found' => 404][$outcome] ?? 403);
 }
 ?>
-<?= page_start('delete.page_title', width: 'reading', languages: $outcome === null) ?>
+<?= page_start('delete.page_title', current_user(), width: 'reading', languages: $outcome === null) ?>
   <h1><?= e(t('delete.heading')) ?></h1>
 
   <?php if ($outcome !== null): ?>
-  <p class="<?= $outcome === 'deleted' ? 'ok' : 'error' ?>" id="delete-outcome"><?= e(t('delete.' . $outcome)) ?></p>
+  <p class="<?= $outcome === 'deleted' ? 'ok' : 'error' ?>" id="delete-outcome" role="status"><?= e(t('delete.' . $outcome)) ?></p>
   <?php else: ?>
   <p class="warn"><?= e(t('delete.warning')) ?></p>
   <pre><?= e($id) ?></pre>
@@ -39,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <input type="hidden" name="id" value="<?= e($id) ?>">
     <input type="hidden" name="token">
-    <p class="error hidden" id="delete-error" data-hash-error></p>
+    <p class="error hidden" id="delete-error" data-hash-error role="alert"></p>
     <div class="actions">
       <button type="submit" id="delete-btn" class="danger wide" disabled><?= e(t('delete.confirm')) ?></button>
     </div>

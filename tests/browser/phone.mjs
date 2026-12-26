@@ -99,6 +99,7 @@ await removal.goto(guarded.remove);
 
 const status = await phone.newPage();
 await status.goto(`${BASE}/admin.php`);
+await status.evaluate(() => document.querySelectorAll('main details').forEach((d) => { d.open = true; }));
 const accounts = await phone.newPage();
 await accounts.goto(`${BASE}/users.php`);
 const links = await phone.newPage();
@@ -183,6 +184,24 @@ await test('who opened a secret can be read without scrolling sideways', async (
   }));
   assertTrue(cells.length >= 4, 'an access is listed');
   assertTrue(cells.every(Boolean), 'date, outcome, address and browser all on screen');
+});
+
+await test('the health page reads down the screen: level beside its check, settings in full', async () => {
+  const seen = await status.evaluate(() => {
+    const box = (el) => el.getBoundingClientRect();
+    const settings = document.querySelector('.scroller:has(#settings)');
+    return {
+      apart: [...document.querySelectorAll('.check')]
+        .filter((c) => box(c.querySelector('.badge')).top >= box(c.querySelector('strong')).bottom
+          || box(c.querySelector('.badge')).bottom <= box(c.querySelector('strong')).top)
+        .map((c) => c.dataset.check),
+      looks: ['ok', 'warn'].map((level) => getComputedStyle(document.querySelector(`.check[data-level="${level}"] .badge`)).backgroundColor),
+      hidden: settings.scrollWidth - settings.clientWidth,
+    };
+  });
+  assertEq('', seen.apart.join(', '), 'levels away from the name they judge');
+  assertTrue(seen.looks[0] !== seen.looks[1] && seen.looks[0] !== 'rgba(0, 0, 0, 0)', `what works has its own colour (${seen.looks})`);
+  assertEq(0, seen.hidden, 'pixels of the settings out of sight');
 });
 
 await test('the complete journey goes through with taps alone', async () => {

@@ -91,13 +91,12 @@ $here = (request_is_https() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST']
 
   <?php if ($path !== null): ?>
   <section id="invitation" class="card">
-    <label><?= e(t('users.invitation_link', $notice['vars'])) ?>
-      <div class="copy-row">
-        <input type="text" id="invitation-link" name="link" form="send-invitation" readonly value="<?= e($here . $path) ?>" data-path="<?= e($path) ?>">
-        <button type="button" class="copy" data-copy="invitation-link"><?= e(t('create.copy')) ?></button>
-        <button type="button" class="share quiet hidden" data-share="invitation-link"><?= e(t('create.share')) ?></button>
-      </div>
-    </label>
+    <label for="invitation-link"><?= e(t('users.invitation_link', $notice['vars'])) ?></label>
+    <div class="copy-row">
+      <input type="text" id="invitation-link" name="link" form="send-invitation" readonly value="<?= e($here . $path) ?>" data-path="<?= e($path) ?>">
+      <button type="button" class="copy" data-copy="invitation-link"><?= e(t('create.copy')) ?></button>
+      <button type="button" class="share quiet hidden" data-share="invitation-link"><?= e(t('create.share')) ?></button>
+    </div>
     <p class="muted"><?= e(t('users.invitation_note', ['hours' => invitation_hours()])) ?></p>
     <?php if (mail_sender(config()) !== null): ?>
     <form method="post" action="invitations.php<?= e(lang_param()) ?>" id="send-invitation" class="stack">

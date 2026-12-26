@@ -6,7 +6,7 @@ import './languages.js';
 
 const form = document.querySelector('form[data-hash-token]');
 if (form) {
-  const token = decodeURIComponent(window.location.hash.slice(1));
+  const token = window.location.hash.slice(1);
   if (token) {
     form.elements.token.value = token;
     form.querySelector('button').disabled = false;

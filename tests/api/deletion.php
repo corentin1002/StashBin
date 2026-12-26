@@ -47,6 +47,8 @@ test('a deletion without the CSRF token is refused (403)', function () use ($htt
 test('an anonymous visitor holding the right token is sent to the sign-in page', function () use ($http, $token, $base) {
     $d = $http->createSecret([], $token)->json();
     $anon = new Http($base);
+    $anon->get('/delete.php?id=' . $d['id']);
+    assert_contains('rouvrez le lien de suppression', $anon->get('/login.php')->body, 'told to come back to the link');
     foreach ([$anon->get('/delete.php?id=' . $d['id']), $anon->deleteByToken($d['id'], $d['delete_token'], 'x')] as $res) {
         assert_eq(302, $res->status, 'redirect to login.php');
         assert_contains('login.php', (string) $res->header('Location'), 'redirect target');
