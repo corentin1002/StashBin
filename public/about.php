@@ -17,6 +17,9 @@ $user = auth_enabled() ? current_user() : null;
       <li><?= e(t('about.encrypted')) ?></li>
       <li><?= e(t(auth_enabled() ? 'about.accounts' : 'about.open')) ?></li>
       <li><?= e(t('about.recorded')) ?></li>
+      <?php if (server_encryption(config())): ?>
+      <li><?= e(t('about.server_encryption')) ?></li>
+      <?php endif; ?>
     </ul>
   </section>
 

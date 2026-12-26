@@ -68,8 +68,7 @@ $csrf = csrf_token();
 $path = isset($notice['token']) ? 'invite.php#' . $notice['token'] : null;
 // Only a fallback: the script rewrites it from the address actually in use,
 // which this server may not know behind a proxy.
-$here = (request_is_https() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '')
-    . rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/')), '/') . '/';
+$here = base_url();
 ?>
 <?= page_start('invitations.page_title', $user, 'admin', languages: $path === null && $asked === null) ?>
   <h1><?= e(t('admin.heading')) ?></h1>

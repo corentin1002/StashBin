@@ -1,0 +1,80 @@
+<?php
+// Secrets the server encrypts for a program: off by default, and leaving nothing.
+declare(strict_types=1);
+
+group('Creation by a program — encrypted by the server');
+
+$asking = static fn (string $address, array $body, array $headers = []): Response
+    => (new Http($address))->post('/api.php', json_encode($body), $headers + [
+        'Authorization' => 'Basic ' . base64_encode("$user:$pass"),
+        'Content-Type' => 'application/json',
+    ]);
+$encrypting = static fn (callable $use) => with_instance(['STASHBIN_SERVER_ENCRYPTION' => '1'], $use);
+
+test('the server refuses to be sent a secret in the clear, unless told otherwise', function () use ($asking, $base) {
+    $res = $asking($base, ['secret' => 'hunter2']);
+    assert_eq(403, $res->status, 'refused by default');
+    assert_eq('encryption_disabled', $res->json()['code'], 'stable code');
+});
+
+test('it encrypts exactly as the browser does', function () {
+    $vector = json_decode((string) file_get_contents(ROOT . '/tests/vector.json'), true);
+    $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
+    assert_eq([$vector['payload'], $vector['urlKey']], encrypt_secret(
+        $vector['text'],
+        $vector['password'],
+        $bytes($vector['urlKey']),
+        $bytes($vector['payload']['salt']),
+        $bytes($vector['payload']['iv'])
+    ), 'same bytes for the same random values');
+});
+
+test('one call gives a link that opens the secret, and nothing of it is kept', function () use ($asking, $encrypting) {
+    $encrypting(static function (string $address) use ($asking): void {
+        $secret = 'MARKER-éà "quoted" ' . bin2hex(random_bytes(8));
+        $res = $asking($address, ['secret' => $secret, 'password' => 'MARKER-shared', 'expire' => '1d', 'burn' => true]);
+        assert_eq(201, $res->status, $res->body);
+        $link = $res->json()['link'];
+        assert_matches('~^' . preg_quote($address, '~') . '/view\.php\?id=[\w-]{16}#[\w-]{43}$~', $link, 'the whole link');
+        [$before, $urlKey] = explode('#', $link);
+        $id = substr($before, -16);
+
+        $row = find_paste($id);
+        assert_not_contains('MARKER', json_encode($row), 'no text in the database');
+        assert_not_contains($urlKey, json_encode($row), 'nor the key');
+        assert_eq([1, 1], [(int) $row['burn'], (int) $row['pwd']], 'its options are kept');
+        assert_true(abs($row['expires'] - time() - 86400) < 30, 'and its lifetime');
+        $places = [sys_get_temp_dir(), dirname((string) (getenv('STASHBIN_DB') ?: '/var/lib/stashbin/x'))];
+        exec('grep -rlaF -e MARKER- -e ' . escapeshellarg($urlKey) . ' ' . implode(' ', array_map('escapeshellarg', $places)) . ' 2>/dev/null', $found);
+        assert_eq([], $found, 'nothing on the disk');
+
+        $payload = json_decode($row['payload'], true);
+        $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
+        $key = hash_pbkdf2('sha256', $bytes($urlKey) . 'MARKER-shared', $bytes($payload['salt']), $payload['iter'], 32, true);
+        $sealed = $bytes($payload['ct']);
+        assert_eq($secret, openssl_decrypt(
+            substr($sealed, 0, -16), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $bytes($payload['iv']), substr($sealed, -16)
+        ), 'the text, to the byte');
+    });
+});
+
+test('what cannot be encrypted without a trace, or at all, is refused', function () use ($asking, $encrypting) {
+    $encrypting(static function (string $address) use ($asking): void {
+        $size = CLEAR_REQUEST_MAX - strlen(json_encode(['secret' => '']));
+        assert_eq(201, $asking($address, ['secret' => str_repeat('a', $size)])->status, 'at the limit');
+        assert_eq(413, $asking($address, ['secret' => str_repeat('a', $size + 1)])->status, 'above it, PHP could use a file');
+        foreach ([['secret' => ''], ['secret' => 12], ['secret' => ['x']], ['secret' => 'x', 'password' => 12]] as $body) {
+            assert_eq(400, $asking($address, $body)->status, json_encode($body));
+        }
+        assert_eq(401, $asking($address, ['secret' => 'x'], ['Authorization' => 'Basic ' . base64_encode('nobody:x')])->status, 'an account is still required');
+    });
+    db()->exec('DELETE FROM login_attempts');
+});
+
+test('our own pages can never send a secret in the clear', function () use ($encrypting, $user, $pass) {
+    $encrypting(static function (string $address) use ($user, $pass): void {
+        $http = new Http($address);
+        $token = $http->login($user, $pass);
+        assert_eq(400, $http->createSecret(['raw' => ['secret' => 'x']], $token)->status, 'a session is not a program');
+    });
+});

@@ -11,6 +11,7 @@
 //   STASHBIN_LOCALE  fallback language
 //   STASHBIN_TRUST_PROXY   same spelling as STASHBIN_AUTH
 //   STASHBIN_MAIL_FROM     sender of the invitations
+//   STASHBIN_SERVER_ENCRYPTION   "1", "true", "on" or "yes" allow it
 //
 //   STASHBIN_DB_DRIVER, _HOST, _PORT, _NAME, _USER, _PASS, _SOCKET, _CHARSET
 //                    the "db" setting below, one connection detail per
@@ -51,6 +52,13 @@ return [
     // happens in the browser and the server still reads nothing. Only the
     // literal false does this: any other value keeps the door shut.
     'auth' => true,
+
+    // Whether a program calling the API may send a secret in the clear, for the
+    // server to encrypt. It makes for a plain curl command, at a price: the
+    // server sees that secret go by. It keeps neither the text nor the key, but
+    // whoever controls the server could read it on its way. Secrets created
+    // from the site are not concerned. Only the literal true allows it.
+    'server_encryption' => false,
 
     // Maximum size of the encrypted payload accepted (in bytes).
     'max_size' => 2 * 1024 * 1024,
@@ -120,8 +128,8 @@ return [
     // a file there, without touching the code.
     //
     // Not to be confused with src/lang/fr.php, which remains the reference
-    // file: it is the one an incomplete translation borrows its missing
-    // strings from, whatever value is set here.
+    // file: what an incomplete translation lacks is taken from the
+    // language set here, then from that file.
     'default_locale' => 'en',
 
     // Name of the session cookie.

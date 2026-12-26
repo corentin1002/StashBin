@@ -20,13 +20,13 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 - **Le moteur de stockage est interchangeable, la promesse ne l'est pas.** SQLite par défaut, MariaDB si on le configure ; dans les deux cas le serveur ne stocke qu'un payload opaque, les identifiants restent sensibles à la casse (collation binaire imposée à la création des tables — sous une collation qui ignore la casse, `aB3` et `Ab3` deviennent le même secret, donc un lecteur reçoit le chiffré d'un autre), et StashBin crée ses tables, jamais la base.
 - **Le document root est `public/`.** Le reste du dépôt ne doit jamais être servi.
 - **L'application installée n'a pas de service worker, et n'est pas une cible de partage.** Le premier serait un endroit où garder un secret ; la seconde enverrait le texte en clair au serveur. `manifest.php` suffit à l'installation.
-- **L'API ne crée que des secrets, et ne reçoit jamais de texte en clair.** Un programme s'identifie en HTTP Basic par `sign_in()`, le même chemin et le même compte d'échecs que le formulaire. Il se reconnaît à l'absence de `X-CSRF-Token`, et doit annoncer du JSON : c'est ce qui remplace le jeton CSRF, un navigateur n'en envoyant pas à un autre site sans le lui demander. Le format de `clients/stash.php` et celui de `crypto.js` sont tenus ensemble par `tests/vector.json`.
+- **L'API ne crée que des secrets, et ne reçoit de texte en clair que si on l'y autorise.** Dérogation explicite et assumée au premier invariant : `'server_encryption' => true` (défaut livré `false`, et qui doit le rester) laisse un programme envoyer `secret`, que le serveur chiffre par `encrypt_secret()` puis oublie. Ni le texte ni la clé ne s'écrivent nulle part, pas même dans un fichier temporaire : d'où le plafond de 8 Kio, sous le seuil où PHP déverse un corps de requête sur le disque. Le chemin est fermé aux sessions : nos pages chiffrent toujours elles-mêmes. Un programme s'identifie en HTTP Basic par `sign_in()`, le même chemin et le même compte d'échecs que le formulaire. Il se reconnaît à l'absence de `X-CSRF-Token`, et doit annoncer du JSON : c'est ce qui remplace le jeton CSRF, un navigateur n'en envoyant pas à un autre site sans le lui demander. Le format de `clients/stash.php` et celui de `crypto.js` sont tenus ensemble par `tests/vector.json`.
 - **HTTPS est une condition de fonctionnement, pas un durcissement.** `crypto.subtle` n'existe que dans un contexte sécurisé (HTTPS ou origine loopback) : servi en HTTP simple sur un nom d'hôte ordinaire, StashBin ne peut rien chiffrer du tout.
 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 468 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 475 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB
 ./tests/run.sh --matrix           # suites PHP sur les huit combinaisons version × serveur
@@ -113,6 +113,7 @@ src/database.php    connexion, schéma, fragments    src/response.php    en-têt
 src/session.php     session, droits, CSRF           src/html.php        échappement, squelette de page
 src/credentials.php mots de passe, invitations      src/i18n.php        langue
 src/accounts.php    comptes                         src/inventory.php   secrets d'un créateur
+src/encryption.php  chiffrement pour un programme
 src/pastes.php      vie d'un secret                 src/maintenance.php purge, cron
 src/health.php      contrôles de santé              src/mail.php        envoi d'une invitation
 src/db/             un fichier par moteur offert ; sqlite.php documente le contrat

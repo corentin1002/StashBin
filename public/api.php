@@ -109,12 +109,28 @@ if ($method === 'POST') {
         json_error(413, 'too_large');
     }
     $body = json_decode($raw, true);
+
+    // A program may leave the encryption to us, where that is allowed. The key
+    // is then handed back in the link, and forgotten with the text.
+    $urlKey = null;
+    if ($credentials !== null && is_array($body) && isset($body['secret'])) {
+        if (!server_encryption(config())) {
+            json_error(403, 'encryption_disabled');
+        }
+        if (strlen($raw) > CLEAR_REQUEST_MAX) {
+            json_error(413, 'too_large');
+        }
+        $password = $body['password'] ?? '';
+        if (!is_string($body['secret']) || $body['secret'] === '' || !is_string($password)) {
+            json_error(400, 'bad_request');
+        }
+        [$body['payload'], $urlKey] = encrypt_secret($body['secret'], $password);
+    }
     if (!is_array($body) || !isset($body['payload']) || !is_array($body['payload'])) {
         json_error(400, 'bad_request');
     }
 
-    // The payload is opaque to the server (encrypted client-side); we only
-    // check that it has the expected shape.
+    // The payload is opaque to us; we only check that it has the expected shape.
     $payload = $body['payload'];
     foreach (['v', 'iv', 'salt', 'iter', 'pwd', 'ct'] as $field) {
         if (!array_key_exists($field, $payload)) {
@@ -160,7 +176,8 @@ if ($method === 'POST') {
         // describes the content, not even a label.
         owner: $user === null ? null : (int) $user['id'],
     );
-    json_out(201, ['id' => $id, 'delete_token' => $deleteToken]);
+    json_out(201, ['id' => $id, 'delete_token' => $deleteToken]
+        + ($urlKey === null ? [] : ['link' => base_url() . "view.php?id=$id#$urlKey"]));
 }
 
 json_error(405, 'method_not_allowed');
