@@ -220,6 +220,42 @@ await test('each copy button copies what it stands beside', async () => {
   await own.close();
 });
 
+await test('a link is handed to an application where the system offers it, and only there', async () => {
+  const link = page.locator('[data-share="share-link"]');
+  await createSecret(page, { text: 'sans menu de partage' });
+  assertTrue(!(await link.isVisible()), 'no button that would do nothing');
+
+  const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
+  const p = await own.newPage();
+  await p.addInitScript(() => {
+    navigator.share = (data) => {
+      globalThis.shared = data;
+      return globalThis.refusal ? Promise.reject(new DOMException('', globalThis.refusal)) : Promise.resolve();
+    };
+  });
+  await login(p);
+  const { share } = await createSecret(p, { text: 'à partager' });
+  const button = p.locator('[data-share="share-link"]');
+  await button.click();
+  assertEq(JSON.stringify({ url: share }), JSON.stringify(await p.evaluate(() => globalThis.shared)), 'the whole link, key included, and nothing else');
+  assertEq(0, await p.locator('[data-share="delete-link"]').count(), 'the deletion link is not for sharing');
+
+  await p.evaluate(() => { globalThis.refusal = 'AbortError'; });
+  await button.click();
+  assertEq('Partager…', await button.textContent(), 'closing the menu is not a failure');
+  await p.evaluate(() => { globalThis.refusal = 'NotAllowedError'; });
+  await button.click();
+  await p.waitForFunction(() => document.querySelector('[data-share="share-link"]').textContent.includes('Échec'));
+  assertEq(share, await p.evaluate(() => getSelection().toString()), 'the link is left selected');
+
+  await p.goto(`${BASE}/invitations.php`);
+  await p.fill('#create-user input[name="username"]', 'browser-shared');
+  await p.click('#create-user button');
+  await p.click('[data-share="invitation-link"]');
+  assertEq(await p.inputValue('#invitation-link'), (await p.evaluate(() => globalThis.shared)).url, 'an invitation too');
+  await own.close();
+});
+
 await test('a copy the browser refuses is reported, with the text selected', async () => {
   const p = await context.newPage();
   await p.addInitScript(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('refused')); });

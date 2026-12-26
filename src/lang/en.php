@@ -29,6 +29,7 @@ return [
     'create.delete_link'         => 'Deletion link',
     'create.delete_link_auth'    => 'Deletion link (requires being signed in)',
     'create.copy'                => 'Copy',
+    'create.share'               => 'Share…',
     'create.another'             => 'Create another secret',
 
     // --- Lifetimes ----------------------------------------------------------

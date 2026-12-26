@@ -109,6 +109,7 @@ $expirations = config()['expirations'];
       <div class="copy-row">
         <input type="text" id="share-link" readonly>
         <button type="button" class="copy" data-copy="share-link"><?= e(t('create.copy')) ?></button>
+        <button type="button" class="share quiet hidden" data-share="share-link"><?= e(t('create.share')) ?></button>
       </div>
     </label>
     <label><?= e(t(auth_enabled() ? 'create.delete_link_auth' : 'create.delete_link')) ?>

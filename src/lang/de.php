@@ -28,6 +28,7 @@ return [
     'create.delete_link'         => 'Link zum Löschen',
     'create.delete_link_auth'    => 'Link zum Löschen (Anmeldung erforderlich)',
     'create.copy'                => 'Kopieren',
+    'create.share'               => 'Teilen…',
     'create.another'             => 'Weiteres Geheimnis erstellen',
 
     // --- Lifetimes ----------------------------------------------------------

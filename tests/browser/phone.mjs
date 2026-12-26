@@ -24,6 +24,8 @@ const phone = await browser.newContext({
   isMobile: true,
   hasTouch: true,
 });
+// Chromium has no sharing menu on Linux, a phone does: its button takes room.
+await phone.addInitScript(() => { navigator.share = () => Promise.resolve(); });
 
 /** How far the page sticks out of the viewport, and what sticks out. */
 function sideways(p) {
