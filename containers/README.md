@@ -43,6 +43,7 @@ A `stashbin-db` container is started on a network of its own, and the instance i
 |---|---|
 | `up [version] [server]` | Builds and starts. Default: `8.4 apache` (`DB=mariadb` for a database server) |
 | `user add\|passwd\|del <name>` | Manages the accounts of the running instance |
+| `user promote\|demote\|disable\|enable <name>` | The same, for its rights |
 | `user list` | Lists the accounts |
 | `logs [-f]` | Container logs |
 | `down` | Stops the instance |
@@ -62,7 +63,7 @@ A `stashbin-db` container is started on a network of its own, and the instance i
 ./containers/stashbin.sh test 8.5 8.6  # only those versions
 ```
 
-For each combination the script builds the image, starts the stack and replays a real journey against the web server — sign-in with a CSRF token, creating a secret, reading it back, burn after reading, rejecting an invalid identifier, serving static files, and checking that `config.php` and `src/` are not exposed outside `public/`. It ends with a summary table and exits with an error if anything fails.
+For each combination the script builds the image, starts the stack and replays a real journey against the web server — sign-in with a CSRF token, creating a secret, reading it back, burn after reading, rejecting an invalid identifier, serving static files, and checking that `config.php` and `src/` are out of reach. It ends with a summary table and exits with an error if anything fails.
 
 ```
   8.4  apache  OK (8.4.24)
@@ -80,7 +81,7 @@ The journey matches the API's **error codes**, never its messages: those are tra
 ./containers/stashbin.sh clean --all  # + the php:* base images downloaded
 ```
 
-`clean` only touches what the test bench made: the `stashbin-test` and `stashbin-selftest` containers, the `stashbin-test-data` and `stashbin-selftest-data` volumes, and the `stashbin:<version>-<server>` images. A volume or an image you created elsewhere is never affected. The command announces every real removal and answers "Nothing to clean up" when there is nothing to do, so it can be run again safely.
+`clean` only touches what the test bench made: the `stashbin-test`, `stashbin-selftest` and `stashbin-db` containers, their volumes, the `stashbin-net` network, and the `stashbin:<version>-<server>` images. A volume or an image you created elsewhere is never affected. The command announces every real removal and answers "Nothing to clean up" when there is nothing to do, so it can be run again safely.
 
 `--all` adds the official `php:<version>-apache` and `php:<version>-fpm` tags the bench downloads itself. This is not an expensive thing to undo: podman keeps the shared layers, and a subsequent `up` rebuilds in seconds.
 
@@ -101,7 +102,7 @@ TEST_PORT=9099 ./containers/stashbin.sh test
 
 **`DB`.** `DB=mariadb` starts a MariaDB server beside the instance (default: `sqlite`, which needs nothing). It applies to `test` as well, which then replays the whole journey against it.
 
-**PHP 8.6 is not out** (final expected on 19 November 2026): `up 8.6` uses the `php:8.6-rc` image. The script does the translation, there is nothing to adjust.
+**Base images.** Podman keeps the `php:*` images it already has. `clean --all`, then `up`, fetches the latest release of each version.
 
 ## The two images
 

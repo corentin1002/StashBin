@@ -24,9 +24,11 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 function prompt_password(string $label): string
 {
     fwrite(STDOUT, $label . ': ');
-    shell_exec('stty -echo 2>/dev/null');
+    // Hosts that disable the function show the password as it is typed.
+    $echo = static fn (string $mode) => function_exists('shell_exec') && shell_exec("stty $mode 2>/dev/null");
+    $echo('-echo');
     $password = rtrim((string) fgets(STDIN), "\n");
-    shell_exec('stty echo 2>/dev/null');
+    $echo('echo');
     fwrite(STDOUT, "\n");
     $problem = password_problem($password);
     if ($problem !== null) {
@@ -52,7 +54,12 @@ function account_id(string $username): int
 }
 
 $command = $argv[1] ?? 'help';
-$username = $argv[2] ?? null;
+$username = trim($argv[2] ?? '');
+
+if (!isset($argv[2]) && in_array($command, ['add', 'passwd', 'del', 'promote', 'demote', 'disable', 'enable'], true)) {
+    fwrite(STDERR, "Usage: php bin/user.php $command <user>\n");
+    exit(1);
+}
 
 // Accounts stay manageable on an open instance, but serve no purpose there:
 // saying so saves wondering why no sign-in is ever asked for.
@@ -62,22 +69,12 @@ if (!auth_enabled() && in_array($command, ['add', 'passwd', 'del', 'promote', 'd
 
 switch ($command) {
     case 'add':
-        if (!$username) {
-            fwrite(STDERR, "Usage: php bin/user.php add <user>\n");
-            exit(1);
-        }
-        $username = trim($username);
         if (!valid_username($username)) {
-            fwrite(STDERR, "This name is empty, too long, or contains control characters.\n");
+            fwrite(STDERR, "This name is empty, too long, or contains control characters or a colon.\n");
             exit(1);
         }
         $password = prompt_password("Password for \"$username\"");
-        try {
-            $id = create_account($username, password_hash($password, PASSWORD_DEFAULT));
-        } catch (PDOException $e) {
-            fwrite(STDERR, "The account could not be created: {$e->getMessage()}\n");
-            exit(1);
-        }
+        $id = create_account($username, password_hash($password, PASSWORD_DEFAULT));
         if ($id === null) {
             fwrite(STDERR, "User \"$username\" already exists.\n");
             exit(1);
@@ -86,34 +83,19 @@ switch ($command) {
         break;
 
     case 'passwd':
-        if (!$username) {
-            fwrite(STDERR, "Usage: php bin/user.php passwd <user>\n");
-            exit(1);
-        }
         $id = account_id($username);
         set_password($id, prompt_password("New password for \"$username\""));
         echo "Password for \"$username\" updated.\n";
         break;
 
     case 'del':
-        if (!$username) {
-            fwrite(STDERR, "Usage: php bin/user.php del <user>\n");
-            exit(1);
-        }
-        change_account(account_id($username), 'delete');
-        echo "User \"$username\" deleted.\n";
-        break;
-
     case 'promote':
     case 'demote':
     case 'disable':
     case 'enable':
-        if (!$username) {
-            fwrite(STDERR, "Usage: php bin/user.php $command <user>\n");
-            exit(1);
-        }
-        change_account(account_id($username), $command);
+        change_account(account_id($username), $command === 'del' ? 'delete' : $command);
         $done = [
+            'del'     => 'is deleted',
             'promote' => 'is now an administrator',
             'demote'  => 'is no longer an administrator',
             'disable' => 'is disabled',

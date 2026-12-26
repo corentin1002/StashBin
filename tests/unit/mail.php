@@ -14,6 +14,17 @@ test('no email is sent until a valid sender is configured', function () {
     assert_eq('a@example.org', mail_sender(['mail_from' => ' a@example.org ']), 'once it is');
 });
 
+test('a host that disables mail() is a refusal, not a crash', function () {
+    $code = 'require $argv[1]; var_dump(send_mail("a@example.org", "b@example.org", ["subject" => "s", "text" => "t", "html" => "h"]));';
+    $process = proc_open(
+        [PHP_BINARY, '-d', 'disable_functions=mail', '-r', $code, '--', ROOT . '/src/bootstrap.php'],
+        [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
+        $pipes
+    );
+    assert_eq('bool(false)', trim((string) stream_get_contents($pipes[1])), 'refused');
+    assert_eq(0, proc_close($process), 'and the page goes on to show the link');
+});
+
 test('one address is accepted, never a list or a smuggled header', function () {
     assert_true(valid_email('someone+tag@example.org'), 'an ordinary one');
     foreach (['', 'a@example.org, b@example.org', '"a, b"@example.org', "a@example.org\r\nBcc: b@example.org"] as $bad) {

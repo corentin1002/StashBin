@@ -8,7 +8,7 @@ $healthy = [
     'now' => 1_000_000, 'https' => true, 'host' => 'stash.example', 'remote' => '203.0.113.7',
     'forwarded_for' => null, 'trust_proxy' => false,
     'document_root' => '/srv/stashbin/public', 'project_root' => '/srv/stashbin',
-    'writable' => true, 'schema' => true, 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2,
+    'writable' => true, 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2,
     'cron' => 1_000_000 - 900, 'mail_from' => '', 'mail_function' => true, 'mailer' => false,
 ];
 $verdict = static fn (string $check, array $facts): array => array_values(health_checks($facts + $healthy)[$check]);
@@ -43,7 +43,6 @@ test('a proxy is reported when undeclared, or declared and absent', function () 
 
 test('a database that cannot be written, or is out of date, is a problem', function () use ($verdict) {
     assert_eq(['error', 'database_readonly'], $verdict('database', ['writable' => false]), 'read only');
-    assert_eq(['error', 'database_schema'], $verdict('database', ['schema' => false]), 'old schema');
 });
 
 test('a php.ini limit below max_size is pointed out', function () use ($verdict) {

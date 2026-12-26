@@ -22,15 +22,15 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 
 ## What is covered
 
-**457 tests** across five suites, played against SQLite and against MariaDB.
+**468 tests** across five suites, played against SQLite and against MariaDB.
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| `unit.test.php` | 137 | Functions in `src/` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the verdicts of the health page, the expiry instants a creator may choose, language negotiation and dictionaries |
-| `api.test.php` | 110 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, burn after reading and the single reader it is promised to, deletion links, ownership, the access log and the headstones left behind, managing accounts and the health page, refused methods, error codes and the language of the response |
-| `security.test.php` | 86 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, the administration closed to everyone else, invitations that work once, injection, and the fact that choosing a language opens nothing |
+| `unit.test.php` | 139 | Functions in `src/` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the verdicts of the health page, the expiry instants a creator may choose, language negotiation and dictionaries |
+| `api.test.php` | 111 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, burn after reading and the single reader it is promised to, deletion links, ownership, the access log and the headstones left behind, managing accounts and the health page, refused methods, error codes and the language of the response |
+| `security.test.php` | 87 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, the administration closed to everyone else, invitations that work once, injection, and the fact that choosing a language opens nothing |
 | `noauth.test.php` | 26 | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
-| `browser.test.mjs` | 98 | Real Chromium: end-to-end cryptography, complete interface journeys, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the layout on a phone-sized screen, an invitation followed to the end, and what a visitor without JavaScript is told |
+| `browser.test.mjs` | 105 | Real Chromium: end-to-end cryptography, complete interface journeys, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the layout on a phone-sized screen, an invitation followed to the end, and what a visitor without JavaScript is told |
 
 Each suite is a short file that sets the scene, then loads the files of the directory of the same name — `tests/api/reading.php`, `tests/browser/phone.mjs` — one subject each. They share its variables and its instance, and run in the order it lists them: a new file has to be added there.
 
@@ -60,7 +60,7 @@ To test the fallback itself, build a silent client: `new Http($base, language: n
 
 ## Writing a test
 
-The PHP files use `tests/lib.php`, a hundred-line foundation — neither Composer nor PHPUnit, in keeping with the project's stance.
+The PHP files use `tests/lib.php`, a small foundation — neither Composer nor PHPUnit, in keeping with the project's stance.
 
 ```php
 group('What I am checking');
@@ -77,10 +77,8 @@ Available assertions: `assert_true`, `assert_eq`, `assert_contains`, `assert_not
 
 ## Checking that the test set is worth anything
 
-A test set that never fails proves nothing. This one has been validated by mutation: twenty-eight regressions were introduced into the code one at a time, and **all twenty-eight were caught** — CSRF check removed, creation opened to anonymous visitors, read-once secret not destroyed, deletion token stored in the clear, size limit removed, purging disabled, HTML escaping neutralised, CSP weakened, cookie without `HttpOnly`, session not regenerated on sign-in, PBKDF2 iterations lowered to 1,000, URL key reduced to 64 bits, `load_lang()` stripped of its path guard, `?lang=` ignored by negotiation, `Vary: Accept-Language` removed, a key missing from the English translation, an API error stripped of its stable code, JavaScript comparing the error message rather than the code, the previous stylesheet put back (four of the five phone-sized tests fail), the inventory's ownership filter removed, the access log left unwritten, a burned secret deleted outright instead of leaving a headstone, a chosen expiry accepted in the past, its upper bound removed, a single-use secret served before being claimed, the access log's cap bound as text rather than as an integer, the no-store header dropped, and X-Forwarded-For believed without a trusted proxy.
+A test set that never fails proves nothing. This one is validated by mutation: the code is broken in one place — a CSRF check removed, a single-use secret not destroyed, a token stored in the clear, a key missing from a translation — and at least one test has to notice. Every fix and every feature goes through it.
 
-That last one deserves a word: it is exactly the regression the first translation produced. `showError()` rested on `err.message === 'introuvable'`, which stopped working the moment the message could be in English. The contract is now the `code` field, and a browser test checks it.
-
-The fixes that followed the December 2026 audit went through the same exercise: thirty-seven more regressions, one or more per fix. One slipped by at first — a schema never migrated — and what it revealed was worse than itself: a suite that crashed outright exited with `0`, and counted as passed.
+It has caught the tests as well as the code: a suite that crashed outright once exited with `0`, and counted as passed.
 
 It is worth repeating the exercise after adding a feature: break it deliberately and check that at least one test notices.

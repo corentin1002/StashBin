@@ -12,6 +12,13 @@ declare(strict_types=1);
 // reader somebody else's ciphertext. The same goes for account names.
 $table = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin';
 
+// JSON_EXTRACT() returns JSON, so a boolean comes back as the text "true"
+// and never as 1. The payload is whatever its author sent — the browser
+// writes 1 or 0, another client may well write true — and the server keeps
+// it unchanged, so both spellings have to be read as what they mean.
+//
+// The guard is the same as SQLite's, for the same reason: a headstone's
+// payload is the empty string, which is not JSON.
 $jsonBool = static fn (string $column, string $path): string
     => "CASE WHEN JSON_VALID($column)
              THEN JSON_UNQUOTE(JSON_EXTRACT($column, '$path')) IN ('true', '1') END";
@@ -203,15 +210,6 @@ return [
 
         $pdo->query("SELECT RELEASE_LOCK(CONCAT('stashbin:', DATABASE()))")->fetchAll();
     },
-
-    // JSON_EXTRACT() returns JSON, so a boolean comes back as the text "true"
-    // and never as 1. The payload is whatever its author sent — the browser
-    // writes 1 or 0, another client may well write true — and the server keeps
-    // it unchanged, so both spellings have to be read as what they mean.
-    //
-    // The guard is the same as SQLite's, for the same reason: a headstone's
-    // payload is the empty string, which is not JSON.
-    'json_bool' => $jsonBool,
 
     'integer' => static fn (string $expression): string => "CAST($expression AS SIGNED)",
 

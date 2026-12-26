@@ -3,7 +3,7 @@
 import './common.js';
 import { canDecrypt, decryptPayload, isLinkKey } from './crypto.js';
 import { hide, setText, show } from './dom.js';
-import { apiError, t } from './i18n.js';
+import { request, t } from './i18n.js';
 import { offerLanguages } from './languages.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -12,10 +12,8 @@ const urlKey = window.location.hash.slice(1);
 
 async function fetchAndDecrypt() {
   setText('status', t('decrypting'));
-  show('status');
-  const res = await fetch('api.php?id=' + encodeURIComponent(id));
-  const data = await res.json();
-  if (!res.ok) throw apiError(data);
+  document.getElementById('status').className = '';
+  const data = await request('api.php?id=' + encodeURIComponent(id));
   const payload = data.payload;
 
   const tryDecrypt = async (password) => {
@@ -32,6 +30,7 @@ async function fetchAndDecrypt() {
   if (payload.pwd) {
     hide('status');
     show('password-prompt');
+    document.getElementById('paste-password').focus();
     document.getElementById('password-form').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       hide('decrypt-error');
@@ -47,7 +46,11 @@ async function fetchAndDecrypt() {
       show('status');
     }
   } else {
-    await tryDecrypt('');
+    try {
+      await tryDecrypt('');
+    } catch {
+      throw Object.assign(new Error(), { code: 'wrong_key' });
+    }
   }
 }
 
@@ -56,32 +59,36 @@ async function fetchAndDecrypt() {
   // to wait for, and a page that says "Loading…" for ever explains nothing.
   setText('status', t('loading'));
   if (!id || !urlKey) {
-    setText('status', t('missing_key'));
+    fail(t('missing_key'));
     return;
   }
   // Both checks come before any request. Failing after the payload has been
   // fetched would destroy a single-use secret nobody got to read.
   if (!isLinkKey(urlKey)) {
-    setText('status', t('damaged_key'));
+    fail(t('damaged_key'));
     return;
   }
   if (!canDecrypt()) {
-    setText('status', t('insecure_context'));
+    fail(t('insecure_context'));
     return;
   }
   try {
-    const metaRes = await fetch('api.php?id=' + encodeURIComponent(id) + '&meta=1');
-    const meta = await metaRes.json();
-    if (!metaRes.ok) throw apiError(meta);
+    const meta = await request('api.php?id=' + encodeURIComponent(id) + '&meta=1');
 
     if (meta.burn) {
       hide('status');
       show('burn-confirm');
+      if (meta.pwd) show('password-ahead');
       document.getElementById('reveal-btn').addEventListener('click', () => {
         hide('burn-confirm');
         offerLanguages(false);
-        fetchAndDecrypt().catch(showError);
-      }, { once: true });
+        fetchAndDecrypt().catch((err) => {
+          showError(err);
+          // The request may never have arrived: asking again costs nothing, and
+          // says so if the secret is gone.
+          if (err.code === 'network') show('burn-confirm');
+        });
+      });
     } else {
       await fetchAndDecrypt();
     }
@@ -90,11 +97,15 @@ async function fetchAndDecrypt() {
   }
 })();
 
+// What is said in full; anything else is an "Error: ..." line.
+const SAID = { not_found: 'not_found', invalid_id: 'missing_key', wrong_key: 'wrong_key', network: 'network_error' };
+
 function showError(err) {
   hide('password-prompt');
-  setText('status',
-    err.code === 'not_found'
-      ? t('not_found')
-      : t('error', { error: err.message }));
-  show('status');
+  fail(SAID[err.code] ? t(SAID[err.code]) : t('error', { error: err.message }));
+}
+
+function fail(message) {
+  setText('status', message);
+  document.getElementById('status').className = 'error';
 }

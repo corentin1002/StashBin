@@ -19,6 +19,7 @@ language_headers();
     <p class="warn"><?= t_html('view.burn_warning', [
         '{emphasis}' => '<strong>' . e(t('view.burn_emphasis')) . '</strong>',
     ]) ?></p>
+    <p class="hidden" id="password-ahead"><?= e(t('view.password_ahead')) ?></p>
     <div class="actions">
       <button type="button" id="reveal-btn" class="wide"><?= e(t('view.reveal')) ?></button>
     </div>
@@ -28,7 +29,7 @@ language_headers();
     <form id="password-form" class="stack">
       <p><?= e(t('view.password_required')) ?></p>
       <label><?= e(t('view.password_label')) ?>
-        <input type="password" id="paste-password" required autofocus>
+        <input type="password" id="paste-password" required autocomplete="off">
       </label>
       <p class="error hidden" id="decrypt-error" role="alert"></p>
       <div class="actions">

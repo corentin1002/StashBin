@@ -112,7 +112,7 @@ await test('a link without a fragment reports the missing key', async () => {
   const { share } = await createSecret(page, { text: 'no key' });
   const p = await context.newPage();
   await p.goto(share.split('#')[0]);
-  await statusSays(p, 'clé de déchiffrement');
+  await statusSays(p, 'il en manque une partie');
   await p.close();
 });
 
@@ -129,6 +129,96 @@ await test('a confirmation screen precedes consuming the secret', async () => {
 
   // The secret must therefore still be readable after merely opening the page.
   assertEq('single use', await readSecret(context, share, { confirmBurn: true }), 'revealed after confirmation');
+});
+
+await test('the lifetime picked in the form is the one the secret gets', async () => {
+  for (const [expire, hours] of [['1h', 1], ['1d', 24]]) {
+    const { share } = await createSecret(page, { text: 'durée', expire });
+    await page.goto(`${BASE}/secrets.php`);
+    const end = await page.locator('article.secret').filter({ hasText: new URL(share).searchParams.get('id') })
+      .locator('.facts time').nth(1).getAttribute('datetime');
+    const off = Math.abs(new Date(end).getTime() - Date.now() - hours * 3600000);
+    assertTrue(off < 60000, `${expire}: ${end}`);
+  }
+});
+
+await test('when the server cannot be reached, the text stays and can be sent again', async () => {
+  await page.goto(`${BASE}/index.php`);
+  await page.fill('#secret', 'à ne pas perdre');
+  const says = (words) => page.waitForFunction((w) => document.getElementById('create-error').textContent.includes(w), words);
+  await context.setOffline(true);
+  await page.click('#submit-btn');
+  await says('Vérifiez votre connexion');
+  await context.setOffline(false);
+  for (const [answer, words] of [
+    [{ status: 502, contentType: 'text/html', body: '<html>Bad Gateway' }, 'Vérifiez votre connexion'],
+    [{ status: 401, contentType: 'application/json', body: '{"code":"unauthorized","error":"x"}' }, 'Copiez votre texte'],
+    [{ status: 403, contentType: 'application/json', body: '{"code":"bad_csrf","error":"x"}' }, 'Copiez votre texte'],
+  ]) {
+    await page.route('**/api.php', (route) => route.fulfill(answer), { times: 1 });
+    await page.evaluate(() => { document.getElementById('create-error').textContent = ''; });
+    await page.click('#submit-btn');
+    await says(words);
+  }
+  assertEq('à ne pas perdre', await page.inputValue('#secret'), 'the text is still there');
+  await page.click('#submit-btn');
+  await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+});
+
+await test('a single-use secret says a password will be needed, and survives a lost connection', async () => {
+  const { share } = await createSecret(page, { text: 'deux clés', password: 'sésame', burn: true });
+  const p = await context.newPage();
+  await p.goto(share);
+  await p.waitForSelector('#burn-confirm:not(.hidden)');
+  assertTrue(await p.isVisible('#password-ahead'), 'before anything is destroyed');
+  await context.setOffline(true);
+  await p.click('#reveal-btn');
+  await statusSays(p, 'Vérifiez votre connexion');
+  await context.setOffline(false);
+  await p.click('#reveal-btn');
+  await p.waitForSelector('#password-prompt:not(.hidden)');
+  assertEq('paste-password', await p.evaluate(() => document.activeElement.id), 'ready to type');
+  await p.keyboard.type('sésame');
+  await p.keyboard.press('Enter');
+  await p.waitForSelector('#content:not(.hidden)', { timeout: 20000 });
+  assertEq('deux clés', await p.textContent('#secret-text'), 'read');
+  await p.close();
+
+  const plain = await createSecret(page, { text: 'sans', burn: true });
+  const q = await context.newPage();
+  await q.goto(plain.share);
+  await q.waitForSelector('#burn-confirm:not(.hidden)');
+  assertTrue(!(await q.isVisible('#password-ahead')), 'nothing said when there is none');
+  await q.close();
+});
+
+await test('what appears is announced to a screen reader, and fields are named without their buttons', async () => {
+  const role = (p, id) => p.getAttribute(`#${id}`, 'role');
+  await page.goto(`${BASE}/index.php`);
+  assertEq('alert', await role(page, 'create-error'), 'a failed creation');
+  assertEq(1, await page.getByLabel('Mot de passe (optionnel)', { exact: true }).count(), 'the password field');
+  assertEq(1, await page.getByLabel('Lien de partage', { exact: true }).count(), 'the link to share');
+  await page.goto(`${BASE}/view.php`);
+  assertEq('status', await role(page, 'status'), 'the state of a reading');
+  assertEq('alert', await role(page, 'decrypt-error'), 'a wrong password');
+  await page.goto(`${BASE}/delete.php?id=${'a'.repeat(16)}`);
+  assertEq('alert', await role(page, 'delete-error'), 'an incomplete deletion link');
+});
+
+await test('a link whose key is another one says what to do', async () => {
+  const { share } = await createSecret(page, { text: 'autre clé' });
+  const p = await context.newPage();
+  await p.goto(`${share.split('#')[0]}#${'k'.repeat(43)}`);
+  await statusSays(p, 'ne correspond pas au secret');
+  await p.close();
+});
+
+await test('a deletion link damaged on its way is refused by name, not in silence', async () => {
+  const { remove } = await createSecret(page, { text: 'lien abîmé' });
+  await page.goto(`${remove}%`);
+  await page.click('#delete-btn');
+  await page.waitForSelector('#delete-outcome');
+  assertTrue(!(await page.textContent('#delete-outcome')).includes('Secret supprimé'), 'nothing deleted');
 });
 
 await test('a damaged link never costs a single-use secret its only read', async () => {
@@ -184,7 +274,7 @@ await test('a single-use secret with a password warns that this is the only chan
   const p = await context.newPage();
   await p.goto(share);
   await p.click('#reveal-btn');
-  await statusSays(p, 'votre seule chance');
+  await statusSays(p, 'Ne fermez pas cette page');
   assertTrue(await p.isVisible('#status'), 'shown beside the password field');
   await p.fill('#paste-password', 'phrase');
   await p.click('#password-form button[type="submit"]');
@@ -341,11 +431,11 @@ await test('they open on today, at the time it is', async () => {
   await page.goto(`${BASE}/index.php`);
   await page.selectOption('#expire', 'custom');
   const [date, time] = await Promise.all([page.inputValue('#expire-date'), page.inputValue('#expire-time')]);
-  const soon = new Date(Date.now() + 60000);
+  const soon = new Date(Date.now() + 120000);
   assertEq(dateValue(soon), date, "today's date");
   // Rounded up to the next whole minute, so the offer is never already past.
   const drift = Math.abs(new Date(`${date}T${time}`).getTime() - soon.getTime());
-  assertTrue(drift < 61000, `within a minute of now (got ${time})`);
+  assertTrue(drift < 61000, `within two minutes of now (got ${time})`);
   assertTrue(new Date(`${date}T${time}`).getTime() > Date.now(), 'and in the future');
 });
 
@@ -365,9 +455,21 @@ await test('a secret that never expires is warned about before it is created', a
 await test('a secret expires at the instant its creator picked', async () => {
   // The field speaks the visitor's timezone; what the list shows is UTC. Both
   // must denote the same instant, which is what this checks.
-  const when = new Date(Date.now() + 3 * 3600 * 1000);
-  when.setSeconds(0, 0);
-  const { share } = await createSecret(page, { text: 'à durée choisie', expire: 'custom', at: when });
+  // The browser is nine hours ahead: reading its fields as UTC would show.
+  const tokyo = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR', timezoneId: 'Asia/Tokyo' });
+  const author = await tokyo.newPage();
+  await login(author);
+  const when = new Date(Date.now() + 24 * 3600 * 1000);
+  when.setUTCSeconds(0, 0);
+  const there = new Date(when.getTime() + 9 * 3600 * 1000).toISOString();
+  await author.fill('#secret', 'à durée choisie');
+  await author.selectOption('#expire', 'custom');
+  await author.fill('#expire-date', there.slice(0, 10));
+  await author.fill('#expire-time', there.slice(11, 16));
+  await author.click('#submit-btn');
+  await author.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  const share = await author.inputValue('#share-link');
+  await tokyo.close();
   assertEq('à durée choisie', await readSecret(context, share), 'readable in the meantime');
 
   await page.goto(`${BASE}/secrets.php`);

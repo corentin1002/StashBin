@@ -100,8 +100,7 @@ test('the "meta" probe does not consume the secret', function () use ($http, $to
     $id = $http->createSecret(['burn' => true], $token)->json()['id'];
     $meta = $http->get('/api.php?id=' . $id . '&meta=1');
     assert_eq(200, $meta->status, 'probe served');
-    assert_eq(true, $meta->json()['burn'], 'burn announced');
-    assert_true(!isset($meta->json()['payload']), 'the probe does not leak the payload');
+    assert_eq(['burn' => true, 'pwd' => false], $meta->json(), 'burn announced, and that no password is needed');
     assert_eq(200, $http->get('/api.php?id=' . $id)->status, 'secret still readable after the probe');
 });
 

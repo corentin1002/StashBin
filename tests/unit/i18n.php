@@ -171,3 +171,10 @@ test('the strings published to the JavaScript are JSON without the "js." prefix'
     assert_true(!isset($published['js.encrypting']), 'prefix removed');
     assert_true(!isset($published['error.not_found']), 'only the "js." keys are published');
 });
+
+test('French punctuation never starts a line on its own', function () {
+    // A narrow screen breaks lines at ordinary spaces.
+    foreach (load_lang('fr') as $key => $text) {
+        assert_true(preg_match('/ [:;?!»]|« |\'/u', $text) === 0, "$key: \"$text\"");
+    }
+});

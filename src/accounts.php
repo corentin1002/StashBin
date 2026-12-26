@@ -3,11 +3,12 @@
 declare(strict_types=1);
 
 // The sign-in form trims what is typed, so a name with a space around it could
-// never be entered again: callers trim first.
+// never be entered again: callers trim first. HTTP Basic ends the name at the
+// first colon, so one with a colon in it could never use the API.
 function valid_username(string $name): bool
 {
     return $name !== '' && $name === trim($name) && strlen($name) <= 190
-        && preg_match('/^[^[:cntrl:]]+$/u', $name) === 1;
+        && preg_match('/^[^[:cntrl:]:]+$/Du', $name) === 1;
 }
 
 // Creates an account and returns its identifier, or null when the name is taken.

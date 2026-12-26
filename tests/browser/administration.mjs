@@ -67,7 +67,7 @@ await test('naming an administrator asks first, and cancelling changes nothing',
   const dialog = guestCard(desk).locator('dialog[id^="promote-"]');
   assertTrue(!(await dialog.isVisible()), 'closed at first');
   await ask.click();
-  assertTrue((await dialog.textContent()).includes('Nommer browser-guest administrateur ?'), 'the question names the account');
+  assertTrue((await dialog.textContent()).includes('Nommer browser-guest administrateur\u00A0?'), 'the question names the account');
   assertEq('Annuler', await desk.evaluate(() => document.activeElement.textContent), 'Enter would cancel');
   await desk.keyboard.press('Enter');
   assertTrue(!(await dialog.isVisible()), 'cancelled');
@@ -90,7 +90,7 @@ await test('deleting an account asks first', async () => {
   assertTrue(!(await guestCard(desk).locator('button[value="delete"]').isVisible()), 'nothing deletes in one press');
   await guestCard(desk).locator('button[commandfor^="delete-"][command="show-modal"]').click();
   const dialog = guestCard(desk).locator('dialog[id^="delete-"]');
-  assertTrue((await dialog.textContent()).includes('Supprimer le compte browser-guest ?'), 'the question names the account');
+  assertTrue((await dialog.textContent()).includes('Supprimer le compte browser-guest\u00A0?'), 'the question names the account');
   await dialog.locator('button[value="delete"]').click();
   await desk.waitForSelector('#notice');
   assertEq(0, await guestCard(desk).count(), 'then the account is gone');

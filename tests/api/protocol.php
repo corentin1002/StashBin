@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 group('HTTP methods');
 
+test('an identifier followed by a line break is malformed, wherever it leads', function () use ($http) {
+    foreach (['', '&meta=1', '&delete=x'] as $rest) {
+        assert_eq(400, $http->get("/api.php?id=abcdefghijkl%0a$rest")->status, "refused ($rest)");
+    }
+});
+
+
 foreach (['PUT', 'DELETE', 'PATCH'] as $method) {
     test("the $method method is refused (405)", function () use ($http, $method) {
         $res = $http->request($method, '/api.php');

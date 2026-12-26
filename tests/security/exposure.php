@@ -47,11 +47,28 @@ test('nothing PHP serves may be kept in a cache', function () use ($http) {
 test('a crash is a 500 that says nothing about the server', function () {
     // A directory where the database should be: opening it fails.
     with_instance(['STASHBIN_DB' => '/tmp', 'STASHBIN_DB_DRIVER' => 'sqlite'], static function (string $base): void {
-        $res = (new Http($base))->get('/login.php');
-        assert_eq(500, $res->status, 'not a success');
+        foreach (['/login.php' => 'text/plain', '/api.php?id=aaaaaaaaaaaa' => 'application/json'] as $path => $type) {
+            $res = (new Http($base))->get($path);
+            assert_eq(500, $res->status, "$path: not a success");
+            assert_contains($type, (string) $res->header('Content-Type'), "$path: in the form its caller reads");
+            assert_not_contains('/tmp', $res->body, "$path: no path");
+        }
         assert_eq('internal_error', $res->json()['code'] ?? null, 'stable code');
-        assert_not_contains('/tmp', $res->body, 'no path');
     });
+});
+
+test('a crash never writes a password to the log', function () {
+    $process = proc_open(
+        [PHP_BINARY, '-d', 'zend.exception_ignore_args=0', '-r', 'require $argv[1]; try { sign_in("alice", "hunter2hunter2"); } catch (Throwable $e) { echo $e; }', '--', ROOT . '/src/bootstrap.php'],
+        [1 => ['pipe', 'w'], 2 => ['redirect', 1]],
+        $pipes,
+        null,
+        ['STASHBIN_DB' => '/tmp', 'STASHBIN_DB_DRIVER' => 'sqlite'] + getenv()
+    );
+    $trace = (string) stream_get_contents($pipes[1]);
+    proc_close($process);
+    assert_contains('sign_in()', $trace, 'where it happened');
+    assert_not_contains('hunter2', $trace, 'not with what');
 });
 
 test('behind a declared proxy, the cookie is Secure and the reader is the one it names', function () use ($http) {

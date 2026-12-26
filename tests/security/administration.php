@@ -99,7 +99,7 @@ test('the administration shows how many secrets an account has, never which', fu
     $owner->request('GET', '/api.php?id=' . $secret, null, ['User-Agent' => 'SomeReader/1.0']);
     db()->exec("UPDATE paste_reads SET ip = '203.0.113.77' WHERE agent = 'SomeReader/1.0'");
     $pages = $http->get('/users.php')->body . $http->get('/invitations.php')->body . $http->get('/admin.php')->body;
-    assert_contains('Secrets : 1 actifs, 1 au total', $pages, 'the total');
+    assert_contains("Secrets\u{A0}: 1 actifs, 1 au total", $pages, 'the total');
     assert_not_contains($secret, $pages, 'not the identifier');
     assert_not_contains('203.0.113.77', $pages, 'nor who read it');
     assert_not_contains('SomeReader', $pages, 'nor with what');

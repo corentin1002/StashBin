@@ -104,7 +104,7 @@ await test('creating an administrator is confirmed on a page of its own', async 
   await p.fill('#create-user input[name="username"]', 'scriptless-chief');
   await p.check('#create-user input[name="admin"]');
   await p.click('#create-user button');
-  assertTrue((await p.textContent('#ask-admin')).includes('Nommer scriptless-chief administrateur ?'), 'asked');
+  assertTrue((await p.textContent('#ask-admin')).includes('Nommer scriptless-chief administrateur\u00A0?'), 'asked');
   assertEq(0, await p.locator('.invitation', { hasText: 'scriptless-chief' }).count(), 'nothing created yet');
   await p.click('#ask-admin button');
   assertEq(1, await p.locator('.invitation', { hasText: 'scriptless-chief' }).count(), 'created once confirmed');

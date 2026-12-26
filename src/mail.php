@@ -124,14 +124,16 @@ function send_mail(string $from, string $to, array $message): bool
             . "Content-Transfer-Encoding: base64\r\n\r\n"
             . chunk_split(base64_encode($content)) . "\r\n";
     }
-    $accepted = @mail($to, '=?UTF-8?B?' . base64_encode($message['subject']) . '?=', $body . "--$boundary--\r\n", [
+    // Some hosts disable the function, and calling it is then an error no "@"
+    // silences.
+    $accepted = function_exists('mail') && @mail($to, '=?UTF-8?B?' . base64_encode($message['subject']) . '?=', $body . "--$boundary--\r\n", [
         'From'           => "StashBin <$from>",
         'MIME-Version'   => '1.0',
         'Content-Type'   => "multipart/alternative; boundary=\"$boundary\"",
         'Auto-Submitted' => 'auto-generated',
     ]);
     if (!$accepted) {
-        error_log('StashBin: the mail program refused an invitation; check sendmail_path in php.ini');
+        error_log('StashBin: the mail program refused an invitation; check sendmail_path and disable_functions in php.ini');
     }
     return $accepted;
 }

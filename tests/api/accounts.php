@@ -28,7 +28,7 @@ test('an existing name and an unreachable database are two different errors', fu
     ]);
     assert_eq(1, $code, 'a failure all the same');
     assert_not_contains('already exists', $output, 'but not blamed on the name');
-    assert_contains('could not be created', $output, 'reported for what it is');
+    assert_contains('StashBin: ', $output, 'reported for what it is');
 });
 
 test('the first account is an administrator, the next ones are not', function () use ($user) {
@@ -106,7 +106,7 @@ test('an administrator creates an account, once per name', function () use ($htt
     assert_contains('Ce nom est vide', $http->get('/invitations.php')->body, 'an empty one too');
     $http->submit('/invitations.php', ['action' => 'create', 'username' => 'adm-chief', 'admin' => '1']);
     assert_eq(false, $find('adm-chief'), 'an administrator is asked about first');
-    assert_contains('Nommer adm-chief administrateur ?', $http->get('/invitations.php')->body, 'by name');
+    assert_contains("Nommer adm-chief administrateur\u{A0}?", $http->get('/invitations.php')->body, 'by name');
     $http->submit('/invitations.php', ['action' => 'create-admin', 'username' => 'adm-chief']);
     assert_eq(1, (int) $find('adm-chief')['is_admin'], 'an administrator when asked');
     delete_account((int) $find('adm-new')['id']);
@@ -288,11 +288,13 @@ test('a purge by a visit is not mistaken for cron', function () use ($http, $tok
 test('the purge can be run from the page', function () use ($http, $token) {
     $id = $http->createSecret([], $token)->json()['id'];
     db()->exec('UPDATE pastes SET expires = ' . (time() - 60) . ' WHERE id = ' . db()->quote($id));
-    assert_contains('Secrets expirés à effacer : 1', $http->get('/admin.php')->body, 'announced');
+    assert_contains("Secrets expirés à effacer\u{A0}: 1", $http->get('/admin.php')->body, 'announced');
     $http->post('/admin.php', ['action' => 'purge']);
-    assert_contains('Secrets expirés à effacer : 1', $http->get('/admin.php')->body, 'not without the CSRF token');
+    assert_contains("Secrets expirés à effacer\u{A0}: 1", $http->get('/admin.php')->body, 'not without the CSRF token');
     $res = $http->submit('/admin.php', ['action' => 'purge']);
-    assert_contains('purged=1', (string) $res->header('Location'), 'one wiped');
+    assert_eq(302, $res->status, 'done');
+    assert_contains("Secrets effacés\u{A0}: 1", $http->get('/admin.php')->body, 'one wiped');
+    assert_not_contains('Secrets effacés', $http->get('/admin.php?purged=42')->body, 'said once, and never on the word of a link');
     $payload = db()->query('SELECT payload FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
     assert_eq('', $payload, 'ciphertext gone');
 });

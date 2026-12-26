@@ -74,7 +74,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 457 tests, a few minutes
+./tests/run.sh              # 468 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -83,13 +83,13 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 137 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 110 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 86 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| Unit | 139 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| API | 111 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Security | 87 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 98 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 105 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
-The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set has been validated by mutation: 124 regressions deliberately introduced into the code, 124 caught. See [`tests/README.md`](tests/README.md).
+The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
 ### With PHP alone
 
@@ -104,13 +104,13 @@ php -S localhost:8080 -t public     # development server
 
 Verified by running the full application journey, with no deprecation and no warning:
 
-| PHP | 8.1 | 8.2 | 8.3 | 8.4 | 8.5 | 8.6 |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Compatible | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| PHP | 8.3 | 8.4 | 8.5 | 8.6 |
+|---|:-:|:-:|:-:|:-:|
+| Compatible | ✅ | ✅ | ✅ | ✅ |
 
-Under **Apache + mod_php** as well as **nginx + PHP-FPM** (tested from 8.3 to 8.6 on both servers). PHP 8.6 is tested as a *release candidate*, its final version being expected on 19 November 2026.
+Under **Apache + mod_php** as well as **nginx + PHP-FPM** (tested from 8.3 to 8.6 on both servers). Versions 8.1 and 8.2 are expected to work, but are no longer tested.
 
-PHP 8.3 left active support on 31 December 2025 (security fixes until 31 December 2027): **8.4 is the recommended choice**, with security support until 31 December 2028.
+**8.5 and 8.6 are the recommended choices**: 8.3 only receives security fixes (until 31 December 2027), and so does 8.4 from 2027 on (until 31 December 2028).
 
 One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the default bcrypt cost of `password_hash()` goes from 10 to 12. Existing accounts keep working without intervention, and move to the new cost the next time they sign in.
 
@@ -280,7 +280,7 @@ The choice is kept for a year in a cookie of that browser (`stashbin_lang`, whic
 Two roles not to be confused:
 
 - **`default_locale` (`en`) is the language *served*** when negotiation finds nothing.
-- **`src/lang/fr.php` is the *reference* language**: it is the one a partial translation borrows its missing strings from. StashBin is written in French, its strings are born there, and other languages translate them. Every key used in the code must therefore appear in it.
+- **`src/lang/fr.php` is the *reference* language**: what a partial translation lacks is taken from `default_locale`, and from here as a last resort. StashBin is written in French, its strings are born there, and other languages translate them. Every key used in the code must therefore appear in it.
 
 A unit test checks that every language on offer translates the reference in full, and that its `{placeholders}` match.
 
@@ -331,7 +331,7 @@ To write a client in another language, send this to `POST /api.php`, as `applica
 - `expire` is a key of `expirations`, or `custom` with `expires_at`, a Unix timestamp. `expire` and `burn` may be left out.
 - The answer is a `201` with `id` and `delete_token`. The link is `view.php?id=ID#K`: **`K` never goes to the server**.
 
-[`tests/vector.json`](tests/vector.json) is a worked example to check a client against. An error carries a stable `code`: `bad_credentials` (401), `throttled` (429), `too_large` (413), `unknown_expiration` (400)… A `429` follows too many failed sign-ins, or more than ten calls at the same instant: wait and try again.
+[`tests/vector.json`](tests/vector.json) is a worked example to check a client against. An error carries a stable `code`: `bad_credentials` (401), `throttled` (429), `too_large` (413), `unknown_expiration` (400)… A `429` follows too many failed sign-ins, but also several calls at the same instant, each counting as an attempt until its password is checked: create secrets one after another.
 
 Under Apache with PHP-FPM, add `CGIPassAuth On` to the `<Directory>` block, or PHP never sees the credentials and answers `unauthorized`. On an open instance, any credentials will do, but they must be sent.
 
@@ -358,7 +358,7 @@ public/             document root: pages, API, assets
 ├── admin.php       state and health of the instance (administrators)
 ├── users.php       accounts (administrators)
 ├── invitations.php creating a user, and the pending links (administrators)
-├── login.php       sign-in
+├── login.php       sign-in; logout.php, signing out
 ├── about.php       purpose, licence, source code, how to install on a phone
 ├── manifest.php    what a browser needs to install it as an application
 └── assets/         styles, and js/: crypto.js, then one module per page
@@ -398,7 +398,7 @@ data/               SQLite database (created automatically; unused on a server)
 - **What the server does know**, and it is worth knowing: which account created which secret, and for every access the date, the reader's IP address as the web server saw it and the browser it declared. Nothing describes the content — not even a label — and the log exists to answer "did they read it?". The entry stays as long as its creator keeps it, but the address and the browser are erased after `access_log_days` (90 by default), and the reading page tells the reader what is recorded. An instance without authentication records none of it: no owner, no log.
 - An administrator sees totals, never another account's secrets, nor who read them, and cannot change a setting from the interface: those stay in `config.php`. They can however issue a reset link for any account and use it themselves; its owner would notice, since their own password stops working. A link stops working when the administrator who issued it is demoted, disabled or deleted, and its target can cancel it.
 - A single-use secret is claimed by a conditional write before it is served, so that simultaneous readers cannot each walk away with a copy.
-- JavaScript is required to create and to read a secret, since that is where the encryption happens — the two pages concerned say so when it is off. Signing in, the inventory and the administration work without it. One exception: a browser that predates `<dialog>` commands (2025) needs the script to promote or delete an account from the interface; `bin/user.php` does both.
+- JavaScript is required to create and to read a secret, since that is where the encryption happens, and to follow a deletion or invitation link, whose token is behind the `#`. The pages concerned say so when it is off. Signing in, the inventory and the administration work without it. One exception: a browser that predates `<dialog>` commands (2025) needs the script to promote or delete an account from the interface; `bin/user.php` does both.
 - "Stay signed in" is off unless ticked. It leaves a cookie valid for 30 days from signing in, of which the server keeps only a digest. Signing out withdraws it; changing the password or disabling the account withdraws it from every browser.
 - `HttpOnly`/`SameSite` sessions, CSRF tokens, a strict CSP, hashed passwords (`password_hash`).
 - What a compromised server can do: delete secrets, serve malicious JavaScript to future visitors. This is the same limit as PrivateBin — server integrity still matters.

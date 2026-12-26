@@ -55,6 +55,7 @@ $empty = count_accounts() === 0;
     <p class="muted"><?= e(t('login.intro')) ?></p>
   </div>
   <?php if ($error): ?><p class="error" role="alert"><?= e($error) ?></p><?php endif; ?>
+<?= notice_line(take_notice('login')) ?>
   <?php if ($empty): ?>
   <section class="card stack" id="first-account">
     <p><strong><?= e(t('login.empty_heading')) ?></strong></p>
@@ -66,7 +67,7 @@ $empty = count_accounts() === 0;
   <form method="post" action="login.php<?= e(lang_param()) ?>" class="card stack">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <label><?= e(t('login.username')) ?>
-      <input type="text" name="username" required autofocus autocomplete="username">
+      <input type="text" name="username" value="<?= e(trim(field($_POST, 'username'))) ?>" required autofocus autocomplete="username">
     </label>
     <label><?= e(t('login.password')) ?>
       <input type="password" name="password" required autocomplete="current-password">

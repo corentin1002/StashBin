@@ -189,11 +189,13 @@ function leave_notice(
     string $message,
     array $vars = [],
     bool $refused = false,
-    ?string $token = null
+    ?string $token = null,
+    array $query = []
 ): never {
     start_session();
     $_SESSION['notices'][$page] = compact('message', 'vars', 'refused', 'token');
-    header("Location: $page.php" . lang_param());
+    $query = http_build_query($query);
+    header("Location: $page.php" . ($query === '' ? lang_param() : "?$query" . lang_param('&')));
     exit;
 }
 

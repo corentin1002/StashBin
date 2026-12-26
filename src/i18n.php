@@ -129,7 +129,7 @@ function locale(): string
 
 // The language name becomes a file path: it is only read if it is shaped like a
 // tag. locale() already returns known values only, but this function does not
-// rely on its sole caller to stay safe.
+// rely on its callers to stay safe.
 function load_lang(string $locale): array
 {
     if (!preg_match('/^[a-z]{1,8}(-[a-z0-9]{1,8})*$/', $locale)) {

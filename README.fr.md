@@ -74,7 +74,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 457 tests, quelques minutes
+./tests/run.sh              # 468 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -83,13 +83,13 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 137 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 110 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
-| Sécurité | 86 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
+| Unitaire | 139 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| API | 111 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Sécurité | 87 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
-| Navigateur | 98 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 105 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
-Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble a été éprouvé par mutation : 124 régressions introduites volontairement dans le code, 124 détectées. Voir [`tests/README.md`](tests/README.md).
+Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
 ### Avec PHP seul
 
@@ -104,13 +104,13 @@ php -S localhost:8080 -t public     # serveur de développement
 
 Vérifiée par exécution du parcours applicatif complet, sans aucune dépréciation ni avertissement :
 
-| PHP | 8.1 | 8.2 | 8.3 | 8.4 | 8.5 | 8.6 |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Compatible | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| PHP | 8.3 | 8.4 | 8.5 | 8.6 |
+|---|:-:|:-:|:-:|:-:|
+| Compatible | ✅ | ✅ | ✅ | ✅ |
 
-Sous **Apache + mod_php** comme sous **nginx + PHP-FPM** (testé de 8.3 à 8.6 pour les deux serveurs). PHP 8.6 est testé en *release candidate*, sa version finale étant attendue le 19 novembre 2026.
+Sous **Apache + mod_php** comme sous **nginx + PHP-FPM** (testé de 8.3 à 8.6 pour les deux serveurs). Les versions 8.1 et 8.2 devraient fonctionner, mais ne sont plus testées.
 
-PHP 8.3 n'est plus en support actif depuis le 31 décembre 2025 (correctifs de sécurité jusqu'au 31 décembre 2027) : **8.4 est le choix recommandé**, avec un support sécurité jusqu'au 31 décembre 2028.
+**8.5 et 8.6 sont les choix recommandés** : 8.3 ne reçoit plus que des correctifs de sécurité (jusqu'au 31 décembre 2027), et 8.4 de même à partir de 2027 (jusqu'au 31 décembre 2028).
 
 Un détail à connaître en montant depuis PHP 8.3 : à partir de 8.4, le coût bcrypt par défaut de `password_hash()` passe de 10 à 12. Les comptes existants continuent de fonctionner sans intervention, et passent au nouveau coût à leur prochaine connexion.
 
@@ -280,7 +280,7 @@ Le choix est gardé un an dans un cookie de ce navigateur (`stashbin_lang`, qui 
 Deux rôles à ne pas confondre :
 
 - **`default_locale` (`en`) est la langue *servie*** quand la négociation ne trouve rien.
-- **`src/lang/fr.php` est la langue de *référence*** : c'est de lui qu'une traduction partielle emprunte ses chaînes manquantes. StashBin est écrit en français, ses chaînes y naissent, et les autres langues les traduisent. Toute clé employée dans le code doit donc y figurer.
+- **`src/lang/fr.php` est la langue de *référence*** : ce qui manque à une traduction partielle est pris dans `default_locale`, et ici en dernier recours. StashBin est écrit en français, ses chaînes y naissent, et les autres langues les traduisent. Toute clé employée dans le code doit donc y figurer.
 
 Un test unitaire vérifie que chaque langue offerte traduit intégralement la référence et que ses marqueurs `{ainsi}` correspondent.
 
@@ -331,7 +331,7 @@ Pour écrire un client dans un autre langage, envoyez ceci à `POST /api.php`, e
 - `expire` est une clé de `expirations`, ou `custom` avec `expires_at`, un horodatage Unix. `expire` et `burn` peuvent être omis.
 - La réponse est un `201` avec `id` et `delete_token`. Le lien est `view.php?id=ID#K` : **`K` ne va jamais au serveur**.
 
-[`tests/vector.json`](tests/vector.json) est un exemple complet pour vérifier un client. Une erreur porte un `code` stable : `bad_credentials` (401), `throttled` (429), `too_large` (413), `unknown_expiration` (400)… Un `429` suit trop d'échecs de connexion, ou plus de dix appels au même instant : attendez et recommencez.
+[`tests/vector.json`](tests/vector.json) est un exemple complet pour vérifier un client. Une erreur porte un `code` stable : `bad_credentials` (401), `throttled` (429), `too_large` (413), `unknown_expiration` (400)… Un `429` suit trop d'échecs de connexion, mais aussi plusieurs appels au même instant, chacun comptant comme une tentative tant que son mot de passe n'est pas vérifié : créez les secrets l'un après l'autre.
 
 Sous Apache avec PHP-FPM, ajoutez `CGIPassAuth On` au bloc `<Directory>`, sinon PHP ne voit jamais les identifiants et répond `unauthorized`. Sur une instance ouverte, n'importe quels identifiants conviennent, mais il faut en envoyer.
 
@@ -358,7 +358,7 @@ public/             document root : pages, API, assets
 ├── admin.php       état et santé de l'instance (administrateurs)
 ├── users.php       comptes (administrateurs)
 ├── invitations.php créer un utilisateur, et les liens en attente (administrateurs)
-├── login.php       connexion
+├── login.php       connexion ; logout.php, déconnexion
 ├── about.php       but, licence, code source, installation sur téléphone
 ├── manifest.php    ce qu'il faut au navigateur pour l'installer comme application
 └── assets/         styles, et js/ : crypto.js, puis un module par page
@@ -398,7 +398,7 @@ data/               base SQLite (créée automatiquement ; inutilisée sur serve
 - **Ce que le serveur sait**, et il vaut mieux le savoir : quel compte a créé quel secret, et pour chaque accès la date, l'adresse IP du lecteur telle que vue par le serveur web, et le navigateur qu'il déclare. Rien ne décrit le contenu — pas même une étiquette — et ce journal existe pour répondre à « est-ce qu'il l'a lu ? ». L'entrée vit tant que son créateur la garde, mais l'adresse et le navigateur sont effacés après `access_log_days` (90 par défaut), et la page de lecture dit au lecteur ce qui est enregistré. Une instance sans authentification n'enregistre rien de tout ça : ni propriétaire, ni journal.
 - Un administrateur voit des totaux, jamais les secrets d'un autre compte ni qui les a lus, et ne peut modifier aucun réglage depuis l'interface : ils restent dans `config.php`. Il peut en revanche créer un lien de réinitialisation pour n'importe quel compte et s'en servir lui-même ; le propriétaire s'en apercevrait, son mot de passe cessant de fonctionner. Un lien cesse de fonctionner quand l'administrateur qui l'a émis est rétrogradé, désactivé ou supprimé, et la personne visée peut l'annuler.
 - Un secret à usage unique est revendiqué par une écriture conditionnelle avant d'être servi, pour que des lecteurs simultanés ne puissent pas en repartir chacun avec une copie.
-- JavaScript est nécessaire pour créer et pour lire un secret, puisque c'est là que le chiffrement a lieu — les deux pages concernées le disent quand il est désactivé. La connexion, l'inventaire et l'administration fonctionnent sans. Une exception : un navigateur antérieur aux commandes de `<dialog>` (2025) a besoin du script pour promouvoir ou supprimer un compte depuis l'interface ; `bin/user.php` fait les deux.
+- JavaScript est nécessaire pour créer et pour lire un secret, puisque c'est là que le chiffrement a lieu, et pour suivre un lien de suppression ou d'invitation, dont le jeton est derrière le `#`. Les pages concernées le disent quand il est désactivé. La connexion, l'inventaire et l'administration fonctionnent sans. Une exception : un navigateur antérieur aux commandes de `<dialog>` (2025) a besoin du script pour promouvoir ou supprimer un compte depuis l'interface ; `bin/user.php` fait les deux.
 - « Rester connecté » n'agit que si on le coche. Il laisse un cookie valable 30 jours à partir de la connexion, dont le serveur ne garde qu'une empreinte. Se déconnecter l'annule ; changer le mot de passe ou désactiver le compte l'annule sur tous les navigateurs.
 - Sessions `HttpOnly`/`SameSite`, jetons CSRF, CSP stricte, mots de passe hachés (`password_hash`).
 - Ce que le serveur peut faire s'il est compromis : supprimer des secrets, servir du JavaScript malveillant aux futurs visiteurs. C'est la même limite que PrivateBin — l'intégrité du serveur reste importante.

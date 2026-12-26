@@ -18,6 +18,8 @@
   --danger-soft: #fcebe9;
   --warn: #7a5200;
   --warn-soft: #fdf3dc;
+  --good: #1c6b34;
+  --good-soft: #e2f3e6;
   --radius: 10px;
   --radius-small: 7px;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
@@ -40,6 +42,8 @@
     --danger-soft: #3a1f1c;
     --warn: #f0c56a;
     --warn-soft: #33290f;
+    --good: #83d69c;
+    --good-soft: #173321;
   }
 }
 
@@ -117,7 +121,7 @@ label.checkbox .muted { display: block; font-weight: 400; }
    phone-sized screen instead of shrinking. */
 .copy-row, .field-row { display: flex; gap: 0.5rem; margin-top: 0.35rem; }
 .copy-row input, .field-row input { flex: 1; min-width: 0; margin-top: 0; }
-label + .muted { margin-top: 0.5rem; }
+.copy-row + .muted { margin-top: 0.5rem; }
 .copy-row input { font-family: var(--mono); }
 @media (max-width: 30rem) {
   .copy-row { flex-wrap: wrap; }

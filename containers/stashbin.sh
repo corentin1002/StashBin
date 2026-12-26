@@ -39,11 +39,8 @@ die()  { printf '%s%s%s\n' "$RED" "$*" "$OFF" >&2; exit 1; }
 
 contains() { local n=$1; shift; for x in "$@"; do [[ $x == "$n" ]] && return 0; done; return 1; }
 
-# PHP 8.6 is not out yet: its images carry the -rc suffix.
 php_tag() {
-    local version=$1 server=$2 base
-    [[ $version == 8.6 ]] && base=8.6-rc || base=$version
-    [[ $server == apache ]] && echo "${base}-apache" || echo "${base}-fpm"
+    [[ $2 == apache ]] && echo "$1-apache" || echo "$1-fpm"
 }
 
 check_args() {
@@ -291,7 +288,6 @@ cmd_list() {
     for v in "${VERSIONS[@]}"; do
         for s in "${SERVERS[@]}"; do
             local note=""
-            [[ $v == 8.6 ]] && note=" (release candidate)"
             [[ $v == 8.3 ]] && note=" (security support only)"
             printf '  %s up %-4s %-7s→ php:%s%s\n' "$0" "$v" "$s" "$(php_tag "$v" "$s")" "$note"
         done
@@ -353,9 +349,10 @@ smoke() {
     curl -s -o /dev/null -w '%{content_type}' "$b/assets/js/crypto.js" | grep -q javascript || fails+=("the type of JavaScript modules")
     # --path-as-is: otherwise curl resolves the ".." itself and the server never
     # sees the attempt to climb out of public/.
-    if curl -s --path-as-is "$b/../config.php" | grep -q 'STASHBIN_DB'; then
-        fails+=("config.php served from outside public/")
-    fi
+    for path in config.php src/bootstrap.php; do
+        code=$(curl -s --path-as-is -o /dev/null -w '%{http_code}' "$b/../$path")
+        [[ $code == 4* ]] || fails+=("$path within reach (HTTP $code)")
+    done
 
     rm -f "$jar"
     (( ${#fails[@]} == 0 )) && return 0
@@ -381,7 +378,11 @@ cmd_test() {
             printf '  %-4s %-7s ' "$v" "$s"
             podman volume rm -f "$tvol" >/dev/null 2>&1 || true
             empty_bench_db
-            local image; image=$(build "$v" "$s" 2>/dev/null)
+            local image
+            if ! image=$(build "$v" "$s" 2>/dev/null); then
+                printf '%sFAILED%s (the image cannot be built)\n' "$RED" "$OFF"
+                rows+=("$v|$s|cannot be built"); failed=1; continue
+            fi
             # Authentication always on: the journey smoke() plays starts with a
             # sign-in, whatever AUTH says in the environment.
             if ! start "$image" "$tname" "$tport" "$tvol" 1 >/dev/null 2>&1; then

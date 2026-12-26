@@ -55,10 +55,9 @@ test('an unknown engine stops everything rather than starting without storage', 
 test('each driver offers what the queries ask of it', function () {
     foreach (available_db_drivers() as $name) {
         $driver = load_db_driver($name);
-        foreach (['connect', 'migrate', 'json_bool', 'integer', 'sequence'] as $key) {
+        foreach (['connect', 'migrate', 'integer', 'sequence'] as $key) {
             assert_true(array_key_exists($key, $driver), "$name: \"$key\"");
         }
-        assert_true(is_callable($driver['json_bool']), "$name: json_bool is built from a column");
         assert_true($driver['sequence'] !== '', "$name: an insertion order to break a date tie");
     }
 });
@@ -66,8 +65,6 @@ test('each driver offers what the queries ask of it', function () {
 test('the SQL fragments name the column they are given', function () {
     // They are interpolated into a query, not bound to it: what they are handed
     // has to come out whole, and nothing else has any business reaching them.
-    assert_contains('p.payload', sql('json_bool', 'p.payload', '$.pwd'), 'the column is used');
-    assert_contains('$.pwd', sql('json_bool', 'p.payload', '$.pwd'), 'and the JSON path too');
     assert_contains('?', sql('integer', '?'), 'the placeholder survives the cast');
     assert_eq('rowid', sql('sequence'), 'SQLite orders by rowid');
 });

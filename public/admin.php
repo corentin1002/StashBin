@@ -7,15 +7,14 @@ language_headers();
 $user = require_admin();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $done = '';
-    if (check_csrf(field($_POST, 'csrf')) && field($_POST, 'action') === 'purge') {
-        [$wiped] = run_purge('web');
-        $done = '?' . http_build_query(['purged' => $wiped]);
+    if (!check_csrf(field($_POST, 'csrf'))) {
+        leave_notice('admin', 'users.expired', refused: true);
     }
-    header('Location: admin.php' . $done . lang_param($done === '' ? '?' : '&'));
-    exit;
+    [$wiped] = run_purge('web');
+    leave_notice('admin', 'admin.purged', ['count' => $wiped]);
 }
 
+$notice = take_notice('admin');
 $checks = health_checks(health_facts());
 $worst = worst_level($checks);
 $overview = instance_overview();
@@ -29,9 +28,7 @@ $csrf = csrf_token();
   <h1><?= e(t('admin.heading')) ?></h1>
   <?= admin_tabs('admin') ?>
 
-  <?php if (isset($_GET['purged'])): ?>
-  <p class="ok" id="notice" role="status"><?= e(t('admin.purged', ['count' => max(0, (int) field($_GET, 'purged'))])) ?></p>
-  <?php endif; ?>
+<?= notice_line($notice) ?>
 
   <dl class="figures">
     <?php foreach (['live', 'finished', 'accesses', 'accounts'] as $name): ?>

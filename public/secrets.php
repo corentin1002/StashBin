@@ -16,43 +16,30 @@ $user = require_login();
 $owner = (int) $user['id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // The page of the list it was asked from, past the first.
+    $page = (int) field($_GET, 'page');
+    $say = static fn (string $message, array $vars = [], bool $refused = false): never
+        => leave_notice('secrets', $message, $vars, $refused, query: $page > 1 ? ['page' => $page] : []);
     if (!check_csrf(field($_POST, 'csrf'))) {
-        header('Location: secrets.php' . lang_param());
-        exit;
+        $say('users.expired', refused: true);
     }
     $id = field($_POST, 'id');
-    $done = null;
-    $swept = 0;
-    if (field($_POST, 'action') === 'clear') {
+    $action = field($_POST, 'action');
+    if ($action === 'clear') {
+        // How much it took away: the count on the button may have gone stale.
         $swept = clear_finished($owner);
-        $done = $swept > 0 ? 'cleared' : null;
-    } elseif (field($_POST, 'action') === 'delete') {
-        $done = delete_owned($owner, $id) ? 'deleted' : null;
-    } elseif (field($_POST, 'action') === 'forget') {
-        $done = forget_owned($owner, $id) ? 'forgotten' : null;
+        $say($swept === 1 ? 'secrets.cleared_one' : 'secrets.cleared_many', ['count' => $swept]);
     }
-    // Redirect after the write, so that reloading the page does not replay it.
-    $query = array_filter([
-        'lang' => isset($_GET['lang']) ? locale() : null,
-        'page' => (int) field($_GET, 'page') > 1 ? (string) (int) field($_GET, 'page') : null,
-        'done' => $done,
-        'n' => $swept > 0 ? (string) $swept : null,
-    ]);
-    header('Location: secrets.php' . ($query === [] ? '' : '?' . http_build_query($query)));
-    exit;
+    if ($action === 'delete' && delete_owned($owner, $id)) {
+        $say('secrets.deleted_notice');
+    }
+    if ($action === 'forget' && forget_owned($owner, $id)) {
+        $say('secrets.forgotten_notice');
+    }
+    $say('users.nothing_done', refused: true);
 }
 
-// $notice holds the sentence to display, already translated.
-$notices = ['deleted' => 'secrets.deleted_notice', 'forgotten' => 'secrets.forgotten_notice'];
-$done = field($_GET, 'done');
-$notice = isset($notices[$done]) ? t($notices[$done]) : null;
-
-// The sweep says how much it took away: clicking a button whose count has gone
-// stale must not be silent about what actually happened.
-if ($done === 'cleared') {
-    $swept = max(0, (int) field($_GET, 'n'));
-    $notice = $swept === 1 ? t('secrets.cleared_one') : t('secrets.cleared_many', ['count' => $swept]);
-}
+$notice = take_notice('secrets');
 
 // Expiry is settled before the list is drawn, otherwise a secret whose time has
 // passed would still be shown as live until somebody created another one.
@@ -83,16 +70,19 @@ $here = $pageLink($page);
       <p class="muted"><?= e(t('secrets.intro')) ?></p>
     </div>
     <?php if ($finished > 0): ?>
-    <form method="post" action="secrets.php<?= e(lang_param()) ?>" class="sweep">
-      <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-      <button type="submit" name="action" value="clear" class="quiet"><?= e(t('secrets.clear', ['count' => $finished])) ?></button>
-    </form>
+    <button type="button" command="show-modal" commandfor="clear" class="quiet"><?= e(t('secrets.clear', ['count' => $finished])) ?></button>
+    <?= confirm_dialog(
+        'clear',
+        t('secrets.clear_title'),
+        t('secrets.clear_text'),
+        '<form method="post" action="secrets.php' . e(lang_param()) . '">'
+            . '<input type="hidden" name="csrf" value="' . e($csrf) . '">'
+            . '<button type="submit" name="action" value="clear" class="danger">' . e(t('secrets.clear_confirm')) . '</button></form>'
+    ) ?>
     <?php endif; ?>
   </div>
 
-  <?php if ($notice !== null): ?>
-  <p class="ok" id="notice" role="status"><?= e($notice) ?></p>
-  <?php endif; ?>
+<?= notice_line($notice) ?>
 
   <?php if ($secrets === []): ?>
   <div class="card empty">

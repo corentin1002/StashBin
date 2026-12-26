@@ -23,6 +23,10 @@ foreach ([
     require_once __DIR__ . "/$domain.php";
 }
 
+// The log shows how a crash was reached, never with what: a database failing
+// during a sign-in would otherwise write the password there.
+ini_set('zend.exception_ignore_args', '1');
+
 // An uncaught exception used to reach the visitor as a stack trace naming
 // internal paths — under a 200, since the headers were already out, so a crash
 // read as a success and a race condition hid behind it for as long as it did.
@@ -37,9 +41,13 @@ set_exception_handler(static function (Throwable $e): void {
         exit(1);
     }
     error_log('StashBin: ' . $e);
+    // Bare text for a page: what draws one, or translates it, may be what broke.
+    $api = basename((string) $_SERVER['SCRIPT_NAME']) === 'api.php';
     if (!headers_sent()) {
         http_response_code(500);
-        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Type: ' . ($api ? 'application/json' : 'text/plain') . '; charset=utf-8');
     }
-    echo json_encode(['error' => 'internal error', 'code' => 'internal_error'], JSON_UNESCAPED_SLASHES);
+    echo $api
+        ? json_encode(['error' => 'internal error', 'code' => 'internal_error'], JSON_UNESCAPED_SLASHES)
+        : 'StashBin: internal error. Please try again later.';
 });

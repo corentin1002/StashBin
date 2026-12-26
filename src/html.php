@@ -16,8 +16,8 @@ function utc_stamp(?int $stamp): string
 }
 
 // A date the browser rewrites into the reader's own timezone, which the server
-// has no way of knowing. The element carries the instant twice: once for the
-// script, once as text — so a page served without JavaScript still shows a date,
+// has no way of knowing. The element carries the instant for the script and
+// as text, so a page served without JavaScript still shows a date,
 // in UTC, and says which.
 //
 // Returns HTML, hence the escaping here rather than at the call site; the values
@@ -46,7 +46,7 @@ function human_bytes(int|float $bytes): string
 // in use, and keep what it asks for.
 function language_menu(array $query): string
 {
-    $html = '<details class="menu" id="languages"><summary aria-label="' . e(t('language.label') . ' : ' . language_name(locale()))
+    $html = '<details class="menu" id="languages"><summary aria-label="' . e(t('language.label') . ', ' . language_name(locale()))
         . '"><span>' . e(language_name(locale())) . '</span></summary><div>';
     foreach (available_locales() as $locale) {
         $html .= '<a href="?' . e(http_build_query(['lang' => $locale] + $query)) . '" lang="' . e($locale) . '"'

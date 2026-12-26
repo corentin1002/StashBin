@@ -8,13 +8,12 @@
 //
 //   connect   builds the PDO connection from the "db" setting, in array form
 //   migrate   creates what is missing, and is harmless once it is not
-//   json_bool reads a boolean out of a JSON column, as 1 or 0
 //   integer   forces an expression to be compared as a number
 //   sequence  a column ordering rows by insertion, to break a tie on a date
 //   version   what the engine calls itself, for the administration page
 //   size      bytes the database takes up, or null when it will not say
 //
-// json_bool, integer and sequence are SQL fragments interpolated into queries: they come from
+// integer and sequence are SQL fragments interpolated into queries: they come from
 // this file and never from a request.
 declare(strict_types=1);
 
@@ -179,7 +178,6 @@ return [
     // json_extract() returns SQLite's own 1 and 0 for a JSON true and false,
     // and raises on the empty string a headstone carries — hence the guard,
     // without which reading the flag would die on the first finished secret.
-    'json_bool' => $jsonBool,
 
     // SQLite compares by storage class, and an integer is *always* smaller
     // than a string: PDO binds parameters as text, so "COUNT(*) < ?" is true
