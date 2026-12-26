@@ -292,6 +292,8 @@ return [
     'login.empty_how'    => 'Créez le premier sur le serveur, depuis le dossier de StashBin, sous le compte système qui exécute PHP :',
     'login.empty_name'   => '<nom>',
     'login.empty_then'   => 'Il sera administrateur. Rechargez ensuite cette page pour vous connecter.',
+    'login.remember'        => 'Rester connecté',
+    'login.remember_help'   => 'Pendant {days} jours sur ce navigateur. À éviter sur un ordinateur partagé.',
     'login.submit'          => 'Se connecter',
     'login.expired'         => 'Session expirée, réessayez.',
     'login.bad_credentials' => 'Identifiants incorrects.',

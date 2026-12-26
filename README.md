@@ -72,7 +72,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 426 tests, a few minutes
+./tests/run.sh              # 431 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -83,7 +83,7 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 |---|--:|---|
 | Unit | 136 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
 | API | 97 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 81 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| Security | 86 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 24 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Browser | 88 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
@@ -360,6 +360,7 @@ data/               SQLite database (created automatically; unused on a server)
 - An administrator sees totals, never another account's secrets, nor who read them, and cannot change a setting from the interface: those stay in `config.php`. They can however issue a reset link for any account and use it themselves; its owner would notice, since their own password stops working. A link stops working when the administrator who issued it is demoted, disabled or deleted, and its target can cancel it.
 - A single-use secret is claimed by a conditional write before it is served, so that simultaneous readers cannot each walk away with a copy.
 - JavaScript is required to create and to read a secret, since that is where the encryption happens — the two pages concerned say so when it is off. Signing in, the inventory and the administration work without it. One exception: a browser that predates `<dialog>` commands (2025) needs the script to promote or delete an account from the interface; `bin/user.php` does both.
+- "Stay signed in" is off unless ticked. It leaves a cookie valid for 30 days from signing in, of which the server keeps only a digest. Signing out withdraws it; changing the password or disabling the account withdraws it from every browser.
 - `HttpOnly`/`SameSite` sessions, CSRF tokens, a strict CSP, hashed passwords (`password_hash`).
 - What a compromised server can do: delete secrets, serve malicious JavaScript to future visitors. This is the same limit as PrivateBin — server integrity still matters.
 

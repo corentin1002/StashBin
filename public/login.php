@@ -38,6 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($user !== null) {
                 release_login_attempt($attempt);
                 open_session($user);
+                if (field($_POST, 'remember') === '1') {
+                    remember_login($user);
+                }
                 note_login((int) $user['id']);
                 header('Location: index.php' . lang_param());
                 exit;
@@ -72,6 +75,11 @@ $empty = count_accounts() === 0;
     </label>
     <label><?= e(t('login.password')) ?>
       <input type="password" name="password" required autocomplete="current-password">
+    </label>
+    <label class="checkbox">
+      <input type="checkbox" name="remember" value="1">
+      <span><?= e(t('login.remember')) ?>
+        <span class="muted"><?= e(t('login.remember_help', ['days' => REMEMBER_DAYS])) ?></span></span>
     </label>
     <button type="submit"><?= e(t('login.submit')) ?></button>
   </form>

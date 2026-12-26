@@ -120,6 +120,14 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         $pdo->exec('UPDATE users SET is_admin = 1 WHERE (SELECT COUNT(*) FROM users) = 1');
     }
 
+    // Browsers that asked to stay signed in: see remember_login().
+    $pdo->exec('CREATE TABLE IF NOT EXISTS remembered_logins (
+        token_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        fingerprint TEXT NOT NULL,
+        expires INTEGER NOT NULL
+    )');
+
     // Failed sign-ins, for as long as they count against anyone.
     $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

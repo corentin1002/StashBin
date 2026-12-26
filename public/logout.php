@@ -8,6 +8,7 @@ start_session();
 // Only the button signs anyone out. As a plain link, any page on the web could
 // do it to a visitor by pointing there.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && check_csrf(field($_POST, 'csrf'))) {
+    forget_login();
     $_SESSION = [];
     session_destroy();
 }

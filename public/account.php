@@ -37,7 +37,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             release_login_attempt($attempt);
             // Every other session of this account closes; this one is opened
             // again under the new password.
-            open_session(['pass_hash' => set_password((int) $user['id'], $new)] + $account);
+            $account = ['pass_hash' => set_password((int) $user['id'], $new)] + $account;
+            open_session($account);
+            if (field($_COOKIE, remember_cookie()) !== '') {
+                remember_login($account);
+            }
             header('Location: account.php?done=changed' . lang_param('&'));
             exit;
         }

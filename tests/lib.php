@@ -262,6 +262,18 @@ final class Http
         file_put_contents($this->jar, '');
     }
 
+    /** Another client with the same cookies, except the session's: this browser
+     *  after PHP has forgotten its session, or a thief's with a copy of them. */
+    public function withoutSession(): self
+    {
+        $copy = new self($this->base, $this->language);
+        file_put_contents($copy->jar, implode('', array_filter(
+            file($this->jar),
+            static fn (string $line): bool => (explode("\t", $line)[5] ?? '') !== 'stashbin'
+        )));
+        return $copy;
+    }
+
     public function get(string $path, bool $follow = false): Response
     {
         return $this->request('GET', $path, null, [], $follow);
