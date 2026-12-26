@@ -82,6 +82,13 @@ function request_is_https(): bool
     return pick_https($_SERVER['HTTPS'] ?? null, $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null, trust_proxy());
 }
 
+// The address of this directory as the visitor uses it, with its final slash.
+function base_url(): string
+{
+    return (request_is_https() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '')
+        . rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/')), '/') . '/';
+}
+
 // The browser the reader declares. Kept because it is often the explanation for
 // a burn-after-reading secret consumed before its recipient got to it: a chat
 // application preloading the link.

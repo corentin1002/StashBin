@@ -78,6 +78,19 @@ test('STASHBIN_AUTH disables authentication on a negative value', function () us
     }
 });
 
+test('the server only encrypts when told so without ambiguity', function () {
+    assert_true(!server_encryption(config()), 'not by default');
+    foreach ([1, 'true', null, false] as $value) {
+        assert_true(!server_encryption(['server_encryption' => $value]), 'still off with ' . var_export($value, true));
+    }
+    assert_true(server_encryption(['server_encryption' => true]), 'the documented way');
+    foreach (['1' => true, 'on' => true, '0' => false, 'maybe' => false] as $value => $expected) {
+        putenv("STASHBIN_SERVER_ENCRYPTION=$value");
+        assert_eq($expected, env_overrides(['db' => 'x'])['server_encryption'], "\"$value\" in the environment");
+    }
+    putenv('STASHBIN_SERVER_ENCRYPTION');
+});
+
 test('any other STASHBIN_AUTH value leaves authentication on', function () use ($base) {
     // The trap: "0" is falsy in PHP, so a "?:" on the file's value would drag
     // precisely the case meant to disable back to true.

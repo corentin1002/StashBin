@@ -4,10 +4,13 @@
 //
 //   export STASHBIN_URL=https://stash.example.com STASHBIN_USER=alice STASHBIN_PASS=…
 //   printf %s "$secret" | php stash.php [--expire=1d] [--burn] [--json]
+//   printf %s "$secret" | php stash.php --encrypt [--expire=1d] [--burn] > secret.json
 //
 //   --expire=KEY   1h, 1d, 1w, 1m or never (the instance decides otherwise)
 //   --burn         destroyed as soon as it is read
 //   --json         prints {"link", "delete_link"} rather than the link alone
+//   --encrypt      sends nothing: prints the request for curl to send, and on
+//                  the error output the key, which goes after the # of the link
 //
 // STASHBIN_SECRET_PASS, when set, is a password the reader will have to type.
 // Passwords come from the environment because any user of the machine can read
@@ -69,12 +72,14 @@ function send(string $url, string $user, string $password, array $body): array
 function main(array $arguments): int
 {
     $body = [];
-    $json = false;
+    $json = $encryptOnly = false;
     foreach ($arguments as $argument) {
         if ($argument === '--burn') {
             $body['burn'] = true;
         } elseif ($argument === '--json') {
             $json = true;
+        } elseif ($argument === '--encrypt') {
+            $encryptOnly = true;
         } elseif (str_starts_with($argument, '--expire=')) {
             $body['expire'] = substr($argument, strlen('--expire='));
         } else {
@@ -84,7 +89,7 @@ function main(array $arguments): int
 
     $url = rtrim((string) getenv('STASHBIN_URL'), '/');
     $local = preg_match('#^http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)#', $url) === 1;
-    if (!$local && !str_starts_with($url, 'https://')) {
+    if (!$encryptOnly && !$local && !str_starts_with($url, 'https://')) {
         throw new RuntimeException('STASHBIN_URL must be an https:// address: a password is sent there.');
     }
 
@@ -95,6 +100,11 @@ function main(array $arguments): int
 
     $urlKey = random_bytes(32);
     $body['payload'] = encrypt($text, (string) getenv('STASHBIN_SECRET_PASS'), $urlKey, random_bytes(16), random_bytes(12));
+    if ($encryptOnly) {
+        echo json_encode($body, JSON_THROW_ON_ERROR), "\n";
+        fwrite(STDERR, base64url($urlKey) . "\n");
+        return 0;
+    }
     [$status, $answer] = send("$url/api.php", (string) getenv('STASHBIN_USER'), (string) getenv('STASHBIN_PASS'), $body);
     if ($status !== 201 || !isset($answer['id'], $answer['delete_token'])) {
         throw new RuntimeException("Refused (HTTP $status): " . ($answer['error'] ?? 'not an answer from StashBin'));

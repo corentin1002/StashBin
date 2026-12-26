@@ -73,6 +73,11 @@ function env_overrides(array $config): array
         $config['trust_proxy'] = !in_array(strtolower($proxy), ['0', 'false', 'off', 'no'], true);
     }
 
+    $encryption = getenv('STASHBIN_SERVER_ENCRYPTION');
+    if (is_string($encryption) && $encryption !== '') {
+        $config['server_encryption'] = in_array(strtolower($encryption), ['1', 'true', 'on', 'yes'], true);
+    }
+
     return $config;
 }
 

@@ -21,7 +21,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB (or MySQL) when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — one stylesheet, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **Installable** — a phone adds it to its home screen like an application, from the browser's menu or the button StashBin shows when the browser allows one. Nothing is kept on the device: it still needs the network.
-- **An API** — a script creates secrets with the username and password of an account. It encrypts on its own side, and a small client is supplied.
+- **An API** — a script creates secrets with the username and password of an account. It encrypts on its own side, with the small client supplied, or leaves that to the server if you allow it.
 - **An inventory for each creator** — every secret you made, named by the identifier its link carries, with its state (never read, read *n* times, destroyed after reading, deleted, expired), the log of accesses it received, a delete button while it still lives, and one button to clear every finished entry at once. Dates are shown in your own timezone. Secrets are never readable from that page: their key never left the browser that made them.
 - **An administration** — create users and hand them a single-use link, by email if you like, disable or delete accounts, name administrators; a health page checks the installation and says what to fix, cron job included. Administrators see how many secrets an account has, never which ones or who read them.
 
@@ -74,7 +74,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 468 tests, a few minutes
+./tests/run.sh              # 475 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -83,8 +83,8 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 139 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 111 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Unit | 140 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| API | 117 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 87 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Browser | 105 | Real Chromium: end-to-end cryptography, interface journeys, language served |
@@ -217,6 +217,7 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 |---|---|---|
 | `db` | `data/stashbin.sqlite` | Where the secrets are stored: a path for SQLite, an array for a database server (see below) |
 | `auth` | `true` | Authentication required to create and delete |
+| `server_encryption` | `false` | Whether a program may send a secret in the clear for the server to encrypt (see [API](#-api)) |
 | `max_size` | 2 MiB | Maximum size of the encrypted payload |
 | `expirations` / `default_expiration` | 1 h → never, `1w` | Lifetimes on offer, beside the date and time a creator may pick |
 | `trust_proxy` | `false` | Whether `X-Forwarded-For` and `X-Forwarded-Proto` may be believed. Turn it on **only** behind a proxy you control — and do turn it on there, or the session cookie loses its `Secure` flag and every access is logged as the proxy's |
@@ -230,7 +231,7 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `default_locale` | `en` | Language served when the browser's is not translated |
 | `session_name` | `stashbin` | Name of the session cookie |
 
-Some of them also accept an environment variable, which is indispensable in a container where the file is mounted read-only: `STASHBIN_DB` for the database path, `STASHBIN_AUTH` for authentication, `STASHBIN_TRUST_PROXY` for the proxy, `STASHBIN_LOCALE` for the fallback language, and `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` for the connection details below. The variable wins over the file when it is set and non-empty; absent, it changes nothing.
+Some of them also accept an environment variable, which is indispensable in a container where the file is mounted read-only: `STASHBIN_DB` for the database path, `STASHBIN_AUTH` for authentication, `STASHBIN_SERVER_ENCRYPTION` for encryption by the server, `STASHBIN_TRUST_PROXY` for the proxy, `STASHBIN_LOCALE` for the fallback language, and `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` for the connection details below. The variable wins over the file when it is set and non-empty; absent, it changes nothing.
 
 ### Database
 
@@ -319,18 +320,38 @@ printf %s "$password" | php stash.php --expire=1d --burn
 
 `--json` prints the deletion link as well, and the variable `STASHBIN_SECRET_PASS` sets a password the reader must type.
 
-### With curl
-
-`curl` sends, but does not encrypt: **the secret has to be encrypted beforehand**. The server will not do it for you, since it would then have read the secret. Once the encrypted secret is in `secret.json`, the call is an ordinary one:
+### With curl alone
 
 ```bash
 curl -u robot https://stash.example.com/api.php \
   -H 'Content-Type: application/json' \
-  -d @secret.json
-# {"id":"…","delete_token":"…"}
+  -d '{"secret": "the text to share", "expire": "1d", "burn": true}'
+# {"id":"…","delete_token":"…","link":"https://stash.example.com/view.php?id=…#…"}
 ```
 
-`curl` asks for the password. This is what `secret.json` holds, and what a client in any language has to produce:
+`curl` asks for the password. `password`, `expire` and `burn` may be left out; `password` is the one the reader must type.
+
+This has to be allowed first, with `'server_encryption' => true` in `config.php`, because **the server then sees the secret go by**. It encrypts it at once and keeps no trace of it: neither the text nor the key is written to the database, a log or a file. But whoever controls the server could read it on its way, which is not true of any other secret. The request is limited to 8 KiB, beyond which PHP would use a temporary file. To send a file, or keep the secret out of the list of running commands: `jq -Rs '{secret: .}' file | curl … -d @-`.
+
+### Encrypting it yourself
+
+So that the server sees nothing, encrypt first and let `curl` send the result. This needs no setting:
+
+```bash
+# 1. Encrypt, on your machine: the request goes to secret.json, the key to key.txt
+printf %s "$secret" | php stash.php --encrypt --expire=1d --burn > secret.json 2> key.txt
+
+# 2. Send
+curl -u robot https://stash.example.com/api.php \
+  -H 'Content-Type: application/json' \
+  -d @secret.json
+# {"id":"…","delete_token":"…"}
+
+# 3. The link: the "id" received, then the key, which was never sent
+echo "https://stash.example.com/view.php?id=ID#$(cat key.txt)"
+```
+
+This is what `secret.json` holds, and what a client in any language has to produce:
 
 ```json
 {
@@ -392,6 +413,7 @@ src/                shared code, one file per domain, loaded by bootstrap.php
 ├── session.php, credentials.php    who is signed in; passwords, invitations
 ├── accounts.php, inventory.php     accounts; a creator's own secrets
 ├── pastes.php, maintenance.php     the life of a secret; purging
+├── encryption.php                  encrypting for a program, when allowed
 ├── mail.php                        sending an invitation
 └── health.php, html.php, i18n.php  health checks; shared markup; language
 src/db/             one file per database engine on offer (sqlite.php, mysql.php)
@@ -406,7 +428,7 @@ data/               SQLite database (created automatically; unused on a server)
 
 ## 🛡 Security model
 
-- The server **never** sees the plaintext, the key, or the optional password.
+- The server **never** sees the plaintext, the key, or the optional password. One exception, off by default: with `server_encryption`, a program may hand it a secret to encrypt. It keeps nothing of it, but it does see it.
 - Creating a secret requires an account; reading one only requires the link (plus the password, if any).
 - Deleting requires being signed in **and** either holding the token handed to the creator, or being the owner of the secret. Neither credential grants the other: a leaked deletion link is unusable by a stranger, and a signed-in stranger cannot delete what is not theirs. Opening the deletion link deletes nothing: it leads to a page with a button, and the token travels behind the `#`, so neither a link preview nor an access log gets hold of it.
 - Those last two rules — and only those — fall away if the operator sets `'auth' => false`: an explicit choice, never the shipped default.

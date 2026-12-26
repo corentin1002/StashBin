@@ -19,6 +19,7 @@ foreach ([
     'storage',
     'creation',
     'basic',
+    'encryption',
     'reading',
     'deletion',
     'ownership',

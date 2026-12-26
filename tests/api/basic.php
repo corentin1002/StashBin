@@ -144,6 +144,26 @@ test('the client prints a working link, and never sends the key', function () us
     ), 'the text, to the byte');
 });
 
+test('the client can encrypt without sending, for curl to send', function () use ($client, $program, $user, $pass) {
+    // No address: nothing can have been sent.
+    [$code, $printed] = $client(['--encrypt', '--burn', '--expire=1h'], 's3cret', ['STASHBIN_URL' => '', 'STASHBIN_USER' => '', 'STASHBIN_PASS' => '']);
+    assert_eq(0, $code, $printed);
+    assert_eq(1, preg_match('/^\{.*\}$/m', $printed, $request), 'the request');
+    assert_eq(1, preg_match('/^[\w-]{43}$/m', $printed, $key), 'the key, on a line of its own');
+    assert_not_contains($key[0], $request[0], 'the key is not part of what is sent');
+    $body = json_decode($request[0], true);
+    assert_eq([true, '1h'], [$body['burn'], $body['expire']], 'the options');
+    assert_eq(201, $program($user, $pass, [], $body)->status, 'accepted as it is');
+
+    $payload = $body['payload'];
+    $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
+    $aes = hash_pbkdf2('sha256', $bytes($key[0]), $bytes($payload['salt']), $payload['iter'], 32, true);
+    $sealed = $bytes($payload['ct']);
+    assert_eq('s3cret', openssl_decrypt(
+        substr($sealed, 0, -16), 'aes-256-gcm', $aes, OPENSSL_RAW_DATA, $bytes($payload['iv']), substr($sealed, -16)
+    ), 'and the key opens it');
+});
+
 test('the client says why it failed, and fails', function () use ($client, $forgive) {
     foreach ([
         'Refused (HTTP 401)' => [[], 'x', ['STASHBIN_PASS' => 'wrong']],

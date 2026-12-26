@@ -21,7 +21,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **La base de votre choix** — SQLite par défaut, sans rien à installer ni à faire tourner ; MariaDB (ou MySQL) quand vous en avez déjà une. Ajouter un moteur, c'est déposer un fichier dans `src/db/`.
 - **Utilisable sur téléphone** — une feuille de style, aucun framework : la mise en page se replie jusqu'à un écran de 360 px, les champs restent à 16 px pour que Safari iOS ne zoome pas à la mise au point, et les cibles tactiles atteignent 44 px.
 - **Installable** — un téléphone l'ajoute à son écran d'accueil comme une application, depuis le menu du navigateur ou le bouton que StashBin affiche quand le navigateur le permet. Rien n'est gardé sur l'appareil : le réseau reste nécessaire.
-- **Une API** — un script crée des secrets avec l'identifiant et le mot de passe d'un compte. Il chiffre de son côté, et un petit client est fourni.
+- **Une API** — un script crée des secrets avec l'identifiant et le mot de passe d'un compte. Il chiffre de son côté, avec le petit client fourni, ou laisse ce soin au serveur si vous l'autorisez.
 - **Un inventaire pour chaque créateur** — chaque secret créé, désigné par l'identifiant que porte son lien, avec son état (jamais consulté, consulté *n* fois, détruit après lecture, supprimé, expiré), le journal des accès reçus, un bouton de suppression tant qu'il vit, et un bouton unique pour vider d'un coup toutes les entrées terminées. Les dates s'affichent dans votre fuseau horaire. Les secrets ne sont jamais consultables depuis cette page : leur clé n'a pas quitté le navigateur qui les a créés.
 - **Une administration** — créer des utilisateurs et leur remettre un lien à usage unique, par email si vous le souhaitez, désactiver ou supprimer des comptes, nommer des administrateurs ; une page de santé contrôle l'installation et dit quoi corriger, tâche cron comprise. Un administrateur voit combien de secrets possède un compte, jamais lesquels ni qui les a lus.
 
@@ -74,7 +74,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 468 tests, quelques minutes
+./tests/run.sh              # 475 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, matrice complète…
 ```
@@ -83,8 +83,8 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 139 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 111 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Unitaire | 140 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| API | 117 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
 | Sécurité | 87 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Navigateur | 105 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
@@ -217,6 +217,7 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 |---|---|---|
 | `db` | `data/stashbin.sqlite` | Où sont stockés les secrets : un chemin pour SQLite, un tableau pour un serveur de base de données (voir plus bas) |
 | `auth` | `true` | Authentification exigée pour créer et supprimer |
+| `server_encryption` | `false` | Un programme peut-il envoyer un secret en clair, que le serveur chiffre (voir [API](#-api)) |
 | `max_size` | 2 Mio | Taille maximale du payload chiffré |
 | `expirations` / `default_expiration` | 1 h → jamais, `1w` | Durées de vie proposées, à côté de la date et l'heure que le créateur peut choisir |
 | `trust_proxy` | `false` | Si `X-Forwarded-For` et `X-Forwarded-Proto` peuvent être crus. À activer **uniquement** derrière un proxy que vous contrôlez — et à activer là, sans quoi le cookie de session perd son drapeau `Secure` et chaque accès est journalisé comme venant du proxy |
@@ -230,7 +231,7 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `default_locale` | `en` | Langue servie quand celle du navigateur n'est pas traduite |
 | `session_name` | `stashbin` | Nom du cookie de session |
 
-Certains acceptent en plus une variable d'environnement, indispensable en conteneur où le fichier est monté en lecture seule : `STASHBIN_DB` pour le chemin de la base, `STASHBIN_AUTH` pour l'authentification, `STASHBIN_TRUST_PROXY` pour le proxy, `STASHBIN_LOCALE` pour la langue de repli, et `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` pour les paramètres de connexion ci-dessous. La variable l'emporte sur le fichier quand elle est définie et non vide ; absente, elle ne change rien.
+Certains acceptent en plus une variable d'environnement, indispensable en conteneur où le fichier est monté en lecture seule : `STASHBIN_DB` pour le chemin de la base, `STASHBIN_AUTH` pour l'authentification, `STASHBIN_SERVER_ENCRYPTION` pour le chiffrement par le serveur, `STASHBIN_TRUST_PROXY` pour le proxy, `STASHBIN_LOCALE` pour la langue de repli, et `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` pour les paramètres de connexion ci-dessous. La variable l'emporte sur le fichier quand elle est définie et non vide ; absente, elle ne change rien.
 
 ### Base de données
 
@@ -319,18 +320,38 @@ printf %s "$password" | php stash.php --expire=1d --burn
 
 `--json` affiche aussi le lien de suppression, et la variable `STASHBIN_SECRET_PASS` pose un mot de passe que le lecteur devra saisir.
 
-### Avec curl
-
-`curl` envoie, mais ne chiffre pas : **le secret doit être chiffré avant**. Le serveur ne le fera pas à votre place, puisqu'il aurait alors lu le secret. Une fois le secret chiffré dans `secret.json`, l'appel n'a rien de particulier :
+### Avec curl seul
 
 ```bash
 curl -u robot https://stash.example.com/api.php \
   -H 'Content-Type: application/json' \
-  -d @secret.json
-# {"id":"…","delete_token":"…"}
+  -d '{"secret": "le texte à partager", "expire": "1d", "burn": true}'
+# {"id":"…","delete_token":"…","link":"https://stash.example.com/view.php?id=…#…"}
 ```
 
-`curl` demande le mot de passe. Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'importe quel langage :
+`curl` demande le mot de passe. `password`, `expire` et `burn` peuvent être omis ; `password` est celui que le lecteur devra saisir.
+
+Il faut d'abord l'autoriser, par `'server_encryption' => true` dans `config.php`, parce que **le serveur voit alors passer le secret**. Il le chiffre aussitôt et n'en garde aucune trace : ni le texte ni la clé ne s'écrivent dans la base, un journal ou un fichier. Mais qui contrôle le serveur pourrait le lire au passage, ce qui n'est vrai d'aucun autre secret. La requête est limitée à 8 Kio, au-delà desquels PHP utiliserait un fichier temporaire. Pour envoyer un fichier, ou garder le secret hors de la liste des commandes en cours : `jq -Rs '{secret: .}' fichier | curl … -d @-`.
+
+### En chiffrant soi-même
+
+Pour que le serveur ne voie rien, chiffrez d'abord et laissez `curl` envoyer le résultat. Aucun réglage n'est nécessaire :
+
+```bash
+# 1. Chiffrer, sur votre machine : la requête va dans secret.json, la clé dans key.txt
+printf %s "$secret" | php stash.php --encrypt --expire=1d --burn > secret.json 2> key.txt
+
+# 2. Envoyer
+curl -u robot https://stash.example.com/api.php \
+  -H 'Content-Type: application/json' \
+  -d @secret.json
+# {"id":"…","delete_token":"…"}
+
+# 3. Le lien : l'« id » reçu, puis la clé, qui n'est jamais partie
+echo "https://stash.example.com/view.php?id=ID#$(cat key.txt)"
+```
+
+Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'importe quel langage :
 
 ```json
 {
@@ -392,6 +413,7 @@ src/                code partagé, un fichier par domaine, chargé par bootstrap
 ├── session.php, credentials.php    qui est connecté ; mots de passe, invitations
 ├── accounts.php, inventory.php     comptes ; secrets d'un créateur
 ├── pastes.php, maintenance.php     vie d'un secret ; purge
+├── encryption.php                  chiffrer pour un programme, si c'est autorisé
 ├── mail.php                        envoi d'une invitation
 └── health.php, html.php, i18n.php  contrôles de santé ; HTML commun ; langue
 src/db/             un fichier par moteur offert (sqlite.php, mysql.php)
@@ -406,7 +428,7 @@ data/               base SQLite (créée automatiquement ; inutilisée sur serve
 
 ## 🛡 Modèle de sécurité
 
-- Le serveur ne voit **jamais** le contenu en clair, la clé, ni le mot de passe optionnel.
+- Le serveur ne voit **jamais** le contenu en clair, la clé, ni le mot de passe optionnel. Une exception, désactivée par défaut : avec `server_encryption`, un programme peut lui confier un secret à chiffrer. Il n'en garde rien, mais il le voit.
 - Créer un secret exige un compte ; lire n'exige que le lien (+ mot de passe éventuel).
 - Supprimer exige d'être connecté **et**, soit de posséder le jeton remis au créateur, soit d'être le propriétaire du secret. L'un ne vaut jamais l'autre : un lien de suppression qui fuit est inutilisable par un inconnu, et un inconnu connecté ne peut pas supprimer ce qui ne lui appartient pas. Ouvrir le lien de suppression ne supprime rien : il mène à une page avec un bouton, et le jeton voyage derrière le `#`, si bien que ni un aperçu de lien ni un journal d'accès ne s'en emparent.
 - Ces deux dernières règles tombent — et seulement elles — si l'exploitant met `'auth' => false` : c'est un choix explicite, jamais le défaut livré.

@@ -13,6 +13,7 @@ foreach ([
     'credentials',
     'accounts',
     'pastes',
+    'encryption',
     'inventory',
     'maintenance',
     'mail',
