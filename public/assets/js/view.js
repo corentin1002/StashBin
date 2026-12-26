@@ -4,6 +4,7 @@ import './common.js';
 import { canDecrypt, decryptPayload, isLinkKey } from './crypto.js';
 import { hide, setText, show } from './dom.js';
 import { apiError, t } from './i18n.js';
+import { offerLanguages } from './languages.js';
 
 const params = new URLSearchParams(window.location.search);
 const id = params.get('id');
@@ -78,6 +79,7 @@ async function fetchAndDecrypt() {
       show('burn-confirm');
       document.getElementById('reveal-btn').addEventListener('click', () => {
         hide('burn-confirm');
+        offerLanguages(false);
         fetchAndDecrypt().catch(showError);
       }, { once: true });
     } else {

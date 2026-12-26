@@ -124,6 +124,20 @@ await test('every page fits a 360px screen without touching its edges', async ()
   }
 });
 
+await test('no language on offer is too long for that screen', async () => {
+  const offered = await signin.evaluate(() => [...document.querySelectorAll('#languages a')].map((a) => a.lang));
+  assertTrue(offered.length > 1, 'several languages');
+  const p = await phone.newPage();
+  for (const lang of offered) {
+    for (const name of ['index', 'secrets', 'account', 'admin', 'users', 'invitations']) {
+      await p.goto(`${BASE}/${name}.php?lang=${lang}`);
+      const { extra, culprits } = await sideways(p);
+      assertEq(0, extra, `${name} in ${lang}: ${extra}px too wide (${culprits.join(', ')})`);
+    }
+  }
+  await p.close();
+});
+
 await test('the sign-in form stays centred on every width in between', async () => {
   const p = await browser.newPage();
   await p.goto(`${BASE}/login.php`);

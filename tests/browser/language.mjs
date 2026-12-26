@@ -6,6 +6,7 @@ import {
   assertEq,
   assertTrue,
   browser,
+  createSecret,
   group,
   login,
   page,
@@ -39,14 +40,14 @@ await test('a French-speaking browser still gets the interface in French', async
 await test('a browser asking for an untranslated language gets English', async () => {
   // The fallback must be a real language: served empty, the interface would
   // show its key identifiers.
-  const german = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'de-DE' });
-  const p = await german.newPage();
+  const swahili = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'sw-KE' });
+  const p = await swahili.newPage();
   await p.goto(`${BASE}/login.php`);
-  assertEq('en', await p.getAttribute('html', 'lang'), 'English served for want of German');
+  assertEq('en', await p.getAttribute('html', 'lang'), 'English served for want of Swahili');
   assertTrue((await p.textContent('button[type="submit"]')).includes('Sign in'), 'button in English');
   assertTrue(!(await p.content()).includes('login.submit'), 'no raw key displayed');
   await p.close();
-  await german.close();
+  await swahili.close();
 });
 
 await test('the "lang" parameter outranks the browser language', async () => {
@@ -84,6 +85,38 @@ await test('the creation journey works identically in English', async () => {
   await p.close();
 
   assertEq(secret, await readSecret(english, link), 'text returned unchanged');
+});
+
+await test('changing language keeps the key of the secret, until it is read for the only time', async () => {
+  const text = 'gelesen auf Deutsch';
+  const { share } = await createSecret(page, { text, burn: true });
+  const p = await english.newPage();
+  await p.goto(share);
+  await p.waitForSelector('#burn-confirm:not(.hidden)', { timeout: 20000 });
+  await p.click('#languages summary');
+  await p.click('#languages a[lang="de"]');
+  await p.waitForSelector('html[lang="de"]');
+  assertEq(new URL(share).hash, new URL(p.url()).hash, 'the key followed');
+  await p.waitForSelector('#burn-confirm:not(.hidden)', { timeout: 20000 });
+  await p.click('#reveal-btn');
+  await p.waitForSelector('#content:not(.hidden)', { timeout: 20000 });
+  assertEq(text, await p.textContent('#secret-text'), 'decrypted');
+  assertTrue(!(await p.isVisible('#languages')), 'loading the page again would lose it');
+  await p.close();
+});
+
+await test('changing language is not offered while a secret is being typed', async () => {
+  const p = await english.newPage();
+  await p.goto(`${BASE}/index.php`);
+  assertTrue(await p.isVisible('#languages'), 'offered on an empty form');
+  await p.fill('#secret', 'half written');
+  assertTrue(!(await p.isVisible('#languages')), 'not once there is something to lose');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  assertTrue(!(await p.isVisible('#languages')), 'nor next to links shown only once');
+  await p.click('#new-paste');
+  assertTrue(await p.isVisible('#languages'), 'back with the empty form');
+  await p.close();
 });
 
 await french.close();

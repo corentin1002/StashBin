@@ -120,6 +120,13 @@ function load_lang(string $locale): array
     return is_file($file) ? require $file : [];
 }
 
+// What a language calls itself. A file that does not say is shown by its tag
+// rather than under the name of the language it borrows from.
+function language_name(string $locale): string
+{
+    return load_lang($locale)['language.name'] ?? $locale;
+}
+
 // The dictionary of the language served, topped up by the fallback's and then
 // the reference's: a key missing from a partial translation shows up in another
 // language rather than as a raw identifier. The reference layer holds even if

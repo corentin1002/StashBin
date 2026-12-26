@@ -34,13 +34,13 @@ await test('the top bar leads from one page to the other, and marks the current 
 
 await test('the account menu closes when something else is pressed, or on Escape', async () => {
   await page.goto(`${BASE}/index.php`);
-  const account = page.locator('.menu a');
+  const account = page.locator('#account-menu a');
   assertTrue(!(await account.isVisible()), 'folded away at first');
-  await page.click('.menu summary');
+  await page.click('#account-menu summary');
   assertTrue(await account.isVisible(), 'unfolded');
   await page.click('h1');
   assertTrue(!(await account.isVisible()), 'closed by pressing the page');
-  await page.click('.menu summary');
+  await page.click('#account-menu summary');
   await page.keyboard.press('Escape');
   assertTrue(!(await account.isVisible()), 'closed by Escape');
 });
@@ -49,8 +49,8 @@ await test('the sign-out button closes the session', async () => {
   const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
   const p = await own.newPage();
   await login(p);
-  await p.click('.menu summary');
-  await p.click('.menu button');
+  await p.click('#account-menu summary');
+  await p.click('#account-menu button');
   await p.waitForURL('**/login.php*');
   await p.goto(`${BASE}/index.php`);
   assertTrue(p.url().includes('login.php'), 'creation asks to sign in again');
