@@ -134,6 +134,14 @@ test('four first sign-ins at once open one account', function () use ($add, $row
         array_map(static fn (int $i): array => [$i], range(1, 4)));
     assert_eq(1, count(array_unique($said)), 'the same for all: ' . implode(', ', $said));
     assert_eq((string) $row('crowd')['id'], $said[0], 'and it is that one');
+    // Without the directory in between, they collide for good: some engines then
+    // sacrifice one of them, which has to start again.
+    foreach (range(1, 15) as $round) {
+        $said = at_once('echo directory_account(["id" => $argv[3], "name" => $argv[3], "stamp" => "", "admin" => false])["id"];',
+            array_fill(0, 12, ["rush-$round"]));
+        assert_eq(1, count(array_unique($said)), "one account, round $round");
+    }
+    db()->exec("DELETE FROM users WHERE username LIKE 'rush-%'");
 });
 
 test('twenty requests of one session at the moment of the check all go through', function () use ($sign_in, $row, $age) {
