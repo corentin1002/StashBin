@@ -62,7 +62,7 @@ return [
         // simultaneous readers of a single-use secret produced it every time.
         //
         // Reading the latest committed state, statement by statement, is also
-        // what SQLite does under WAL: the two engines behave alike.
+        // what SQLite does under WAL, and PostgreSQL by default: the engines behave alike.
         $pdo->exec('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
         return $pdo;
     },

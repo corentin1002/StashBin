@@ -42,7 +42,7 @@ The web server can read the code but not change it; `data/` is the only place it
 The defaults suit a server that visitors reach directly. Edit `config.php` if:
 
 - **a reverse proxy stands in front**: set `trust_proxy` to `true`;
-- **you want MariaDB**: fill in `db`, after creating the database (see the [README](README.md#database));
+- **you want MariaDB, MySQL or PostgreSQL**: install `php-mysql` or `php-pgsql`, create the database, then fill in `db` (see the [README](README.md#database));
 - **you want invitations sent by email**: set `mail_from`.
 
 Then record the change, on the server only, so that updates merge with it instead of stopping on it:
@@ -157,7 +157,7 @@ echo '30 3 * * *  www-data  /usr/local/sbin/stashbin-backup' >> /etc/cron.d/stas
 runuser -u www-data -- /usr/local/sbin/stashbin-backup
 ```
 
-With MariaDB, `mysqldump --single-transaction stashbin` does the same. Keep a copy of `config.php` too, and send the backups to another machine: on this one, they do not survive its loss.
+With MariaDB or MySQL, `mysqldump --single-transaction stashbin` does the same; with PostgreSQL, `pg_dump stashbin`. Keep a copy of `config.php` too, and send the backups to another machine: on this one, they do not survive its loss.
 
 > **A backup remembers what the site has forgotten.** It still holds the ciphertext of secrets read, deleted or expired since. Nobody can decrypt it without the link, but that is a reason to keep backups for days, not years.
 

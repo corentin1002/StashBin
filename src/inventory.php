@@ -9,6 +9,9 @@ declare(strict_types=1);
 // token holder's: neither grants the other.
 function delete_owned(int $owner, string $id): bool
 {
+    if (!valid_paste_id($id)) {
+        return false;
+    }
     $stmt = db()->prepare(
         "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'deleted'
          WHERE id = ? AND owner_id = ? AND gone IS NULL"
@@ -21,6 +24,9 @@ function delete_owned(int $owner, string $id): bool
 // working with nobody left to see what became of it.
 function forget_owned(int $owner, string $id): bool
 {
+    if (!valid_paste_id($id)) {
+        return false;
+    }
     $stmt = db()->prepare('DELETE FROM pastes WHERE id = ? AND owner_id = ? AND gone IS NOT NULL');
     $stmt->execute([$id, $owner]);
     return $stmt->rowCount() > 0;

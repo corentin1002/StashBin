@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 group('Storage — whichever engine the instance runs on');
 
-// This suite is played against SQLite and against MariaDB, and the tests below
-// are the ones that say which of the two answered: everything after them is
-// written once and has to hold on both.
+// This suite is played against every engine on offer, and the tests below are the
+// ones that say which of them answered: everything after them is written once
+// and has to hold on all.
 test('the configured engine is the one being talked to', function () {
     $configured = db_driver_file(db_settings(config()['db'])['driver']);
     assert_eq($configured, db()->getAttribute(PDO::ATTR_DRIVER_NAME), 'PDO driver in use');

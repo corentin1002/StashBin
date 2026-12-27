@@ -34,7 +34,7 @@ test('the deletion token is stored hashed, never in the clear', function () use 
 });
 
 test('account passwords are hashed with a recognised algorithm', function () {
-    $hash = (string) db()->query('SELECT pass_hash FROM users LIMIT 1')->fetchColumn();
+    $hash = (string) db()->query("SELECT pass_hash FROM users WHERE pass_hash <> '' LIMIT 1")->fetchColumn();
     assert_matches('/^\$(2y|argon2i?d?)\$/', $hash, 'bcrypt or argon2, never plaintext or MD5');
     $info = password_get_info($hash);
     assert_true($info['algo'] !== null && $info['algo'] !== '0', 'algorithm recognised by PHP');

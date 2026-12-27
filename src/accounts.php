@@ -22,9 +22,9 @@ function create_account(string $username, string $passHash = '', bool $admin = f
         db()->prepare('INSERT INTO users (username, pass_hash, created, is_admin) VALUES (?, ?, ?, ?)')
             ->execute([$username, $passHash, time(), $admin || $first ? 1 : 0]);
     } catch (PDOException $e) {
-        // 23000 is the constraint on the name; anything else is the database
-        // itself, and blaming the name would hide it.
-        if ((string) $e->getCode() === '23000') {
+        // Anything but the constraint on the name is the database itself, and
+        // blaming the name would hide it.
+        if (is_duplicate($e)) {
             return null;
         }
         throw $e;

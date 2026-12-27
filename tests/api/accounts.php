@@ -301,8 +301,8 @@ test('the purge can be run from the page', function () use ($http, $token) {
 
 test('the overview names the engine, and a size', function () use ($http) {
     $page = $http->get('/admin.php')->body;
-    $mysql = db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
-    assert_matches($mysql ? '/(MariaDB|MySQL) \d/' : '/SQLite 3\./', $page, 'engine');
+    $names = ['mysql' => '/(MariaDB|MySQL) \d/', 'pgsql' => '/PostgreSQL \d/', 'sqlite' => '/SQLite 3\./'];
+    assert_matches($names[db()->getAttribute(PDO::ATTR_DRIVER_NAME)], $page, 'engine');
     assert_matches('/\d+(\.\d)? [KM]iB/', $page, 'size');
 });
 

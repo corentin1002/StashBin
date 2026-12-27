@@ -79,6 +79,11 @@ function release_login_attempt(array $claimed): void
 // accounts from imaginary ones by the clock, however identical the message.
 function verify_credentials(string $username, string $password): ?array
 {
+    // No account has a name like that, but PostgreSQL would refuse the question,
+    // or stop reading at the null byte and find somebody else.
+    if (str_contains($username, "\0") || !preg_match('//u', $username)) {
+        $username = '';
+    }
     $stmt = db()->prepare('SELECT id, username, pass_hash, disabled, session_epoch FROM users WHERE username = ?');
     $stmt->execute([$username]);
     $user = $stmt->fetch();
