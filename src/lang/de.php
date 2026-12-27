@@ -162,6 +162,7 @@ return [
     'account.bad_invitation'    => 'Dieser Link ist nicht mehr gültig: Er wurde benutzt, ist abgelaufen oder wurde ersetzt. Bitten Sie um einen neuen.',
     'account.directory_heading' => 'Passwort',
     'account.directory_text' => 'Sie melden sich mit Ihrem Firmenpasswort an. Ändern Sie es dort, wo Sie es sonst auch tun, nicht hier.',
+    'account.sso_text' => 'Sie melden sich mit {label} an. Ändern Sie Ihr Passwort dort, nicht hier.',
 
     // tokens.php
     'tokens.page_title'        => 'StashBin — API-Tokens',
@@ -348,6 +349,14 @@ return [
     'health.directory_no_extension' => 'PHP fehlt die Erweiterung ldap: Das Verzeichnis kann nicht abgefragt werden. Installieren Sie php-ldap.',
     'health.directory_incomplete' => 'Die Einstellung ldap in config.php ist unvollständig: Prüfen Sie type und base.',
     'health.directory_cleartext' => 'Die Verbindung zum Verzeichnis ist nicht verschlüsselt: Passwörter würden im Klartext übertragen, daher wird sie nicht verwendet. Setzen Sie ldaps:// oder starttls in config.php.',
+    'health.sso' => 'Einmalanmeldung',
+    'health.sso_off' => 'Kein Anbieter: keine Einmalanmeldung.',
+    'health.sso_ok' => 'Der Anbieter der Einmalanmeldung antwortet.',
+    'health.sso_no_local_admin' => 'Der Anbieter antwortet, aber hier wurde kein Administrator erstellt: Fällt er aus, kann niemand StashBin verwalten. Erstellen Sie einen unter „Einladungen“.',
+    'health.sso_unreachable' => 'Der Anbieter der Einmalanmeldung antwortet nicht oder lehnt die Einstellungen ab. Der Grund steht im Protokoll des Servers.',
+    'health.sso_no_extension' => 'PHP fehlen die Erweiterungen curl und openssl: Die Einmalanmeldung funktioniert nicht. Installieren Sie php-curl.',
+    'health.sso_incomplete' => 'Die Einstellung sso in config.php ist unvollständig: Prüfen Sie client_id und client_secret.',
+    'health.sso_cleartext' => 'Die Adresse issuer der Einstellung sso muss mit https:// beginnen: Die Einmalanmeldung ist abgeschaltet.',
 
     // --- Sign-in page -------------------------------------------------------
     'login.page_title'      => 'StashBin — Anmeldung',
@@ -365,6 +374,12 @@ return [
     'login.expired'         => 'Sitzung abgelaufen, bitte erneut versuchen.',
     'login.bad_credentials' => 'Benutzername oder Passwort falsch.',
     'login.directory_down' => 'Das Firmenverzeichnis antwortet nicht. Versuchen Sie es in einigen Minuten erneut.',
+    'sso.button' => 'Mit {label} anmelden',
+    'sso.or' => 'Oder mit einem hier erstellten Konto:',
+    'sso.expired' => 'Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Versuchen Sie es erneut.',
+    'sso.cancelled' => 'Anmeldung abgebrochen.',
+    'sso.refused' => '{label} hat Sie erkannt, aber Sie haben keinen Zugang zu StashBin. Wenden Sie sich an Ihren Administrator.',
+    'sso.down' => '{label} antwortet nicht oder lehnt die Einstellungen von StashBin ab. Versuchen Sie es in einigen Minuten erneut.',
     'login.throttled'       => 'Zu viele Fehlversuche. Versuchen Sie es in {minutes} Minuten erneut.',
 
     // --- JavaScript strings -------------------------------------------------

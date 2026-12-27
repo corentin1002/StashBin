@@ -12,6 +12,8 @@ foreach ([
     'session',
     'credentials',
     'ldap',
+    'oidc',
+    'sso',
     'directory',
     'tokens',
     'accounts',

@@ -1,0 +1,95 @@
+<?php
+// src/oidc.php and the sealing of src/sso.php
+declare(strict_types=1);
+
+group('Single sign-on — what the provider says');
+
+$sso = sso_settings(['sso' => [
+    'issuer' => 'https://login.example/tenant/', 'client_id' => 'us', 'client_secret' => 's3cret',
+    'group' => 'staff', 'admin_group' => 'admins',
+]]);
+$now = 1_800_000_000;
+$good = ['iss' => 'https://login.example/tenant', 'aud' => 'us', 'exp' => $now + 300, 'iat' => $now, 'sub' => 'abc', 'nonce' => 'n'];
+$jwt = static fn (array $claims): string => 'e30.' . base64_url(json_encode($claims)) . '.x';
+$read = static fn (array $change, ?string $nonce = 'n'): ?array
+    => sso_claims($jwt(array_filter($change + $good, static fn ($v) => $v !== null)), $sso, $nonce, $now);
+
+test('a token for us, for this attempt and still valid is read', function () use ($read) {
+    assert_eq('abc', $read([])['sub'], 'plain');
+    assert_eq('abc', $read(['aud' => ['us', 'them'], 'azp' => 'us'])['sub'], 'several audiences, handed to us');
+    assert_eq('abc', $read(['nonce' => null], null)['sub'], 'a renewal repeats no nonce');
+    assert_eq('é', $read(['name' => 'é'])['name'], 'accents');
+});
+
+test('any other token is refused', function () use ($read, $now, $sso) {
+    foreach ([
+        'another issuer' => ['iss' => 'https://login.example/other'],
+        'no issuer' => ['iss' => null],
+        'somebody else\'s' => ['aud' => 'them'],
+        'several audiences, handed to nobody' => ['aud' => ['us', 'them']],
+        'handed to somebody else' => ['azp' => 'them'],
+        'expired' => ['exp' => $now - 600],
+        'no expiry' => ['exp' => null],
+        'from the future' => ['iat' => $now + 600],
+        'another attempt' => ['nonce' => 'm'],
+        'no nonce' => ['nonce' => null],
+        'a nonce that is no text' => ['nonce' => ['n']],
+        'nobody' => ['sub' => ''],
+        'somebody who is no text' => ['sub' => 0],
+    ] as $what => $change) {
+        assert_eq(null, $read($change), $what);
+    }
+    foreach (['', 'x', 'a.b', 'a.b.c', 'a.' . base64_url('"text"') . '.c'] as $token) {
+        assert_eq(null, sso_claims($token, $sso, 'n', $now), "not a token: $token");
+    }
+});
+
+test('people are known by the provider and its identifier, never by their name', function () use ($sso) {
+    $id = static fn (array $claims, array $change = []): string
+        => sso_person($claims + ['sub' => '1', 'preferred_username' => 'alice'], $change + $sso)['id'];
+    assert_eq($id([]), $id(['preferred_username' => 'renamed']), 'another name');
+    assert_true($id([]) !== $id(['sub' => '2']), 'another person with the same name');
+    assert_true($id([]) !== $id([], ['issuer' => 'https://elsewhere.example']), 'the same number at another provider');
+});
+
+test('groups are read as they come, and silence is not taken for an answer', function () use ($sso) {
+    $person = static fn (array $claims): array => sso_person($claims + ['sub' => '1', 'preferred_username' => 'alice'], $sso);
+    $said = static fn (array $claims): array => [$person($claims)['member'], $person($claims)['admin'], $person($claims)['certain']];
+    assert_eq([true, true, true], $said(['groups' => ['staff', 'admins']]), 'both');
+    assert_eq([true, false, true], $said(['groups' => 'staff']), 'one, not in a list');
+    assert_eq([false, false, true], $said(['groups' => ['Staff', 'staff ', ['staff'], 1]]), 'only exactly');
+    assert_eq([false, false, false], $said([]), 'none: out, but not for certain');
+    assert_throws(static fn () => $person(['_claim_names' => ['groups' => 'src1']]), 'too many to list');
+    assert_throws(static fn () => sso_person(['sub' => '1'], $sso), 'no name');
+    assert_eq(true, sso_person(['sub' => '1', 'preferred_username' => 'a'], ['group' => '', 'admin_group' => ''] + $sso)['member'], 'no group asked for');
+});
+
+test('offline access is asked for where it exists, unless told not to', function () use ($sso) {
+    $attempt = ['redirect' => 'https://us/sso.php', 'state' => 's', 'nonce' => 'n', 'verifier' => 'v'];
+    $at = static fn (array $settings, array $scopes): string
+        => sso_address($settings, ['authorization_endpoint' => 'https://p/a?x=1', 'scopes_supported' => $scopes], $attempt);
+    assert_contains('https://p/a?x=1&response_type=code', $at($sso, []), 'an address that already has a question mark');
+    assert_contains('offline_access', $at($sso, ['openid', 'offline_access']), 'offered');
+    assert_not_contains('offline_access', $at($sso, ['openid']), 'not offered');
+    assert_not_contains('offline_access', $at(['offline' => false] + $sso, ['offline_access']), 'told not to');
+});
+
+test('the setting has to be complete and over HTTPS', function () use ($sso) {
+    assert_eq([null, null], [sso_settings([]), sso_settings(['sso' => ['issuer' => ' ']])], 'off');
+    assert_eq(null, sso_problem($sso), 'fine');
+    assert_eq('cleartext', sso_problem(['issuer' => 'http://login.example'] + $sso), 'http');
+    assert_eq('incomplete', sso_problem(['client_secret' => ''] + $sso), 'no secret');
+});
+
+test('what is kept to ask again is sealed, and only opens with the client secret', function () use ($sso) {
+    $id = create_account('sealed', 'x');
+    keep_grant($id, $sso, 'refresh-token-value');
+    $stored = (string) db()->query("SELECT refresh FROM sso_grants WHERE user_id = $id")->fetchColumn();
+    assert_not_contains('refresh-token-value', $stored . base64_decode($stored), 'not readable');
+    assert_eq('refresh-token-value', open_grant($stored, $sso), 'opened');
+    assert_eq(null, open_grant($stored, ['client_secret' => 'another'] + $sso), 'with another secret');
+    assert_eq([null, null], [open_grant('', $sso), open_grant('AAAA', $sso)], 'nothing, or damaged');
+    keep_grant($id, $sso, null);
+    assert_eq(0, (int) db()->query("SELECT COUNT(*) FROM sso_grants WHERE user_id = $id")->fetchColumn(), 'none given, none kept');
+    delete_account($id);
+});

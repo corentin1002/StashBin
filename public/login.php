@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // A form nobody can get through would not say why. Nothing is given away: an
 // account can only be created from the server itself.
-$empty = !directory_enabled() && count_accounts() === 0;
+$empty = !directory_enabled() && sso_settings(config()) === null && count_accounts() === 0;
 ?>
 <?= page_start('login.page_title', width: 'narrow') ?>
   <div>
@@ -72,11 +72,16 @@ $empty = !directory_enabled() && count_accounts() === 0;
     <p><?= e(t('login.empty_then')) ?></p>
   </section>
   <?php else: ?>
+  <?php $sso = sso_settings(config()); ?>
+  <?php if ($sso !== null): ?>
+  <a class="btn wide" id="sso" href="sso.php<?= e(lang_param()) ?>"><?= e(t('sso.button', ['label' => $sso['label']])) ?></a>
+  <p class="muted"><?= e(t('sso.or')) ?></p>
+  <?php endif; ?>
   <?php $name = trim(field($_POST, 'username')); ?>
   <form method="post" action="login.php<?= e(lang_param()) ?>" class="card stack">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <label><?= e(t('login.username')) ?>
-      <input type="text" name="username" value="<?= e($name) ?>" required <?= $name === '' ? 'autofocus' : '' ?> autocomplete="username">
+      <input type="text" name="username" value="<?= e($name) ?>" required <?= $name === '' && $sso === null ? 'autofocus' : '' ?> autocomplete="username">
     </label>
     <label><?= e(t('login.password')) ?>
       <input type="password" name="password" required <?= $name === '' ? '' : 'autofocus' ?> autocomplete="current-password">
@@ -86,7 +91,7 @@ $empty = !directory_enabled() && count_accounts() === 0;
       <span><?= e(t('login.remember')) ?>
         <span class="muted"><?= e(t('login.remember_help', ['days' => REMEMBER_DAYS])) ?></span></span>
     </label>
-    <button type="submit"><?= e(t('login.submit')) ?></button>
+    <button type="submit"<?= $sso === null ? '' : ' class="quiet"' ?>><?= e(t('login.submit')) ?></button>
   </form>
   <?php endif; ?>
 <?= page_end('common') ?>

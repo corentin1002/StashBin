@@ -20,6 +20,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **Interface multilingue** — français, anglais et allemand, choisis d'après la langue du navigateur ou par le menu en haut de chaque page ; ajouter une langue, c'est déposer un fichier dans `src/lang/`.
 - **Clair ou sombre** — selon le système, ou selon le choix fait par le menu en haut de chaque page.
 - **Annuaire d'entreprise** — chacun se connecte avec son mot de passe Active Directory ou LDAP, et perd l'accès en partant.
+- **Connexion unique** — ou par la page de connexion de l'entreprise, avec OpenID Connect : Microsoft Entra ID, Google Workspace, Okta, Keycloak…
 - **La base de votre choix** — SQLite par défaut, sans rien à installer ni à faire tourner ; MariaDB, MySQL ou PostgreSQL quand vous en avez déjà une. Ajouter un moteur, c'est déposer un fichier dans `src/db/`.
 - **Utilisable sur téléphone** — du CSS simple, aucun framework : la mise en page se replie jusqu'à un écran de 360 px, les champs restent à 16 px pour que Safari iOS ne zoome pas à la mise au point, et les cibles tactiles atteignent 44 px.
 - **Installable** — un téléphone l'ajoute à son écran d'accueil comme une application, depuis le menu du navigateur ou le bouton que StashBin affiche quand le navigateur le permet. Rien n'est gardé sur l'appareil : le réseau reste nécessaire.
@@ -76,7 +77,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 556 tests, quelques minutes
+./tests/run.sh              # 582 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
@@ -306,6 +307,35 @@ Chacun peut se connecter avec le mot de passe qu'il a déjà dans **Active Direc
 
 Les tests tournent contre OpenLDAP et contre Samba en Active Directory, pas contre Windows Server.
 
+### Connexion unique
+
+Chacun peut aussi se connecter sur la page de l'entreprise, avec ce qu'elle exige, comme un second facteur. Tout fournisseur **OpenID Connect** convient : Microsoft Entra ID, Google Workspace, Okta, Keycloak… Il faut l'extension `curl` de PHP et un réglage :
+
+```php
+'sso' => [
+    'issuer'        => 'https://login.microsoftonline.com/<id du locataire>/v2.0',
+    'client_id'     => '…',
+    'client_secret' => '…',
+    'label'         => 'Microsoft',     // le bouton : « Se connecter avec Microsoft »
+    'group'         => '…',
+    'admin_group'   => '…',
+],
+```
+
+Chez le fournisseur, déclarez StashBin comme **application web** avec l'adresse de retour `https://<votre site>/sso.php`.
+
+- **Les comptes s'ouvrent d'eux-mêmes** à la première connexion, pour les membres de `group` — ou pour tous ceux que le fournisseur laisse passer sans ce réglage. StashBin ne voit aucun mot de passe.
+- **Les groupes doivent figurer dans le jeton d'identité**, sous le nom donné par `groups_claim` (`groups`). Entra ID donne des identifiants d'objet et non des noms, et cesse de les énumérer au-delà de 200 : déclarez-y des *rôles d'application* et posez `'groups_claim' => 'roles'`. Google ne donne pas de groupes : omettez les deux réglages et choisissez chez Google qui a accès.
+- **Partir ferme tout.** Le fournisseur est réinterrogé toutes les 15 minutes (`recheck`) sur quiconque utilise une session ou un token d'API. Une personne retirée du groupe perd les deux. Quand le fournisseur dit seulement que l'accès a pris fin, les sessions se ferment et les tokens d'API s'arrêtent jusqu'à la prochaine connexion. S'il ne répond pas, sa dernière réponse vaut un jour (`grace`).
+- **Cela repose sur l'accès hors ligne** (`offline_access`), demandé quand le fournisseur l'annonce. Sans lui, ou avec `'offline' => false`, il faut parfois se reconnecter chaque jour, et un token d'API s'arrête un jour après la dernière connexion de son propriétaire.
+- **`issuer` doit être l'adresse propre à votre entreprise.** Une adresse commune à tous, comme `common` chez Entra ID, est refusée : elle laisserait entrer n'importe qui.
+- **Gardez un administrateur créé ici** : il entre quand le fournisseur est en panne.
+- **Les comptes existants ne sont pas repris.** Qui porte le même nom qu'un compte déjà présent en reçoit un nouveau, avec une marque après le nom. Les programmes utilisent un [token d'API](#depuis-un-script), pas un mot de passe.
+
+`php bin/sso.php` dit si le réglage fonctionne et sinon pourquoi. Se déconnecter de StashBin ne déconnecte pas du fournisseur.
+
+Les tests tournent contre Keycloak, pas contre Entra ID, Google ni Okta. SAML n'est pas pris en charge.
+
 ### Langue de l'interface
 
 L'interface est servie dans la langue du visiteur, déduite de l'en-tête `Accept-Language` qu'envoie son navigateur. Une étiquette régionale retombe sur sa langue — `fr-CA` est servi en `fr`.
@@ -481,6 +511,7 @@ tests/              jeu de test complet (voir son README)
 ├── security.test.php  garanties de sécurité
 ├── noauth.test.php    comportement de l'instance ouverte
 ├── directory.test.php  connexion avec un annuaire d'entreprise
+├── sso.test.php        connexion par un fournisseur OpenID Connect
 ├── browser.test.mjs   cryptographie et parcours, dans Chromium
 ├── unit/, api/, security/, browser/   les tests de chaque suite, par sujet
 └── lib.php         assertions et client HTTP, sans dépendance
@@ -489,6 +520,7 @@ src/                code partagé, un fichier par domaine, chargé par bootstrap
 ├── request.php, response.php       ce qui entre, ce qui sort
 ├── session.php, credentials.php    qui est connecté ; mots de passe, invitations
 ├── ldap.php, directory.php         interroger un annuaire ; les comptes de ses membres
+├── oidc.php, sso.php               interroger un fournisseur OpenID Connect ; s'y connecter
 ├── accounts.php, inventory.php     comptes ; secrets d'un créateur
 ├── tokens.php                      tokens d'API
 ├── pastes.php, maintenance.php     vie d'un secret ; purge
@@ -501,6 +533,7 @@ src/lang/           un fichier par langue offerte (fr.php fait référence)
 clients/stash.php   crée un secret depuis un script ; se suffit à lui-même
 bin/user.php        gestion des comptes en CLI
 bin/directory.php   dit si l'annuaire de l'entreprise est utilisable
+bin/sso.php         dit si la connexion unique est utilisable
 bin/purge.php       efface les secrets expirés, pour cron
 data/               base SQLite (créée automatiquement ; inutilisée sur serveur)
 └── .htaccess       « Require all denied » : garde-fou si le document root

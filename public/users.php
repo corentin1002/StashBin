@@ -25,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $notice = take_notice('users');
 $accounts = list_accounts();
 $csrf = csrf_token();
+$sso = sso_settings(config())['label'] ?? 'SSO';
 
 // The button of a dialog that acts on one account.
 $confirm = static fn (int $id, string $action, string $label, string $class = ''): string
@@ -61,7 +62,7 @@ $confirm = static fn (int $id, string $action, string $label, string $class = ''
         <span class="badges">
           <?php if ($account['id'] === $self): ?><span class="badge"><?= e(t('users.you')) ?></span><?php endif; ?>
           <?php if ($account['admin']): ?><span class="badge strong"><?= e(t('users.admin_badge')) ?></span><?php endif; ?>
-          <?php if (!$account['local']): ?><span class="badge"><?= e(t('users.directory_badge')) ?></span><?php endif; ?>
+          <?php if ($account['source'] !== 'local'): ?><span class="badge"><?= e($account['source'] === 'sso' ? $sso : t('users.directory_badge')) ?></span><?php endif; ?>
           <?php if ($account['disabled']): ?><span class="badge"><?= e(t('users.disabled_badge')) ?></span><?php endif; ?>
           <?php if ($account['pending']): ?>
           <span class="badge"><?= e(t('users.invitation_' . $account['invitation'])) ?></span>
@@ -78,10 +79,10 @@ $confirm = static fn (int $id, string $action, string $label, string $class = ''
           <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
           <input type="hidden" name="id" value="<?= $account['id'] ?>">
           <div class="actions">
-            <?php if (!$account['disabled'] && $account['local']): ?>
+            <?php if (!$account['disabled'] && $account['source'] === 'local'): ?>
             <button type="submit" name="action" value="invite" formaction="invitations.php<?= e(lang_param()) ?>" class="quiet"><?= e(t($account['pending'] ? 'users.invite_again' : 'users.reset')) ?></button>
             <?php endif; ?>
-            <?php if (!$account['local'] && directory_names_admins()): ?>
+            <?php if (company_names_admins($account['source'])): ?>
             <?php elseif ($account['admin']): ?>
             <button type="submit" name="action" value="demote" class="quiet"><?= e(t('users.demote')) ?></button>
             <?php else: ?>
@@ -102,7 +103,7 @@ $confirm = static fn (int $id, string $action, string $label, string $class = ''
         <?= confirm_dialog(
             'delete-' . $account['id'],
             t('users.delete_title', ['user' => $account['username']]),
-            t($account['local'] ? 'users.delete_warning' : 'users.delete_directory'),
+            t($account['source'] === 'local' ? 'users.delete_warning' : 'users.delete_directory'),
             $confirm($account['id'], 'delete', t('users.delete_confirm'), 'danger')
         ) ?>
         <?php endif; ?>

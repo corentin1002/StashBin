@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Signing in with a company directory, **Active Directory** or another **LDAP** server, through the `ldap` setting. Accounts open at the first sign-in, groups decide who may use StashBin and who administers it, and somebody who leaves the directory loses their sessions and API tokens. `php bin/directory.php` checks the setting, `php bin/user.php link` hands an existing account over.
+- Single sign-on through **OpenID Connect** (Microsoft Entra ID, Google Workspace, Okta, Keycloak…), with the `sso` setting. Accounts open at the first sign-in, groups decide who may use StashBin and who administers it, and somebody the provider no longer vouches for is signed out. `php bin/sso.php` checks the setting.
 
 ## [1.1.0] - 2026-12-27
 

@@ -35,6 +35,7 @@ foreach ([
     'pastes',
     'health',
     'ldap',
+    'oidc',
     'request',
     'credentials',
     'tokens',

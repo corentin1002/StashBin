@@ -150,6 +150,13 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         last_used INTEGER
     )');
 
+    // What lets us ask the provider about somebody again: see sso_again().
+    $pdo->exec('CREATE TABLE IF NOT EXISTS sso_grants (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        refresh TEXT NOT NULL,
+        asked INTEGER NOT NULL
+    )');
+
     // Failed sign-ins, for as long as they count against anyone.
     $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -213,6 +213,15 @@ return [
             CONSTRAINT api_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
         ) ' . $table);
 
+        // What lets us ask the provider about somebody again: see sso_again().
+        $pdo->exec('CREATE TABLE IF NOT EXISTS sso_grants (
+            user_id INT UNSIGNED NOT NULL,
+            refresh TEXT NOT NULL,
+            asked BIGINT NOT NULL,
+            PRIMARY KEY (user_id),
+            CONSTRAINT sso_grants_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        ) ' . $table);
+
         // Failed sign-ins, for as long as they count against anyone.
         $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

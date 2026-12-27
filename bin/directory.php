@@ -41,5 +41,5 @@ printf(
     $person['dn'],
     $person['name'],
     $person['member'] ? 'yes' : 'no',
-    directory_names_admins() ? ($person['admin'] ? 'yes' : 'no') : 'decided on the users page'
+    company_names_admins('ldap') ? ($person['admin'] ? 'yes' : 'no') : 'decided on the users page'
 );

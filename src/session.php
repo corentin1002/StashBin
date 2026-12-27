@@ -134,7 +134,7 @@ function current_user(): ?array
         return null;
     }
     return ['id' => $user['id'], 'username' => $user['username'], 'is_admin' => (int) $user['is_admin'] === 1,
-        'local' => $user['source'] === 'local'];
+        'source' => $user['source']];
 }
 
 // The right to create and delete a secret. With authentication disabled there

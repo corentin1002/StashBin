@@ -87,7 +87,7 @@ test('somebody deleted and created again starts from nothing', function () use (
 
 test('the longest name there can be is set aside too', function () use ($row) {
     $name = str_repeat('é', 95);
-    $person = ['name' => $name, 'stamp' => '1', 'member' => true, 'admin' => false];
+    $person = ['source' => 'ldap', 'name' => $name, 'stamp' => '1', 'member' => true, 'admin' => false];
     $id = (int) directory_account($person + ['id' => 'aa01'])['id'];
     assert_true(directory_account($person + ['id' => 'aa02']) !== null, 'the newcomer gets it');
     assert_true(valid_username((string) account_name($id)), 'the first one still has a name that can be listed');
@@ -137,7 +137,7 @@ test('four first sign-ins at once open one account', function () use ($add, $row
     // Without the directory in between, they collide for good: some engines then
     // sacrifice one of them, which has to start again.
     foreach (range(1, 15) as $round) {
-        $said = at_once('echo directory_account(["id" => $argv[3], "name" => $argv[3], "stamp" => "", "admin" => false])["id"];',
+        $said = at_once('echo directory_account(["source" => "ldap", "id" => $argv[3], "name" => $argv[3], "stamp" => "", "admin" => false])["id"];',
             array_fill(0, 12, ["rush-$round"]));
         assert_eq(1, count(array_unique($said)), "one account, round $round");
     }
