@@ -163,6 +163,7 @@ return [
     'account.bad_invitation'    => 'This link is no longer valid: it has been used, has expired, or was replaced. Ask for a new one.',
     'account.directory_heading' => 'Password',
     'account.directory_text' => 'You sign in with your company password. Change it where you usually do, not here.',
+    'account.sso_text' => 'You sign in with {label}. Change your password there, not here.',
 
     // tokens.php
     'tokens.page_title'        => 'StashBin — API tokens',
@@ -349,6 +350,14 @@ return [
     'health.directory_no_extension' => 'PHP lacks the ldap extension: the directory cannot be asked anything. Install php-ldap.',
     'health.directory_incomplete' => 'The ldap setting in config.php is incomplete: check type and base.',
     'health.directory_cleartext' => 'The connection to the directory is not encrypted: passwords would travel in the clear, so it is not used. Set ldaps:// or starttls in config.php.',
+    'health.sso' => 'Single sign-on',
+    'health.sso_off' => 'No provider: no single sign-on.',
+    'health.sso_ok' => 'The single sign-on provider answers.',
+    'health.sso_no_local_admin' => 'The provider answers, but no administrator was created here: if it goes down, nobody will be able to administer StashBin. Create one from “Invitations”.',
+    'health.sso_unreachable' => 'The single sign-on provider does not answer, or rejects the settings. The reason is in the server’s log.',
+    'health.sso_no_extension' => 'PHP lacks the curl and openssl extensions: single sign-on cannot work. Install php-curl.',
+    'health.sso_incomplete' => 'The sso setting in config.php is incomplete: check client_id and client_secret.',
+    'health.sso_cleartext' => 'The issuer address of the sso setting must start with https://: single sign-on is off.',
 
     // --- Sign-in page -------------------------------------------------------
     'login.page_title'      => 'StashBin — Sign in',
@@ -366,6 +375,12 @@ return [
     'login.expired'         => 'Session expired, try again.',
     'login.bad_credentials' => 'Incorrect credentials.',
     'login.directory_down' => 'The company directory is not answering. Try again in a few minutes.',
+    'sso.button' => 'Sign in with {label}',
+    'sso.or' => 'Or with an account created here:',
+    'sso.expired' => 'Signing in took too long, or began in another browser. Try again.',
+    'sso.cancelled' => 'Signing in was cancelled.',
+    'sso.refused' => '{label} recognised you, but you do not have access to StashBin. Ask your administrator.',
+    'sso.down' => '{label} is not answering, or rejects the settings of StashBin. Try again in a few minutes.',
     'login.throttled'       => 'Too many failed attempts. Try again in {minutes} minutes.',
 
     // --- JavaScript strings -------------------------------------------------

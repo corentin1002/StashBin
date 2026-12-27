@@ -1,0 +1,115 @@
+{
+  "realm": "example",
+  "enabled": true,
+  "sslRequired": "all",
+  "editUsernameAllowed": true,
+  "groups": [
+    {
+      "name": "stashbin"
+    },
+    {
+      "name": "stashbin-admins"
+    },
+    {
+      "name": "others"
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@example.org",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Alice-pass-1",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/stashbin"
+      ],
+      "realmRoles": [
+        "default-roles-example"
+      ]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@example.org",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Bob-pass-1",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/stashbin",
+        "/stashbin-admins"
+      ],
+      "realmRoles": [
+        "default-roles-example"
+      ]
+    },
+    {
+      "username": "carol",
+      "enabled": true,
+      "email": "carol@example.org",
+      "emailVerified": true,
+      "firstName": "Carol",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Carol-pass-1",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/others"
+      ],
+      "realmRoles": [
+        "default-roles-example"
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "stashbin",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "client-secret: 1/2+3%",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://127.0.0.1/sso.php",
+        "http://127.0.0.1:8099/sso.php"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ]
+}

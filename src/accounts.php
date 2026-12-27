@@ -111,7 +111,7 @@ function manage_account(int $actor, int $target, string $action): bool
 {
     return as_administrator($actor, $target, static function () use ($target, $action): bool {
         // The directory would undo it at its next answer.
-        if (in_array($action, ['promote', 'demote'], true) && directory_names_admins() && !is_local_account($target)) {
+        if (in_array($action, ['promote', 'demote'], true) && company_names_admins(account_source($target))) {
             return false;
         }
         return change_account($target, $action);
@@ -132,11 +132,17 @@ function invite_account(int $actor, int $target): ?string
     });
 }
 
+// "local", or who answers for it: see src/directory.php. Empty for no account.
+function account_source(int $id): string
+{
+    $stmt = db()->prepare('SELECT source FROM users WHERE id = ?');
+    $stmt->execute([$id]);
+    return (string) $stmt->fetchColumn();
+}
+
 function is_local_account(int $id): bool
 {
-    $stmt = db()->prepare("SELECT COUNT(*) FROM users WHERE id = ? AND source = 'local'");
-    $stmt->execute([$id]);
-    return (int) $stmt->fetchColumn() === 1;
+    return account_source($id) === 'local';
 }
 
 function account_name(int $id): ?string
@@ -173,7 +179,7 @@ function list_accounts(): array
             'last_login' => $row['last_login'] === null ? null : (int) $row['last_login'],
             'admin'      => (int) $row['is_admin'] === 1,
             'disabled'   => (int) $row['disabled'] === 1,
-            'local'      => $row['source'] === 'local',
+            'source'     => $row['source'],
             // No password yet, and what became of the link to choose one.
             'pending'    => (int) $row['pending'] === 1,
             'invitation' => invitation_state($row['invite_expires'] === null ? null : (int) $row['invite_expires']),

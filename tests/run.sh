@@ -33,6 +33,8 @@ BROWSER_IMAGE=stashbin-tests-browser
 # Samba as an Active Directory. The volume carries the certificate authority of
 # the directory over to the instance.
 DIRECTORIES=(ldap ad)
+PROVIDER=stashbin-tests-provider
+PROVIDER_IMAGE=quay.io/keycloak/keycloak:26.8
 DIRECTORY=stashbin-tests-directory
 TLS=stashbin-tests-tls
 
@@ -57,7 +59,7 @@ keep=0
 teardown() {
     (( keep )) && { info "Instance left alive: podman exec -it $APP bash"; return; }
     podman rm -f "$APP" >/dev/null 2>&1
-    podman rm -f "$DB" "$DIRECTORY" >/dev/null 2>&1
+    podman rm -f "$DB" "$DIRECTORY" "$PROVIDER" >/dev/null 2>&1
     podman volume rm -f "$VOL" "$TLS" >/dev/null 2>&1
     podman network rm -f "$NET" >/dev/null 2>&1
 }
@@ -249,6 +251,48 @@ run_php_suites() {
         fi
     done
     podman rm -f "$DIRECTORY" >/dev/null 2>&1
+
+    start_provider "$v" "$s"
+    start_app "$v" "$s" "${provider_env[@]}"
+    if run_php_suite sso.test.php; then
+        record "${prefix}sso" OK
+    else
+        record "${prefix}sso" FAILED
+    fi
+    podman rm -f "$PROVIDER" >/dev/null 2>&1
+}
+
+# Starts Keycloak over HTTPS, with a certificate authority of its own, and waits
+# until it answers. Fills provider_env with what an instance needs to use it.
+start_provider() {
+    local image="stashbin-tests:${1}-${2}" i
+    podman rm -f "$DIRECTORY" "$PROVIDER" "$APP" >/dev/null 2>&1
+    podman volume rm -f "$TLS" >/dev/null 2>&1
+    podman network exists "$NET" >/dev/null 2>&1 || podman network create "$NET" >/dev/null
+    # The server runs under an account of its own, which has to read the key.
+    podman run --rm -v "$TLS:/tls:z" -v "$REPO/tests/directory/certificate.sh:/certificate.sh:ro,z" "$image" \
+        sh -c 'bash /certificate.sh sso && chmod 644 /tls/server.key' || die "Could not make a certificate."
+    podman run -d --name "$PROVIDER" --network "$NET" --network-alias sso \
+        -v "$TLS:/tls:ro,z" -v "$REPO/tests/sso/realm.json:/opt/keycloak/data/import/realm.json:ro,z" \
+        -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin "$PROVIDER_IMAGE" \
+        start-dev --import-realm --hostname=https://sso:8443 \
+        --https-certificate-file=/tls/server.pem --https-certificate-key-file=/tls/server.key >/dev/null \
+        || die "Could not start $PROVIDER_IMAGE."
+    for i in $(seq 120); do
+        podman logs "$PROVIDER" 2>&1 | grep 'Listening on' >/dev/null && break
+        sleep 1
+        (( i == 120 )) && { podman logs --tail 20 "$PROVIDER" >&2; die "The provider is not answering."; }
+    done
+    provider_env=(
+        -v "$TLS:/tls:ro,z"
+        -e STASHBIN_SSO_ISSUER=https://sso:8443/realms/example
+        -e STASHBIN_SSO_CLIENT_ID=stashbin
+        -e 'STASHBIN_SSO_CLIENT_SECRET=client-secret: 1/2+3%'
+        -e STASHBIN_SSO_LABEL=Keycloak
+        -e STASHBIN_SSO_CA=/tls/ca.pem
+        -e STASHBIN_SSO_GROUP=stashbin
+        -e STASHBIN_SSO_ADMIN_GROUP=stashbin-admins
+    )
 }
 
 # Starts a directory and waits until it answers over TLS. Fills directory_env

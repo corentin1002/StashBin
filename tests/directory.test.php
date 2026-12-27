@@ -92,7 +92,7 @@ test('the first person of the directory to arrive does not become administrator'
     db()->beginTransaction();
     try {
         db()->exec('DELETE FROM users');
-        $person = ['id' => 'ab', 'name' => 'first', 'stamp' => '1', 'member' => true, 'admin' => false];
+        $person = ['source' => 'ldap', 'id' => 'ab', 'name' => 'first', 'stamp' => '1', 'member' => true, 'admin' => false];
         assert_eq(0, (int) record_person($person)['is_admin'], 'an ordinary account');
     } finally {
         db()->rollBack();

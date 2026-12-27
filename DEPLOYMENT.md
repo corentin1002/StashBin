@@ -44,6 +44,7 @@ The defaults suit a server that visitors reach directly. Edit `config.php` if:
 - **a reverse proxy stands in front**: set `trust_proxy` to `true`;
 - **you want MariaDB, MySQL or PostgreSQL**: install `php-mysql` or `php-pgsql`, create the database, then fill in `db` (see the [README](README.md#database));
 - **your company has an Active Directory or an LDAP server**: install `php-ldap`, fill in `ldap` (see the [README](README.md#company-directory)), then run `php bin/directory.php`. `config.php` then holds a password: `chown root:www-data config.php && chmod 640 config.php`;
+- **your company has a sign-in page of its own** (Microsoft Entra ID, Google Workspace, Okta, Keycloak): install `php-curl`, fill in `sso` (see the [README](README.md#single-sign-on)), then run `php bin/sso.php`. Protect `config.php` in the same way;
 - **you want invitations sent by email**: set `mail_from`.
 
 Then record the change, on the server only, so that updates merge with it instead of stopping on it:

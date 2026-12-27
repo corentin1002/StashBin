@@ -71,6 +71,24 @@ function env_overrides(array $config): array
             + (is_array($config['ldap'] ?? null) ? $config['ldap'] : []);
     }
 
+    $provider = [
+        'STASHBIN_SSO_ISSUER'        => 'issuer',
+        'STASHBIN_SSO_CLIENT_ID'     => 'client_id',
+        'STASHBIN_SSO_CLIENT_SECRET' => 'client_secret',
+        'STASHBIN_SSO_LABEL'         => 'label',
+        'STASHBIN_SSO_GROUP'         => 'group',
+        'STASHBIN_SSO_ADMIN_GROUP'   => 'admin_group',
+        'STASHBIN_SSO_GROUPS_CLAIM'  => 'groups_claim',
+        'STASHBIN_SSO_NAME'          => 'name',
+        'STASHBIN_SSO_CA'            => 'ca',
+    ];
+    foreach ($provider as $variable => $key) {
+        $value = getenv($variable);
+        if (is_string($value) && $value !== '') {
+            $config['sso'] = [$key => $value] + (is_array($config['sso'] ?? null) ? $config['sso'] : []);
+        }
+    }
+
     // An explicit comparison rather than a "?:": "0" is falsy in PHP, and that
     // is precisely the value meant to disable authentication.
     $auth = getenv('STASHBIN_AUTH');

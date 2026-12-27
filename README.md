@@ -20,6 +20,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Multilingual interface** — English, French and German, chosen from the browser's language or from the menu at the top of any page; adding a language means dropping a file into `src/lang/`.
 - **Light or dark** — as the system says, or as chosen from the menu at the top of any page.
 - **Company directory** — people sign in with their Active Directory or LDAP password, and lose access when they leave.
+- **Single sign-on** — or with the company's own sign-in page, through OpenID Connect: Microsoft Entra ID, Google Workspace, Okta, Keycloak…
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB, MySQL or PostgreSQL when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — plain CSS, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **Installable** — a phone adds it to its home screen like an application, from the browser's menu or the button StashBin shows when the browser allows one. Nothing is kept on the device: it still needs the network.
@@ -76,7 +77,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 556 tests, a few minutes
+./tests/run.sh              # 582 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -306,6 +307,35 @@ People can sign in with the password they already have in **Active Directory** o
 
 The tests run against OpenLDAP and Samba as an Active Directory, not against Windows Server.
 
+### Single sign-on
+
+People can also sign in on the company's own page, with whatever it asks of them, such as a second factor. Any **OpenID Connect** provider will do: Microsoft Entra ID, Google Workspace, Okta, Keycloak… This takes PHP's `curl` extension and one setting:
+
+```php
+'sso' => [
+    'issuer'        => 'https://login.microsoftonline.com/<tenant id>/v2.0',
+    'client_id'     => '…',
+    'client_secret' => '…',
+    'label'         => 'Microsoft',     // the button: "Sign in with Microsoft"
+    'group'         => '…',
+    'admin_group'   => '…',
+],
+```
+
+At the provider, declare StashBin as a **web application** with the return address `https://<your site>/sso.php`.
+
+- **Accounts open by themselves** at the first sign-in, for the members of `group` — or for everybody the provider lets through without it. StashBin sees no password.
+- **Groups have to be in the ID token**, in the claim named by `groups_claim` (`groups`). Entra ID gives object IDs rather than names, and stops listing them past 200: declare *app roles* there and set `'groups_claim' => 'roles'`. Google gives no groups: leave both settings out and choose who has access at Google.
+- **Leaving closes everything.** The provider is asked again every 15 minutes (`recheck`) about whoever is using a session or an API token. Taken out of the group, they lose both. When the provider only says that the access has ended, sessions close and API tokens stop until the next sign-in. If it does not answer, its last answer holds for a day (`grace`).
+- **This relies on offline access** (`offline_access`), requested when the provider lists it. Without it, or with `'offline' => false`, people may have to sign in again every day, and an API token stops a day after its owner's last sign-in.
+- **`issuer` has to be your company's own address.** One shared by all, such as Entra ID's `common`, is refused: it would let anybody in.
+- **Keep an administrator created here**: they get in when the provider is down.
+- **Existing accounts are not taken over.** Whoever has the same name as an account already here gets a new one, with a mark after the name. Programs use an [API token](#from-a-script), not a password.
+
+`php bin/sso.php` says whether the setting works and why not. Signing out of StashBin does not sign out of the provider.
+
+The tests run against Keycloak, not against Entra ID, Google or Okta. SAML is not supported.
+
 ### Interface language
 
 The interface is served in the visitor's language, deduced from the `Accept-Language` header their browser sends. A regional tag falls back to its language — `fr-CA` is served as `fr`.
@@ -481,6 +511,7 @@ tests/              full test set (see its README)
 ├── security.test.php  security guarantees
 ├── noauth.test.php    behaviour of the open instance
 ├── directory.test.php  signing in with a company directory
+├── sso.test.php        signing in through an OpenID Connect provider
 ├── browser.test.mjs   cryptography and journeys, in Chromium
 ├── unit/, api/, security/, browser/   the tests of each suite, by subject
 └── lib.php         assertions and HTTP client, dependency-free
@@ -489,6 +520,7 @@ src/                shared code, one file per domain, loaded by bootstrap.php
 ├── request.php, response.php       what comes in, what goes out
 ├── session.php, credentials.php    who is signed in; passwords, invitations
 ├── ldap.php, directory.php         asking a company directory; its people's accounts
+├── oidc.php, sso.php               asking an OpenID Connect provider; signing in with it
 ├── accounts.php, inventory.php     accounts; a creator's own secrets
 ├── tokens.php                      API tokens
 ├── pastes.php, maintenance.php     the life of a secret; purging
@@ -501,6 +533,7 @@ src/lang/           one file per language on offer (fr.php is the reference)
 clients/stash.php   creates a secret from a script; stands on its own
 bin/user.php        account management from the CLI
 bin/directory.php   tells whether the company directory can be used
+bin/sso.php         tells whether single sign-on can be used
 bin/purge.php       wipes expired secrets, for cron
 data/               SQLite database (created automatically; unused on a server)
 └── .htaccess       "Require all denied": a guard rail in case the document

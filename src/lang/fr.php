@@ -170,6 +170,7 @@ return [
     'account.bad_invitation'    => 'Ce lien n’est plus valable : il a déjà servi, a expiré, ou a été remplacé. Demandez-en un nouveau.',
     'account.directory_heading' => 'Mot de passe',
     'account.directory_text' => 'Vous vous connectez avec le mot de passe de votre entreprise. Il se change là où vous le changez d’habitude, pas ici.',
+    'account.sso_text' => 'Vous vous connectez avec {label}. Votre mot de passe se change là-bas, pas ici.',
 
     // tokens.php
     'tokens.page_title'        => 'StashBin — Tokens d’API',
@@ -356,6 +357,14 @@ return [
     'health.directory_no_extension' => 'PHP n’a pas l’extension ldap : l’annuaire ne peut pas être interrogé. Installez php-ldap.',
     'health.directory_incomplete' => 'Le réglage ldap de config.php est incomplet : vérifiez type et base.',
     'health.directory_cleartext' => 'La connexion à l’annuaire n’est pas chiffrée : les mots de passe circuleraient en clair, donc elle n’est pas utilisée. Employez ldaps:// ou starttls dans config.php.',
+    'health.sso' => 'Connexion unique',
+    'health.sso_off' => 'Aucun fournisseur : pas de connexion unique.',
+    'health.sso_ok' => 'Le fournisseur de connexion unique répond.',
+    'health.sso_no_local_admin' => 'Le fournisseur répond, mais aucun administrateur n’a été créé ici : s’il tombe en panne, plus personne ne pourra administrer StashBin. Créez-en un depuis « Invitations ».',
+    'health.sso_unreachable' => 'Le fournisseur de connexion unique ne répond pas, ou refuse les réglages. La raison est dans le journal du serveur.',
+    'health.sso_no_extension' => 'PHP n’a pas les extensions curl et openssl : la connexion unique ne peut pas fonctionner. Installez php-curl.',
+    'health.sso_incomplete' => 'Le réglage sso de config.php est incomplet : vérifiez client_id et client_secret.',
+    'health.sso_cleartext' => 'L’adresse issuer du réglage sso doit commencer par https:// : la connexion unique est désactivée.',
 
     // --- Sign-in page -------------------------------------------------------
     'login.page_title'      => 'StashBin — Connexion',
@@ -373,6 +382,12 @@ return [
     'login.expired'         => 'Session expirée, réessayez.',
     'login.bad_credentials' => 'Identifiants incorrects.',
     'login.directory_down' => 'L’annuaire de l’entreprise ne répond pas. Réessayez dans quelques minutes.',
+    'sso.button' => 'Se connecter avec {label}',
+    'sso.or' => 'Ou avec un compte créé ici :',
+    'sso.expired' => 'La connexion a pris trop de temps, ou a commencé dans un autre navigateur. Réessayez.',
+    'sso.cancelled' => 'Connexion annulée.',
+    'sso.refused' => '{label} vous a reconnu, mais vous n’avez pas accès à StashBin. Demandez-le à votre administrateur.',
+    'sso.down' => '{label} ne répond pas, ou refuse les réglages de StashBin. Réessayez dans quelques minutes.',
     'login.throttled'       => 'Trop de tentatives échouées. Réessayez dans {minutes} minutes.',
 
     // --- JavaScript strings -------------------------------------------------

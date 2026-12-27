@@ -169,7 +169,7 @@ function ldap_by_id(array $settings, string $id): string
 // The one person this condition finds, and what the groups say of them. Null when
 // there is nobody, or when several people answer to it.
 //
-// @return ?array{dn:string,id:string,name:string,stamp:string,member:bool,admin:bool}
+// @return ?array{source:string,dn:string,id:string,name:string,stamp:string,member:bool,admin:bool}
 function ldap_person(LDAP\Connection $ldap, array $settings, string $condition): ?array
 {
     $wanted = [$settings['name'], $settings['id'], $settings['stamp'], 'accountExpires'];
@@ -204,6 +204,7 @@ function ldap_person(LDAP\Connection $ldap, array $settings, string $condition):
     $dn = (string) ldap_get_dn($ldap, $entry);
     $expired = ldap_account_expired($value('accountExpires'), time());
     return [
+        'source' => 'ldap',
         'dn' => $dn,
         'id' => bin2hex($id),
         'name' => $name,

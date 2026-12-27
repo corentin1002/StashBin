@@ -21,6 +21,10 @@
 //   _GROUP, _ADMIN_GROUP
 //                    the "ldap" setting below, in the same way
 //
+//   STASHBIN_SSO_ISSUER, _CLIENT_ID, _CLIENT_SECRET, _LABEL, _GROUP,
+//   _ADMIN_GROUP, _GROUPS_CLAIM, _NAME, _CA
+//                    the "sso" setting below, in the same way
+//
 // The variable wins over the file when it is set and non-empty. Absent, it
 // changes nothing: this file decides.
 return [
@@ -89,6 +93,32 @@ return [
     // Keep an administrator created here: they get in when the directory is down.
     // "php bin/directory.php" tells whether all this works.
     'ldap' => null,
+
+    // Signing in with the company's own page, through OpenID Connect: Microsoft
+    // Entra ID, Google Workspace, Okta, Keycloak… null: no such button.
+    //
+    //   'sso' => [
+    //       'issuer'        => 'https://login.microsoftonline.com/<tenant id>/v2.0',
+    //       'client_id'     => '',
+    //       'client_secret' => '',
+    //       'label'         => 'Microsoft',   // "Sign in with Microsoft"
+    //       'group'         => '',
+    //       'admin_group'   => '',
+    //   ],
+    //
+    // Declare StashBin there as a web application, with this return address:
+    // https://<this site>/sso.php
+    //
+    // "issuer" has to be your company's own address: one shared by all, such as
+    // Entra ID's "common", would let anybody in, and is refused.
+    //
+    // "group" and "admin_group" are what the provider puts in its "groups"
+    // claim: with Entra ID the object ID of a group, not its name.
+    //
+    // 'recheck' and 'grace' mean what they do above. To ask again without the
+    // person being there, StashBin requests "offline access"; add
+    // 'offline' => false if the provider does not allow it.
+    'sso' => null,
 
     // Whether a program calling the API may send a secret in the clear, for the
     // server to encrypt. It makes for a plain curl command, at a price: the
