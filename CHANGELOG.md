@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-27
+
 ### Added
 
 - API tokens: each user creates, names, limits in time and revokes their own, from the account menu. A token creates secrets and opens nothing else; it is shown once, stored hashed, and deleted when its account is disabled. `clients/stash.php` takes one in `STASHBIN_TOKEN`. Usernames and passwords keep working.
