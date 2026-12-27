@@ -1,0 +1,7 @@
+# An OpenLDAP server holding the people tests/directory.test.php signs in as.
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update -qq \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends slapd ldap-utils openssl > /dev/null \
+    && rm -rf /var/lib/apt/lists/*
+COPY certificate.sh ldap.sh /usr/local/bin/
+CMD ["bash", "/usr/local/bin/ldap.sh"]

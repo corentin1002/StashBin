@@ -49,6 +49,28 @@ function env_overrides(array $config): array
         }
     }
 
+    $directory = [
+        'STASHBIN_LDAP_URI'         => 'uri',
+        'STASHBIN_LDAP_TYPE'        => 'type',
+        'STASHBIN_LDAP_CA'          => 'ca',
+        'STASHBIN_LDAP_BASE'        => 'base',
+        'STASHBIN_LDAP_BIND_DN'     => 'bind_dn',
+        'STASHBIN_LDAP_BIND_PASS'   => 'bind_pass',
+        'STASHBIN_LDAP_GROUP'       => 'group',
+        'STASHBIN_LDAP_ADMIN_GROUP' => 'admin_group',
+    ];
+    foreach ($directory as $variable => $key) {
+        $value = getenv($variable);
+        if (is_string($value) && $value !== '') {
+            $config['ldap'] = [$key => $value] + (is_array($config['ldap'] ?? null) ? $config['ldap'] : []);
+        }
+    }
+    $starttls = getenv('STASHBIN_LDAP_STARTTLS');
+    if (is_string($starttls) && $starttls !== '') {
+        $config['ldap'] = ['starttls' => in_array(strtolower($starttls), ['1', 'true', 'on', 'yes'], true)]
+            + (is_array($config['ldap'] ?? null) ? $config['ldap'] : []);
+    }
+
     // An explicit comparison rather than a "?:": "0" is falsy in PHP, and that
     // is precisely the value meant to disable authentication.
     $auth = getenv('STASHBIN_AUTH');

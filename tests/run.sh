@@ -29,6 +29,13 @@ APP=stashbin-tests-app
 VOL=stashbin-tests-data
 BROWSER_IMAGE=stashbin-tests-browser
 
+# The company directories the last PHP suite signs people in from: OpenLDAP, and
+# Samba as an Active Directory. The volume carries the certificate authority of
+# the directory over to the instance.
+DIRECTORIES=(ldap ad)
+DIRECTORY=stashbin-tests-directory
+TLS=stashbin-tests-tls
+
 # The database server, when the suites are not run against SQLite. Its
 # credentials are those of a container that lives for the length of one run.
 DB=stashbin-tests-db
@@ -50,8 +57,8 @@ keep=0
 teardown() {
     (( keep )) && { info "Instance left alive: podman exec -it $APP bash"; return; }
     podman rm -f "$APP" >/dev/null 2>&1
-    podman rm -f "$DB" >/dev/null 2>&1
-    podman volume rm -f "$VOL" >/dev/null 2>&1
+    podman rm -f "$DB" "$DIRECTORY" >/dev/null 2>&1
+    podman volume rm -f "$VOL" "$TLS" >/dev/null 2>&1
     podman network rm -f "$NET" >/dev/null 2>&1
 }
 trap teardown EXIT
@@ -231,6 +238,47 @@ run_php_suites() {
     else
         record "${prefix}noauth" FAILED
     fi
+
+    for kind in "${DIRECTORIES[@]}"; do
+        start_directory "$kind"
+        start_app "$v" "$s" "${directory_env[@]}"
+        if run_php_suite directory.test.php; then
+            record "${prefix}directory-$kind" OK
+        else
+            record "${prefix}directory-$kind" FAILED
+        fi
+    done
+    podman rm -f "$DIRECTORY" >/dev/null 2>&1
+}
+
+# Starts a directory and waits until it answers over TLS. Fills directory_env
+# with what an instance needs to use it.
+start_directory() {
+    local kind=$1 image="stashbin-tests-$1" groups='ou=groups' reader='cn=reader,dc=example,dc=org' i
+    [[ $kind == ad ]] && groups='CN=Users' reader='reader@example.org'
+    podman build --quiet -f "$REPO/tests/directory/Containerfile.$kind" -t "$image" "$REPO/tests/directory" >/dev/null 2>&1 \
+        || die "Could not build image $image."
+    podman rm -f "$DIRECTORY" >/dev/null 2>&1
+    podman network exists "$NET" >/dev/null 2>&1 || podman network create "$NET" >/dev/null
+    podman run -d --name "$DIRECTORY" --network "$NET" --network-alias directory -h directory \
+        -v "$TLS:/tls:z" "$image" >/dev/null || die "Could not start $image."
+    for i in $(seq 90); do
+        podman exec -e LDAPTLS_CACERT=/tls/ca.pem "$DIRECTORY" ldapsearch -H ldaps://directory -x \
+            -D "$reader" -w Reader-pass-1 -s base -b dc=example,dc=org dn >/dev/null 2>&1 && break
+        sleep 0.5
+        (( i == 90 )) && { podman logs --tail 20 "$DIRECTORY" >&2; die "The directory is not answering."; }
+    done
+    directory_env=(
+        -v "$TLS:/tls:ro,z"
+        -e "STASHBIN_LDAP_TYPE=$kind"
+        -e STASHBIN_LDAP_URI=ldaps://directory
+        -e STASHBIN_LDAP_CA=/tls/ca.pem
+        -e STASHBIN_LDAP_BASE=dc=example,dc=org
+        -e "STASHBIN_LDAP_BIND_DN=$reader"
+        -e STASHBIN_LDAP_BIND_PASS=Reader-pass-1
+        -e "STASHBIN_LDAP_GROUP=cn=stashbin,$groups,dc=example,dc=org"
+        -e "STASHBIN_LDAP_ADMIN_GROUP=cn=stashbin-admins,$groups,dc=example,dc=org"
+    )
 }
 
 run_browser_suite() {

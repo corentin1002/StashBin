@@ -28,7 +28,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Counted rather than slowed down: a sleep() holds a PHP process for
         // its whole duration, and a handful of failures sent together was
         // enough to leave none for anybody else.
-        $user = sign_in(field($_POST, 'username'), field($_POST, 'password'));
+        try {
+            $user = sign_in(field($_POST, 'username'), field($_POST, 'password'));
+        } catch (DirectoryUnavailable $e) {
+            error_log('StashBin: directory: ' . $e->getMessage());
+            http_response_code(503);
+            $error = t('login.directory_down');
+            $user = null;
+        }
         if ($user) {
             open_session($user);
             if (field($_POST, 'remember') === '1') {
@@ -40,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($user === false) {
             http_response_code(429);
             $error = t('login.throttled', ['minutes' => (int) ceil(login_window() / 60)]);
-        } else {
+        } elseif ($error === null) {
             $error = t('login.bad_credentials');
         }
     }
@@ -48,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // A form nobody can get through would not say why. Nothing is given away: an
 // account can only be created from the server itself.
-$empty = count_accounts() === 0;
+$empty = !directory_enabled() && count_accounts() === 0;
 ?>
 <?= page_start('login.page_title', width: 'narrow') ?>
   <div>

@@ -109,20 +109,34 @@ function as_administrator(int $actor, int $target, callable $act): mixed
 // says whether anything was done.
 function manage_account(int $actor, int $target, string $action): bool
 {
-    return as_administrator($actor, $target, static fn (): bool => change_account($target, $action)) === true;
+    return as_administrator($actor, $target, static function () use ($target, $action): bool {
+        // The directory would undo it at its next answer.
+        if (in_array($action, ['promote', 'demote'], true) && directory_names_admins() && !is_local_account($target)) {
+            return false;
+        }
+        return change_account($target, $action);
+    }) === true;
 }
 
 // Issues a link for somebody else's account. Null when that cannot be done, a
-// disabled account included: its link would open nothing.
+// disabled account included: its link would open nothing. Nor for an account of
+// the directory, whose password is not ours to choose.
 function invite_account(int $actor, int $target): ?string
 {
     return as_administrator($actor, $target, static function () use ($actor, $target): ?string {
-        $stmt = db()->prepare('SELECT disabled FROM users WHERE id = ?');
+        $stmt = db()->prepare("SELECT COUNT(*) FROM users WHERE id = ? AND disabled = 0 AND source = 'local'");
         $stmt->execute([$target]);
-        $disabled = (int) $stmt->fetchColumn() === 1;
+        $open = (int) $stmt->fetchColumn() === 1;
         $stmt->closeCursor();
-        return $disabled ? null : issue_invitation($target, $actor);
+        return !$open ? null : issue_invitation($target, $actor);
     });
+}
+
+function is_local_account(int $id): bool
+{
+    $stmt = db()->prepare("SELECT COUNT(*) FROM users WHERE id = ? AND source = 'local'");
+    $stmt->execute([$id]);
+    return (int) $stmt->fetchColumn() === 1;
 }
 
 function account_name(int $id): ?string
@@ -159,6 +173,7 @@ function list_accounts(): array
             'last_login' => $row['last_login'] === null ? null : (int) $row['last_login'],
             'admin'      => (int) $row['is_admin'] === 1,
             'disabled'   => (int) $row['disabled'] === 1,
+            'local'      => $row['source'] === 'local',
             // No password yet, and what became of the link to choose one.
             'pending'    => (int) $row['pending'] === 1,
             'invitation' => invitation_state($row['invite_expires'] === null ? null : (int) $row['invite_expires']),
@@ -166,7 +181,7 @@ function list_accounts(): array
             'live'       => $total - (int) ($totals[$row['id']]['finished'] ?? 0),
         ];
     }, db()->query(
-        "SELECT id, username, created, is_admin, disabled, last_login, invite_expires,
+        "SELECT id, username, created, is_admin, disabled, source, last_login, invite_expires,
                 CASE WHEN pass_hash = '' THEN 1 ELSE 0 END AS pending
            FROM users ORDER BY username"
     )->fetchAll());

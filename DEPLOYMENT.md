@@ -43,6 +43,7 @@ The defaults suit a server that visitors reach directly. Edit `config.php` if:
 
 - **a reverse proxy stands in front**: set `trust_proxy` to `true`;
 - **you want MariaDB, MySQL or PostgreSQL**: install `php-mysql` or `php-pgsql`, create the database, then fill in `db` (see the [README](README.md#database));
+- **your company has an Active Directory or an LDAP server**: install `php-ldap`, fill in `ldap` (see the [README](README.md#company-directory)), then run `php bin/directory.php`. `config.php` then holds a password: `chown root:www-data config.php && chmod 640 config.php`;
 - **you want invitations sent by email**: set `mail_from`.
 
 Then record the change, on the server only, so that updates merge with it instead of stopping on it:

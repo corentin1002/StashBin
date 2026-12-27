@@ -34,6 +34,7 @@ foreach ([
     'migration',
     'pastes',
     'health',
+    'ldap',
     'request',
     'credentials',
     'tokens',

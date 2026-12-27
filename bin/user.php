@@ -9,6 +9,9 @@
 //   php bin/user.php demote <user>   make it an ordinary account again
 //   php bin/user.php disable <user>  close it without deleting it
 //   php bin/user.php enable <user>   open it again
+//   php bin/user.php link <user> [name]   hand the account over to the person of
+//                                    that name in the company's directory
+//   php bin/user.php unlink <user>   take it back, with a password of its own
 //   php bin/user.php list            list the accounts
 //
 // The way back in when nobody can administer the instance any more: nothing
@@ -56,14 +59,14 @@ function account_id(string $username): int
 $command = $argv[1] ?? 'help';
 $username = trim($argv[2] ?? '');
 
-if (!isset($argv[2]) && in_array($command, ['add', 'passwd', 'del', 'promote', 'demote', 'disable', 'enable'], true)) {
+if (!isset($argv[2]) && in_array($command, ['add', 'passwd', 'del', 'promote', 'demote', 'disable', 'enable', 'link', 'unlink'], true)) {
     fwrite(STDERR, "Usage: php bin/user.php $command <user>\n");
     exit(1);
 }
 
 // Accounts stay manageable on an open instance, but serve no purpose there:
 // saying so saves wondering why no sign-in is ever asked for.
-if (!auth_enabled() && in_array($command, ['add', 'passwd', 'del', 'promote', 'demote', 'disable', 'enable', 'list'], true)) {
+if (!auth_enabled() && in_array($command, ['add', 'passwd', 'del', 'promote', 'demote', 'disable', 'enable', 'link', 'unlink', 'list'], true)) {
     fwrite(STDERR, "Note: authentication is disabled (the \"auth\" setting); accounts are not used.\n");
 }
 
@@ -84,6 +87,10 @@ switch ($command) {
 
     case 'passwd':
         $id = account_id($username);
+        if (!is_local_account($id)) {
+            fwrite(STDERR, "\"$username\" signs in with the password of the directory. See \"unlink\".\n");
+            exit(1);
+        }
         set_password($id, prompt_password("New password for \"$username\""));
         echo "Password for \"$username\" updated.\n";
         break;
@@ -104,19 +111,36 @@ switch ($command) {
         echo "User \"$username\" $done.\n";
         break;
 
+    case 'link':
+        $id = account_id($username);
+        $problem = link_account($id, trim($argv[3] ?? $username));
+        if ($problem !== null) {
+            fwrite(STDERR, "$problem\n");
+            exit(1);
+        }
+        echo "\"$username\" now signs in with the password of the directory, as \"" . account_name($id) . "\".\n";
+        break;
+
+    case 'unlink':
+        $id = account_id($username);
+        unlink_account($id, prompt_password("Password for \"$username\""));
+        echo "\"$username\" now signs in with this password.\n";
+        break;
+
     case 'list':
-        foreach (db()->query('SELECT username, created, is_admin, disabled FROM users ORDER BY username') as $row) {
+        foreach (db()->query('SELECT username, created, is_admin, disabled, source FROM users ORDER BY username') as $row) {
             printf(
-                "%-24s created on %s%s%s\n",
+                "%-24s created on %s%s%s%s\n",
                 $row['username'],
                 date('Y-m-d', (int) $row['created']),
                 (int) $row['is_admin'] === 1 ? ', administrator' : '',
-                (int) $row['disabled'] === 1 ? ', disabled' : ''
+                (int) $row['disabled'] === 1 ? ', disabled' : '',
+                $row['source'] === 'local' ? '' : ', from the directory'
             );
         }
         break;
 
     default:
-        fwrite($command === 'help' ? STDOUT : STDERR, "Usage: php bin/user.php {add|passwd|del|promote|demote|disable|enable|list} [user]\n");
+        fwrite($command === 'help' ? STDOUT : STDERR, "Usage: php bin/user.php {add|passwd|del|promote|demote|disable|enable|link|unlink|list} [user]\n");
         exit($command === 'help' ? 0 : 1);
 }

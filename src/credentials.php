@@ -40,7 +40,9 @@ function login_window(): int
 //
 // An attempt that is refused takes its own rows back, so that knocking on a
 // closed door does not keep it closed.
-function claim_login_attempt(string $username, ?string $ip): ?array
+//
+// @param array<string,int> $buckets see login_buckets()
+function claim_attempts(array $buckets): ?array
 {
     $now = time();
     db()->prepare('DELETE FROM login_attempts WHERE at <= ?')->execute([$now - login_window()]);
@@ -48,7 +50,7 @@ function claim_login_attempt(string $username, ?string $ip): ?array
     $insert = db()->prepare('INSERT INTO login_attempts (bucket, at) VALUES (?, ?)');
     $count = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE bucket = ?');
     $claimed = [];
-    foreach (login_buckets($username, $ip) as $bucket => $max) {
+    foreach ($buckets as $bucket => $max) {
         $insert->execute([$bucket, $now]);
         $claimed[] = (int) db()->lastInsertId();
         $count->execute([$bucket]);
@@ -84,7 +86,9 @@ function verify_credentials(string $username, string $password): ?array
     if (str_contains($username, "\0") || !preg_match('//u', $username)) {
         $username = '';
     }
-    $stmt = db()->prepare('SELECT id, username, pass_hash, disabled, session_epoch FROM users WHERE username = ?');
+    $stmt = db()->prepare(
+        "SELECT id, username, pass_hash, disabled, session_epoch FROM users WHERE username = ? AND source = 'local'"
+    );
     $stmt->execute([$username]);
     $user = $stmt->fetch();
     $stmt->closeCursor();
@@ -118,20 +122,47 @@ function verify_credentials(string $username, string $password): ?array
     return $user;
 }
 
+function is_local_name(string $username): bool
+{
+    if (str_contains($username, "\0") || !preg_match('//u', $username)) {
+        return false;
+    }
+    $stmt = db()->prepare("SELECT COUNT(*) FROM users WHERE username = ? AND source = 'local'");
+    $stmt->execute([$username]);
+    return (int) $stmt->fetchColumn() > 0;
+}
+
 // The account these credentials open, null when they open none, or false when
 // too many attempts have failed lately to look at them at all. Every way in goes
 // through here, so that guessing is counted once, wherever it is tried.
+//
+// Throws DirectoryUnavailable when the answer is the directory's to give, and it
+// gives none.
 function sign_in(string $username, string $password): array|false|null
 {
     $username = trim($username);
-    $attempt = claim_login_attempt($username, client_ip());
+    $attempt = claim_attempts(login_buckets($username, client_ip()));
     if ($attempt === null) {
         header('Retry-After: ' . login_window());
         return false;
     }
     $user = verify_credentials($username, $password);
+    // Our own accounts come first and are never looked for in the directory:
+    // nobody there can take one over by having its name.
+    if ($user === null && directory_enabled()) {
+        try {
+            $user = directory_sign_in($username, $password, is_local_name($username));
+        } catch (DirectoryUnavailable $e) {
+            release_login_attempt($attempt);
+            throw $e;
+        }
+    }
     if ($user !== null) {
         release_login_attempt($attempt);
+    }
+    if ($user === false) {
+        header('Retry-After: ' . login_window());
+    } elseif ($user !== null) {
         note_login((int) $user['id']);
     }
     return $user;

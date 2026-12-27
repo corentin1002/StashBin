@@ -10,10 +10,12 @@
 ARG PHP_TAG=8.4-fpm
 FROM docker.io/library/php:${PHP_TAG}
 
-# pdo_sqlite is built in; what MariaDB and PostgreSQL are reached through is not.
-RUN apt-get update -qq && apt-get install -y -qq libpq-dev > /dev/null \
+# pdo_sqlite is built in; what MariaDB, PostgreSQL and a directory are reached
+# through is not.
+RUN apt-get update -qq && apt-get install -y -qq libpq-dev libldap2-dev > /dev/null \
     && rm -rf /var/lib/apt/lists/* \
-    && docker-php-ext-install -j"$(nproc)" pdo_mysql pdo_pgsql > /dev/null
+    && docker-php-ext-configure ldap --with-libdir="lib/$(gcc -dumpmachine)" > /dev/null \
+    && docker-php-ext-install -j"$(nproc)" pdo_mysql pdo_pgsql ldap > /dev/null
 
 RUN DEBIAN_FRONTEND=noninteractive apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nginx \

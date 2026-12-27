@@ -160,6 +160,8 @@ return [
     'account.password_short'    => 'Das Passwort muss mindestens 8 Zeichen lang sein.',
     'account.password_long'     => 'Das Passwort ist zu lang: höchstens 72 Byte.',
     'account.bad_invitation'    => 'Dieser Link ist nicht mehr gültig: Er wurde benutzt, ist abgelaufen oder wurde ersetzt. Bitten Sie um einen neuen.',
+    'account.directory_heading' => 'Passwort',
+    'account.directory_text' => 'Sie melden sich mit Ihrem Firmenpasswort an. Ändern Sie es dort, wo Sie es sonst auch tun, nicht hier.',
 
     // tokens.php
     'tokens.page_title'        => 'StashBin — API-Tokens',
@@ -204,6 +206,7 @@ return [
     'users.you'               => 'Sie',
     'users.admin_badge'       => 'Administrator',
     'users.disabled_badge'    => 'Deaktiviert',
+    'users.directory_badge' => 'Verzeichnis',
     'users.invitation_live'   => 'Einladung ausstehend',
     'users.invitation_lapsed' => 'Einladung abgelaufen',
     'users.invitation_none'   => 'Kein Einladungslink',
@@ -222,6 +225,7 @@ return [
     'users.delete'            => 'Dieses Konto löschen…',
     'users.delete_title'      => 'Das Konto {user} löschen?',
     'users.delete_warning'    => 'Die geteilten Links funktionieren bis zu ihrem Ablauf weiter, aber Verlauf und Zugriffsprotokolle gehen verloren. Um das Konto ohne Verlust zu schließen, deaktivieren Sie es stattdessen.',
+    'users.delete_directory' => 'Die geteilten Links funktionieren bis zu ihrem Ablauf weiter, aber Verlauf und Zugriffsprotokolle gehen verloren. Meldet sich diese Person wieder an, entsteht ein neues Konto: Um sie auszusperren, deaktivieren Sie dieses stattdessen.',
     'users.delete_confirm'    => 'Endgültig löschen',
     'users.invitation_link'   => 'Link für {user}',
     'users.invitation_note'   => 'Wird nur dieses eine Mal angezeigt. Er funktioniert einmal und läuft in {hours} Stunden ab.',
@@ -336,6 +340,14 @@ return [
     'health.mail_bad_sender'   => 'mail_from in config.php ist keine E-Mail-Adresse: Es wird nichts gesendet.',
     'health.mail_disabled'     => 'Die PHP-Funktion mail() ist deaktiviert: Es kann nichts gesendet werden. Aktivieren Sie sie bei Ihrem Hosting-Anbieter oder in php.ini.',
     'health.mail_no_program'   => 'PHP hat kein Programm zum Senden von Nachrichten. Prüfen Sie sendmail_path in php.ini.',
+    'health.directory' => 'Verzeichnis',
+    'health.directory_off' => 'Kein Verzeichnis: Nur hier erstellte Konten können sich anmelden.',
+    'health.directory_ok' => 'Das Firmenverzeichnis antwortet.',
+    'health.directory_no_local_admin' => 'Das Verzeichnis antwortet, aber hier wurde kein Administrator erstellt: Fällt es aus, kann niemand StashBin verwalten. Erstellen Sie einen unter „Einladungen“.',
+    'health.directory_unreachable' => 'Das Verzeichnis antwortet nicht oder lehnt die Einstellungen ab: Seine Benutzer können sich nicht anmelden. Führen Sie „php bin/directory.php“ auf dem Server aus, um den Grund zu erfahren.',
+    'health.directory_no_extension' => 'PHP fehlt die Erweiterung ldap: Das Verzeichnis kann nicht abgefragt werden. Installieren Sie php-ldap.',
+    'health.directory_incomplete' => 'Die Einstellung ldap in config.php ist unvollständig: Prüfen Sie type und base.',
+    'health.directory_cleartext' => 'Die Verbindung zum Verzeichnis ist nicht verschlüsselt: Passwörter würden im Klartext übertragen, daher wird sie nicht verwendet. Setzen Sie ldaps:// oder starttls in config.php.',
 
     // --- Sign-in page -------------------------------------------------------
     'login.page_title'      => 'StashBin — Anmeldung',
@@ -352,6 +364,7 @@ return [
     'login.submit'          => 'Anmelden',
     'login.expired'         => 'Sitzung abgelaufen, bitte erneut versuchen.',
     'login.bad_credentials' => 'Benutzername oder Passwort falsch.',
+    'login.directory_down' => 'Das Firmenverzeichnis antwortet nicht. Versuchen Sie es in einigen Minuten erneut.',
     'login.throttled'       => 'Zu viele Fehlversuche. Versuchen Sie es in {minutes} Minuten erneut.',
 
     // --- JavaScript strings -------------------------------------------------
@@ -382,6 +395,7 @@ return [
     'error.not_found'          => 'nicht gefunden',
     'error.unauthorized'       => 'Anmeldung erforderlich',
     'error.bad_credentials'    => 'Benutzername oder Passwort falsch',
+    'error.directory_down' => 'das Firmenverzeichnis antwortet nicht, bitte später erneut versuchen',
     'error.bad_token'          => 'unbekanntes, abgelaufenes oder widerrufenes Token',
     'error.throttled'          => 'zu viele Versuche, bitte später erneut versuchen',
     'error.json_expected'      => 'der Inhalt muss JSON sein (Content-Type: application/json)',

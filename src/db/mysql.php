@@ -84,12 +84,12 @@ return [
 
         // MariaDB has "IF NOT EXISTS" for an index, MySQL does not: asking the
         // catalogue is what both understand.
-        $index = static function (string $on, string $name, string $columns) use ($pdo): void {
+        $index = static function (string $on, string $name, string $columns, string $kind = '') use ($pdo): void {
             $known = $pdo->prepare('SELECT COUNT(*) FROM information_schema.statistics
                                      WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?');
             $known->execute([$on, $name]);
             if ((int) $known->fetchColumn() === 0) {
-                $pdo->exec("CREATE INDEX $name ON $on ($columns)");
+                $pdo->exec("CREATE $kind INDEX $name ON $on ($columns)");
             }
         };
 
@@ -117,6 +117,9 @@ return [
             invite_expires BIGINT NULL,
             invite_by INT UNSIGNED NULL,
             session_epoch INT UNSIGNED NOT NULL DEFAULT 0,
+            source VARCHAR(16) NOT NULL DEFAULT \'local\',
+            external_id VARCHAR(190) NULL,
+            verified BIGINT NULL,
             PRIMARY KEY (id),
             UNIQUE KEY users_username (username)
         ) ' . $table);
@@ -177,6 +180,10 @@ return [
         $column('users', 'invite_expires', 'BIGINT NULL');
         $column('users', 'invite_by', 'INT UNSIGNED NULL');
         $column('users', 'session_epoch', 'INT UNSIGNED NOT NULL DEFAULT 0');
+        $column('users', 'source', "VARCHAR(16) NOT NULL DEFAULT 'local'");
+        $column('users', 'external_id', 'VARCHAR(190) NULL');
+        $column('users', 'verified', 'BIGINT NULL');
+        $index('users', 'users_by_person', 'source, external_id', 'UNIQUE');
         if ($column('users', 'is_admin', 'TINYINT NOT NULL DEFAULT 0')) {
             $pdo->exec('UPDATE users SET is_admin = 1
                          WHERE (SELECT total FROM (SELECT COUNT(*) AS total FROM users) AS counted) = 1');

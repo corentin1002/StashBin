@@ -22,12 +22,13 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 - **L'application installée n'a pas de service worker, et n'est pas une cible de partage.** Le premier serait un endroit où garder un secret ; la seconde enverrait le texte en clair au serveur. `manifest.php` suffit à l'installation.
 - **L'API ne crée que des secrets, et ne reçoit de texte en clair que si on l'y autorise.** Dérogation explicite et assumée au premier invariant : `'server_encryption' => true` (défaut livré `false`, et qui doit le rester) laisse un programme envoyer `secret`, que le serveur chiffre par `encrypt_secret()` puis oublie. Ni le texte ni la clé ne s'écrivent nulle part, pas même dans un fichier temporaire : d'où le plafond de 8 Kio, sous le seuil où PHP déverse un corps de requête sur le disque. Le chemin est fermé aux sessions : nos pages chiffrent toujours elles-mêmes. Un programme s'identifie en HTTP Basic par `sign_in()`, le même chemin et le même compte d'échecs que le formulaire. Il se reconnaît à l'absence de `X-CSRF-Token`, et doit annoncer du JSON : c'est ce qui remplace le jeton CSRF, un navigateur n'en envoyant pas à un autre site sans le lui demander. Le format de `clients/stash.php` et celui de `crypto.js` sont tenus ensemble par `tests/vector.json`.
 - **Un token d'API ne crée que des secrets.** Il s'envoie en `Authorization: Bearer`, ne vaut rien ailleurs que sur le `POST` de `api.php`, et ne se montre qu'une fois ; seul son haché est en base (`api_tokens`). Chacun gère les siens dans `tokens.php`, un administrateur ne les voit pas. Désactiver un compte les supprime pour de bon ; changer de mot de passe, non, et la page le dit. Ses échecs ne comptent pas comme des connexions ratées : il ne se devine pas.
+- **L'annuaire dit qui entre, jamais ce qui est écrit** (`src/ldap.php` l'interroge, `src/directory.php` en tire des comptes ; `users.source` et `external_id`). Le mot de passe ne s'enregistre pas et ne part que sur une connexion chiffrée au certificat vérifié : aucun réglage ne l'assouplit. Un compte local garde son nom : l'annuaire n'est jamais interrogé à son sujet. Toute session et tout token passent par `still_welcome()`, qui ferme l'accès de qui est parti. « Je ne sais pas » (`DirectoryUnavailable`) n'est jamais une réponse : ni entrer, ni tout fermer. Les échecs se comptent par personne et sous le seuil de l'annuaire, sinon un inconnu verrouille des comptes Windows.
 - **HTTPS est une condition de fonctionnement, pas un durcissement.** `crypto.subtle` n'existe que dans un contexte sécurisé (HTTPS ou origine loopback) : servi en HTTP simple sur un nom d'hôte ordinaire, StashBin ne peut rien chiffrer du tout. `require_https()` redirige le HTTP simple dès que l'instance a été vue en HTTPS (jalon `https`) : pas avant, sinon la page de santé, qui signale l'absence de HTTPS comme critique, deviendrait inaccessible.
 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 508 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 556 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --matrix           # suites PHP sur les huit combinaisons version × serveur
@@ -91,6 +92,7 @@ Chacun a coûté du temps une fois ; ils sont documentés pour ne pas le refaire
 - **PDO cite les paramètres quand c'est lui qui prépare la requête.** Un `LIMIT ?` cité est une erreur de syntaxe côté MySQL : le pilote coupe `ATTR_EMULATE_PREPARES`, et `secrets.php` lie de toute façon son plafond en `PARAM_INT`. La même option rend les entiers natifs au retour, ce dont `api.php` dépend pour comparer `expires` à `time()`.
 - **`JSON_EXTRACT()` de MySQL rend du JSON, pas une valeur SQL.** Un booléen revient en texte `true`, là où SQLite rend `1` — et le drapeau `pwd` du payload a été écrit tantôt en booléen, tantôt en entier. `$jsonBool`, dans la migration du pilote MySQL, accepte les deux.
 - **PostgreSQL refuse ce que les autres se contentent de ne pas trouver.** Un texte qui n'est pas de l'UTF-8, ou un entier plus grand que la colonne, sort en erreur 500 ; pire, un octet nul coupe la chaîne, et `alice\0x` devient `alice`. Un texte saisi par un visiteur se vérifie donc avant la requête (`valid_paste_id()`, `verify_credentials()`), et les identifiants numériques sont en `BIGINT`.
+- **Active Directory coupe un nom à l'octet nul**, comme PostgreSQL, et beaucoup de serveurs LDAP répondent « succès » à un mot de passe vide : c'est une connexion anonyme. `directory_sign_in()` et `ldap_password_opens()` écartent les deux avant d'envoyer quoi que ce soit.
 - **Un doublon se reconnaît par `is_duplicate()`**, jamais par `23000` : PostgreSQL dit `23505`. Et chez lui, une requête refusée condamne toute la transaction en cours : n'attrapez pas un doublon à l'intérieur d'`atomically()`.
 - **La base du serveur doit exister avant le démarrage ; les tables, non.** StashBin les crée, mais créer une base demande un privilège qu'une application n'a pas à détenir. `tests/run.sh --db mariadb` recrée la base vide entre chaque suite, exactement comme il efface le volume SQLite.
 - **Chercher du code source PHP dans une réponse HTTP ne prouve rien** : le serveur l'exécute, il ne l'affiche pas. Pour vérifier qu'un fichier n'est pas servi, on exige un statut d'erreur. De même, un test qui lit `#status` dans `view.php` attend le message voulu (`statusSays()`), sinon il lit « Chargement… ».
@@ -123,11 +125,13 @@ src/accounts.php    comptes                         src/inventory.php   secrets 
 src/encryption.php  chiffrement pour un programme   src/tokens.php      tokens d'API
 src/pastes.php      vie d'un secret                 src/maintenance.php purge, cron
 src/theme.php       clair ou sombre
+src/ldap.php        questions à l'annuaire          src/directory.php   comptes de l'annuaire
 src/health.php      contrôles de santé              src/mail.php        envoi d'une invitation
 src/db/             un fichier par moteur offert ; sqlite.php documente le contrat
 src/lang/           un fichier par langue offerte ; fr.php fait référence
 bin/user.php        gestion des comptes en CLI
 bin/purge.php       efface ce qui a expiré, pour cron
+bin/directory.php   dit si l'annuaire est utilisable
 clients/stash.php   créer un secret depuis un script ; aucun lien avec src/
 containers/         banc d'essai PHP 8.3→8.6 × Apache/nginx
 tests/              jeu de test — voir tests/README.md
@@ -150,6 +154,7 @@ Toute modification du comportement doit venir avec un test. Chaque suite (`tests
 - Une règle métier ou un cas d'erreur → `tests/api.test.php`
 - Une garantie de sécurité, ou le cloisonnement d'un inventaire → `tests/security.test.php`
 - Un comportement propre à l'instance ouverte → `tests/noauth.test.php`, jouée contre un second conteneur démarré avec `STASHBIN_AUTH=0` (le réglage est lu au démarrage, il n'y a pas de bascule à chaud)
+- La connexion par l'annuaire → `tests/directory.test.php`, jouée contre OpenLDAP puis Samba (Active Directory)
 - Une fonction de `src/` → `tests/unit/`, dans le fichier du même domaine
 - Une traduction ou la négociation de langue → `tests/unit.test.php` pour les fonctions, `tests/browser.test.mjs` pour ce que voit le visiteur
 

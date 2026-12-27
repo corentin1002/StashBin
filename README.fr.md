@@ -19,6 +19,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **Lien de suppression** — remis au créateur, utilisable uniquement par un utilisateur connecté.
 - **Interface multilingue** — français, anglais et allemand, choisis d'après la langue du navigateur ou par le menu en haut de chaque page ; ajouter une langue, c'est déposer un fichier dans `src/lang/`.
 - **Clair ou sombre** — selon le système, ou selon le choix fait par le menu en haut de chaque page.
+- **Annuaire d'entreprise** — chacun se connecte avec son mot de passe Active Directory ou LDAP, et perd l'accès en partant.
 - **La base de votre choix** — SQLite par défaut, sans rien à installer ni à faire tourner ; MariaDB, MySQL ou PostgreSQL quand vous en avez déjà une. Ajouter un moteur, c'est déposer un fichier dans `src/db/`.
 - **Utilisable sur téléphone** — du CSS simple, aucun framework : la mise en page se replie jusqu'à un écran de 360 px, les champs restent à 16 px pour que Safari iOS ne zoome pas à la mise au point, et les cibles tactiles atteignent 44 px.
 - **Installable** — un téléphone l'ajoute à son écran d'accueil comme une application, depuis le menu du navigateur ou le bouton que StashBin affiche quand le navigateur le permet. Rien n'est gardé sur l'appareil : le réseau reste nécessaire.
@@ -75,7 +76,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 508 tests, quelques minutes
+./tests/run.sh              # 556 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
@@ -234,7 +235,7 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `default_locale` | `en` | Langue servie quand celle du navigateur n'est pas traduite |
 | `session_name` | `stashbin` | Nom du cookie de session, et début de celui des autres (`stashbin_lang`, `stashbin_theme`…) |
 
-Certains acceptent en plus une variable d'environnement, indispensable en conteneur où le fichier est monté en lecture seule : `STASHBIN_DB` pour le chemin de la base, `STASHBIN_AUTH` pour l'authentification, `STASHBIN_SERVER_ENCRYPTION` pour le chiffrement par le serveur, `STASHBIN_TRUST_PROXY` pour le proxy, `STASHBIN_LOCALE` pour la langue de repli, et `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` pour les paramètres de connexion ci-dessous. La variable l'emporte sur le fichier quand elle est définie et non vide ; absente, elle ne change rien.
+Certains acceptent en plus une variable d'environnement, indispensable en conteneur où le fichier est monté en lecture seule : `STASHBIN_DB` pour le chemin de la base, `STASHBIN_AUTH` pour l'authentification, `STASHBIN_SERVER_ENCRYPTION` pour le chiffrement par le serveur, `STASHBIN_TRUST_PROXY` pour le proxy, `STASHBIN_LOCALE` pour la langue de repli, et `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` et `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP` pour les connexions ci-dessous. La variable l'emporte sur le fichier quand elle est définie et non vide ; absente, elle ne change rien.
 
 ### Base de données
 
@@ -273,6 +274,37 @@ CREATE DATABASE stashbin OWNER stashbin ENCODING 'UTF8' TEMPLATE template0;
 Un socket s'y désigne par son répertoire : `'socket' => '/var/run/postgresql'`. Rien ne transfère les secrets d'un moteur à l'autre : choisissez avant le premier.
 
 Rien d'autre ne change : le payload reste opaque au serveur, la clé ne quitte toujours pas le navigateur, et les mêmes suites de test sont jouées contre chaque moteur.
+
+### Annuaire d'entreprise
+
+Chacun peut se connecter avec le mot de passe qu'il a déjà dans **Active Directory** ou un autre serveur **LDAP**. Il faut l'extension `ldap` de PHP et un réglage :
+
+```php
+'ldap' => [
+    'type'        => 'ad',     // Active Directory ; 'ldap' pour tout autre
+    'uri'         => 'ldaps://dc1.example.org ldaps://dc2.example.org',
+    'ca'          => '/etc/ssl/certs/company-ca.pem',
+    'base'        => 'DC=example,DC=org',
+    'bind_dn'     => 'CN=stashbin,OU=Services,DC=example,DC=org',
+    'bind_pass'   => '…',
+    'group'       => 'CN=StashBin,OU=Groups,DC=example,DC=org',
+    'admin_group' => 'CN=StashBin admins,OU=Groups,DC=example,DC=org',
+],
+```
+
+- **Les comptes s'ouvrent d'eux-mêmes** à la première connexion, pour les membres de `group` — ou pour tout l'annuaire sans ce réglage. Le mot de passe est vérifié par l'annuaire et jamais enregistré ici. Les secrets sont chiffrés dans le navigateur comme toujours : l'annuaire dit qui peut en créer, pas ce qu'ils contiennent.
+- **`admin_group` désigne les administrateurs.** Sans lui, on les nomme depuis la page des utilisateurs. Dans Active Directory, les groupes imbriqués comptent ; le groupe *principal* d'un compte (« Utilisateurs du domaine » le plus souvent) ne compte pas.
+- **Partir ferme tout.** L'annuaire est réinterrogé toutes les 15 minutes (`recheck`) sur quiconque utilise une session ou un token d'API. Une personne supprimée, désactivée ou retirée du groupe perd les deux. Si l'annuaire ne répond pas, sa dernière réponse vaut un jour (`grace`).
+- **La connexion doit être chiffrée**, et le certificat valide : `ldaps://`, ou `ldap://` avec `'starttls' => true`. `ca` ne sert que si la machine ne connaît pas déjà l'autorité.
+- **`bind_dn` est un compte qui peut lire l'annuaire**, et ne devrait rien pouvoir faire d'autre. Il doit voir les personnes, leurs groupes et si elles sont désactivées.
+- **`max_failures` (4)** mots de passe erronés pour une personne pendant `login_window`, et StashBin cesse de demander. Restez en dessous de ce qui verrouille un compte dans votre annuaire, sinon un inconnu pourrait empêcher les gens d'ouvrir leur ordinateur.
+- **Gardez un administrateur créé ici** : il entre quand l'annuaire est en panne. Un compte créé ici n'est jamais ouvert par son homonyme de l'annuaire.
+
+`php bin/directory.php` dit si le réglage fonctionne et sinon pourquoi ; `php bin/directory.php alice`, ce que l'annuaire dit de quelqu'un. Pour confier un compte existant à l'annuaire avec ses secrets, `php bin/user.php link alice` ; `unlink` le reprend.
+
+`filter`, `login`, `name`, `id` et `stamp` s'ajoutent pour un annuaire qui nomme les choses à sa façon : `src/ldap.php` les énumère. Hors d'Active Directory, un compte désactivé n'a pas de définition commune : donnez un `filter` qui l'écarte, comme `(&(objectClass=person)(!(nsAccountLock=TRUE)))`. Un changement de mot de passe ferme les sessions ouvertes auparavant si l'annuaire le date (`pwdLastSet`, ou `pwdChangedTime` avec *ppolicy* d'OpenLDAP).
+
+Les tests tournent contre OpenLDAP et contre Samba en Active Directory, pas contre Windows Server.
 
 ### Langue de l'interface
 
@@ -448,6 +480,7 @@ tests/              jeu de test complet (voir son README)
 ├── api.test.php    règles métier de l'API
 ├── security.test.php  garanties de sécurité
 ├── noauth.test.php    comportement de l'instance ouverte
+├── directory.test.php  connexion avec un annuaire d'entreprise
 ├── browser.test.mjs   cryptographie et parcours, dans Chromium
 ├── unit/, api/, security/, browser/   les tests de chaque suite, par sujet
 └── lib.php         assertions et client HTTP, sans dépendance
@@ -455,6 +488,7 @@ src/                code partagé, un fichier par domaine, chargé par bootstrap
 ├── config.php, database.php        réglages, connexion et schéma
 ├── request.php, response.php       ce qui entre, ce qui sort
 ├── session.php, credentials.php    qui est connecté ; mots de passe, invitations
+├── ldap.php, directory.php         interroger un annuaire ; les comptes de ses membres
 ├── accounts.php, inventory.php     comptes ; secrets d'un créateur
 ├── tokens.php                      tokens d'API
 ├── pastes.php, maintenance.php     vie d'un secret ; purge
@@ -466,6 +500,7 @@ src/db/             un fichier par moteur offert (sqlite.php, mysql.php, pgsql.p
 src/lang/           un fichier par langue offerte (fr.php fait référence)
 clients/stash.php   crée un secret depuis un script ; se suffit à lui-même
 bin/user.php        gestion des comptes en CLI
+bin/directory.php   dit si l'annuaire de l'entreprise est utilisable
 bin/purge.php       efface les secrets expirés, pour cron
 data/               base SQLite (créée automatiquement ; inutilisée sur serveur)
 └── .htaccess       « Require all denied » : garde-fou si le document root

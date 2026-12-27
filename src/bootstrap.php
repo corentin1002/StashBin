@@ -11,6 +11,8 @@ foreach ([
     'response',
     'session',
     'credentials',
+    'ldap',
+    'directory',
     'tokens',
     'accounts',
     'pastes',

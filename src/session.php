@@ -121,15 +121,20 @@ function current_user(): ?array
     if (empty($_SESSION['user_id'])) {
         return null;
     }
-    $stmt = db()->prepare('SELECT id, username, pass_hash, session_epoch, is_admin, disabled FROM users WHERE id = ?');
+    $stmt = db()->prepare(
+        'SELECT id, username, pass_hash, session_epoch, is_admin, disabled, source, external_id, verified
+           FROM users WHERE id = ?'
+    );
     $stmt->execute([$_SESSION['user_id']]);
     $user = $stmt->fetch();
     $stmt->closeCursor();
+    $user = $user ? still_welcome($user) : null;
     if (!$user || (int) $user['disabled'] === 1
         || !hash_equals(session_fingerprint($user), (string) ($_SESSION['fingerprint'] ?? ''))) {
         return null;
     }
-    return ['id' => $user['id'], 'username' => $user['username'], 'is_admin' => (int) $user['is_admin'] === 1];
+    return ['id' => $user['id'], 'username' => $user['username'], 'is_admin' => (int) $user['is_admin'] === 1,
+        'local' => $user['source'] === 'local'];
 }
 
 // The right to create and delete a secret. With authentication disabled there

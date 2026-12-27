@@ -112,7 +112,7 @@ TEST_PORT=9099 ./containers/stashbin.sh test
 | `Containerfile.apache` | Apache + mod_php, a single process | `php:<version>-apache` |
 | `Containerfile.nginx` | nginx + PHP-FPM in one container | `php:<version>-fpm` |
 
-Both take the version as a build argument (`--build-arg PHP_TAG=…`), serve `public/` as the web root, and put the SQLite database in `/var/lib/stashbin` (a volume), outside the code. Both also carry `pdo_mysql` and `pdo_pgsql`, which the official images do not build in, beside the `pdo_sqlite` they do.
+Both take the version as a build argument (`--build-arg PHP_TAG=…`), serve `public/` as the web root, and put the SQLite database in `/var/lib/stashbin` (a volume), outside the code. Both also carry `pdo_mysql`, `pdo_pgsql` and `ldap`, which the official images do not build in, beside the `pdo_sqlite` they do.
 
 Two details are worth pointing out, because each costs an hour of debugging when discovered the hard way:
 

@@ -168,6 +168,8 @@ return [
     'account.password_short'    => 'Le mot de passe doit compter au moins 8 caractères.',
     'account.password_long'     => 'Le mot de passe est trop long : 72 octets au plus.',
     'account.bad_invitation'    => 'Ce lien n’est plus valable : il a déjà servi, a expiré, ou a été remplacé. Demandez-en un nouveau.',
+    'account.directory_heading' => 'Mot de passe',
+    'account.directory_text' => 'Vous vous connectez avec le mot de passe de votre entreprise. Il se change là où vous le changez d’habitude, pas ici.',
 
     // tokens.php
     'tokens.page_title'        => 'StashBin — Tokens d’API',
@@ -212,6 +214,7 @@ return [
     'users.you'             => 'Vous',
     'users.admin_badge'     => 'Administrateur',
     'users.disabled_badge'  => 'Désactivé',
+    'users.directory_badge' => 'Annuaire',
     'users.invitation_live'   => 'Invitation en attente',
     'users.invitation_lapsed'    => 'Invitation expirée',
     'users.invitation_none' => 'Sans lien d’invitation',
@@ -230,6 +233,7 @@ return [
     'users.delete'          => 'Supprimer ce compte…',
     'users.delete_title' => 'Supprimer le compte {user} ?',
     'users.delete_warning'  => 'Ses liens déjà partagés continueront de fonctionner jusqu’à leur expiration, mais son historique et ses journaux d’accès seront perdus. Pour lui fermer l’accès sans rien perdre, désactivez plutôt le compte.',
+    'users.delete_directory' => 'Ses liens déjà partagés continueront de fonctionner jusqu’à leur expiration, mais son historique et ses journaux d’accès seront perdus. Un nouveau compte s’ouvrira si cette personne se reconnecte : pour lui fermer l’accès, désactivez plutôt celui-ci.',
     'users.delete_confirm'  => 'Supprimer définitivement',
     'users.invitation_link' => 'Lien à transmettre à {user}',
     'users.invitation_note' => 'Affiché cette fois seulement. Il sert une fois et expire dans {hours} heures.',
@@ -344,6 +348,14 @@ return [
     'health.mail_bad_sender'  => 'mail_from, dans config.php, n’est pas une adresse email : rien n’est envoyé.',
     'health.mail_disabled'    => 'La fonction mail() de PHP est désactivée : rien ne peut être envoyé. Activez-la chez votre hébergeur ou dans php.ini.',
     'health.mail_no_program'  => 'PHP n’a aucun programme pour envoyer les messages. Vérifiez sendmail_path dans php.ini.',
+    'health.directory' => 'Annuaire',
+    'health.directory_off' => 'Aucun annuaire : seuls les comptes créés ici peuvent se connecter.',
+    'health.directory_ok' => 'L’annuaire de l’entreprise répond.',
+    'health.directory_no_local_admin' => 'L’annuaire répond, mais aucun administrateur n’a été créé ici : s’il tombe en panne, plus personne ne pourra administrer StashBin. Créez-en un depuis « Invitations ».',
+    'health.directory_unreachable' => 'L’annuaire ne répond pas, ou refuse les réglages : ses utilisateurs ne peuvent pas se connecter. Lancez « php bin/directory.php » sur le serveur pour savoir pourquoi.',
+    'health.directory_no_extension' => 'PHP n’a pas l’extension ldap : l’annuaire ne peut pas être interrogé. Installez php-ldap.',
+    'health.directory_incomplete' => 'Le réglage ldap de config.php est incomplet : vérifiez type et base.',
+    'health.directory_cleartext' => 'La connexion à l’annuaire n’est pas chiffrée : les mots de passe circuleraient en clair, donc elle n’est pas utilisée. Employez ldaps:// ou starttls dans config.php.',
 
     // --- Sign-in page -------------------------------------------------------
     'login.page_title'      => 'StashBin — Connexion',
@@ -360,6 +372,7 @@ return [
     'login.submit'          => 'Se connecter',
     'login.expired'         => 'Session expirée, réessayez.',
     'login.bad_credentials' => 'Identifiants incorrects.',
+    'login.directory_down' => 'L’annuaire de l’entreprise ne répond pas. Réessayez dans quelques minutes.',
     'login.throttled'       => 'Trop de tentatives échouées. Réessayez dans {minutes} minutes.',
 
     // --- JavaScript strings -------------------------------------------------
@@ -390,6 +403,7 @@ return [
     'error.not_found'          => 'introuvable',
     'error.unauthorized'       => 'authentification requise',
     'error.bad_credentials'    => 'identifiant ou mot de passe incorrect',
+    'error.directory_down' => 'l’annuaire de l’entreprise ne répond pas, réessayez plus tard',
     'error.bad_token'          => 'token inconnu, expiré ou révoqué',
     'error.throttled'          => 'trop de tentatives, réessayez plus tard',
     'error.json_expected'      => 'le corps doit être du JSON (Content-Type: application/json)',
