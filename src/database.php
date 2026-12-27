@@ -120,18 +120,37 @@ function sql(string $name, string ...$arguments): string
 }
 
 // Runs $work whole or not at all. Joins the transaction already open, if any.
+//
+// $work may run several times, so it must do nothing but talk to the database:
+// when two transactions wait for each other, the engine cancels one of them and
+// expects it to start again.
 function atomically(callable $work): mixed
 {
     if (db()->inTransaction()) {
         return $work();
     }
-    db()->beginTransaction();
-    try {
-        $result = $work();
-        db()->commit();
-        return $result;
-    } catch (Throwable $e) {
-        db()->rollBack();
-        throw $e;
+    for ($attempt = 1; ; $attempt++) {
+        db()->beginTransaction();
+        try {
+            $result = $work();
+            db()->commit();
+            return $result;
+        } catch (Throwable $e) {
+            // Already closed when the engine cancelled it by itself.
+            if (db()->inTransaction()) {
+                db()->rollBack();
+            }
+            if ($attempt === 10 || !$e instanceof PDOException || !is_deadlock($e)) {
+                throw $e;
+            }
+            usleep(random_int(1, 10) * 1000 * $attempt);
+        }
     }
+}
+
+// 40001 for MariaDB and MySQL, 40P01 for PostgreSQL. SQLite has no such thing:
+// a single one writes at a time.
+function is_deadlock(PDOException $e): bool
+{
+    return in_array((string) $e->getCode(), ['40001', '40P01'], true);
 }
