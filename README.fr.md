@@ -20,7 +20,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **Interface multilingue** — français, anglais et allemand, choisis d'après la langue du navigateur ou par le menu en haut de chaque page ; ajouter une langue, c'est déposer un fichier dans `src/lang/`.
 - **Clair ou sombre** — selon le système, ou selon le choix fait par le menu en haut de chaque page.
 - **La base de votre choix** — SQLite par défaut, sans rien à installer ni à faire tourner ; MariaDB (ou MySQL) quand vous en avez déjà une. Ajouter un moteur, c'est déposer un fichier dans `src/db/`.
-- **Utilisable sur téléphone** — une feuille de style, aucun framework : la mise en page se replie jusqu'à un écran de 360 px, les champs restent à 16 px pour que Safari iOS ne zoome pas à la mise au point, et les cibles tactiles atteignent 44 px.
+- **Utilisable sur téléphone** — du CSS simple, aucun framework : la mise en page se replie jusqu'à un écran de 360 px, les champs restent à 16 px pour que Safari iOS ne zoome pas à la mise au point, et les cibles tactiles atteignent 44 px.
 - **Installable** — un téléphone l'ajoute à son écran d'accueil comme une application, depuis le menu du navigateur ou le bouton que StashBin affiche quand le navigateur le permet. Rien n'est gardé sur l'appareil : le réseau reste nécessaire.
 - **Une API** — un script crée des secrets avec un token, que chaque utilisateur crée, limite dans le temps et révoque. Il chiffre de son côté, avec le petit client fourni, ou laisse ce soin au serveur si vous l'autorisez.
 - **Un inventaire pour chaque créateur** — chaque secret créé, désigné par l'identifiant que porte son lien, avec son état (jamais consulté, consulté *n* fois, détruit après lecture, supprimé, expiré), le journal des accès reçus, un bouton de suppression tant qu'il vit, et un bouton unique pour vider d'un coup toutes les entrées terminées. Les dates s'affichent dans votre fuseau horaire. Les secrets ne sont jamais consultables depuis cette page : leur clé n'a pas quitté le navigateur qui les a créés.
@@ -232,7 +232,7 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `invitation_hours` | `72` | Durée de validité d'un lien d'invitation ou de réinitialisation, en heures |
 | `mail_from` | vide | Adresse d'expédition des invitations (`STASHBIN_MAIL_FROM`). Vide, aucun email n'est envoyé et les liens se copient à la main |
 | `default_locale` | `en` | Langue servie quand celle du navigateur n'est pas traduite |
-| `session_name` | `stashbin` | Nom du cookie de session |
+| `session_name` | `stashbin` | Nom du cookie de session, et début de celui des autres (`stashbin_lang`, `stashbin_theme`…) |
 
 Certains acceptent en plus une variable d'environnement, indispensable en conteneur où le fichier est monté en lecture seule : `STASHBIN_DB` pour le chemin de la base, `STASHBIN_AUTH` pour l'authentification, `STASHBIN_SERVER_ENCRYPTION` pour le chiffrement par le serveur, `STASHBIN_TRUST_PROXY` pour le proxy, `STASHBIN_LOCALE` pour la langue de repli, et `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` pour les paramètres de connexion ci-dessous. La variable l'emporte sur le fichier quand elle est définie et non vide ; absente, elle ne change rien.
 
@@ -287,6 +287,12 @@ Deux rôles à ne pas confondre :
 - **`src/lang/fr.php` est la langue de *référence*** : ce qui manque à une traduction partielle est pris dans `default_locale`, et ici en dernier recours. StashBin est écrit en français, ses chaînes y naissent, et les autres langues les traduisent. Toute clé employée dans le code doit donc y figurer.
 
 Un test unitaire vérifie que chaque langue offerte traduit intégralement la référence et que ses marqueurs `{ainsi}` correspondent.
+
+### Clair et sombre
+
+L'interface suit le système. Le menu au cercle à moitié plein, en haut de chaque page, impose le clair ou le sombre, ou rétablit l'automatique. Les couleurs changent sur place : un secret en cours de saisie n'est pas perdu. Sans JavaScript, la page se recharge, et le menu disparaît là où cela ferait perdre quelque chose.
+
+Le choix est gardé un an dans un cookie de ce navigateur (`stashbin_theme`, qui ne contient que le thème), et rien n'est enregistré sur le serveur. Revenir à l'automatique supprime le cookie.
 
 ### Instance ouverte, sans authentification
 
