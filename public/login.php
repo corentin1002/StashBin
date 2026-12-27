@@ -82,4 +82,4 @@ $empty = count_accounts() === 0;
     <button type="submit"><?= e(t('login.submit')) ?></button>
   </form>
   <?php endif; ?>
-<?= page_end() ?>
+<?= page_end('common') ?>

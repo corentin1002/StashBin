@@ -44,8 +44,9 @@ function scheme_media(string $scheme, string $theme): string
 // then waits for the script.
 function theme_menu(array $query, string $theme, bool $reload): string
 {
-    $html = '<details class="menu' . ($reload ? '' : ' hidden') . '" id="themes" data-label="' . e(t('theme.label')) . '">'
-        . '<summary aria-label="' . e(t('theme.label') . ', ' . t("theme.$theme")) . '"><i class="contrast"></i></summary><div>';
+    $label = e(t('theme.label') . ', ' . t("theme.$theme"));
+    $html = '<details name="menu" class="menu' . ($reload ? '' : ' hidden') . '" id="themes" data-label="' . e(t('theme.label')) . '">'
+        . '<summary aria-label="' . $label . '" title="' . $label . '"><i class="contrast"></i></summary><div>';
     foreach (THEMES as $choice) {
         $html .= '<a href="?' . e(http_build_query(['theme' => $choice] + $query)) . '" data-theme="' . $choice . '"'
             . ($choice === $theme ? ' aria-current="true"' : '') . '>' . e(t("theme.$choice")) . '</a>';

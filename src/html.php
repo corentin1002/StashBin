@@ -46,7 +46,7 @@ function human_bytes(int|float $bytes): string
 // in use, and keep what it asks for.
 function language_menu(array $query): string
 {
-    $html = '<details class="menu" id="languages"><summary aria-label="' . e(t('language.label') . ', ' . language_name(locale()))
+    $html = '<details name="menu" class="menu" id="languages"><summary aria-label="' . e(t('language.label') . ', ' . language_name(locale()))
         . '"><span>' . e(language_name(locale())) . '</span></summary><div>';
     foreach (available_locales() as $locale) {
         $html .= '<a href="?' . e(http_build_query(['lang' => $locale] + $query)) . '" lang="' . e($locale) . '"'
@@ -64,9 +64,10 @@ const PROJECT_URL = 'https://github.com/corentin1002/StashBin';
 function topbar(?array $user, string $current, bool $languages): string
 {
     $lang = e(lang_param());
-    $link = static fn (string $page, string $label): string
-        => '<a class="tab" href="' . $page . '.php' . $lang . '"'
+    $entry = static fn (string $page, string $label, string $class = ''): string
+        => '<a' . $class . ' href="' . $page . '.php' . $lang . '"'
         . ($page === $current ? ' aria-current="page"' : '') . '>' . e(t($label)) . '</a>';
+    $link = static fn (string $page, string $label): string => $entry($page, $label, ' class="tab"');
 
     $brand = '<img src="assets/icon.svg" alt="" width="24" height="24">StashBin';
     $html = '<header class="topbar"><div>';
@@ -80,11 +81,11 @@ function topbar(?array $user, string $current, bool $languages): string
         . '<nav class="tabs" aria-label="' . e(t('nav.label')) . '">'
         . $link('index', 'nav.create') . $link('secrets', 'nav.secrets')
         . ($user['is_admin'] ? $link('admin', 'nav.admin') : '') . '</nav>';
+    // The menus share a name, by which the browser keeps a single one open.
     // Signing out changes something, so it is a form; the rest are links, so
     // that a middle click or a new tab keeps working.
-    return $html . $menus . '<details class="menu" id="account-menu"><summary><span>' . e($user['username']) . '</span></summary><div>'
-        . '<a href="account.php' . $lang . '">' . e(t('nav.account')) . '</a>'
-        . '<a href="tokens.php' . $lang . '">' . e(t('nav.tokens')) . '</a>'
+    return $html . $menus . '<details name="menu" class="menu" id="account-menu"><summary><span>' . e($user['username']) . '</span></summary><div>'
+        . $entry('account', 'nav.account') . $entry('tokens', 'nav.tokens')
         . '<button type="button" class="hidden" data-install>' . e(t('nav.install')) . '</button>'
         . '<form method="post" action="logout.php' . $lang . '">'
         . '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">'

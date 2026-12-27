@@ -21,6 +21,7 @@ for (const part of [
   'without-script',
   'language',
   'theme',
+  'menus',
   'phone',
   'about',
   'administration',

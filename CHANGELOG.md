@@ -12,7 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- The name field of a new API token suggested "Server backup", which has nothing to do with what a token does. It now says what to write: the program that will use it.
+- The menus of the top bar behave the same everywhere, the sign-in page included: a single one is open at a time, its button stands out, and it closes when the keyboard leaves it. The account menu marks the page being shown.
+- The name field of a new API token no longer suggests one: "Server backup" had nothing to do with what a token does.
 
 ## [1.0.0] - 2026-12-27
 

@@ -65,7 +65,7 @@ $csrf = csrf_token();
     <h2><?= e(t('tokens.create_heading')) ?></h2>
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <label><?= e(t('tokens.name')) ?>
-      <input type="text" name="name" required maxlength="100" autocomplete="off" placeholder="<?= e(t('tokens.name_hint')) ?>">
+      <input type="text" name="name" required maxlength="100" autocomplete="off">
     </label>
     <label><?= e(t('tokens.expires')) ?>
       <input type="date" name="expires" min="<?= gmdate('Y-m-d') ?>">
