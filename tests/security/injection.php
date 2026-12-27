@@ -56,12 +56,28 @@ test('fields sent as arrays never crash a page', function () use ($http, $base) 
         'deletion, fields'     => $http->post('/delete.php', "csrf=$csrf&id[]=x&token[]=y"),
         'inventory, token'     => $http->post('/secrets.php', 'csrf[]=x'),
         'inventory, fields'    => $http->post('/secrets.php', "csrf=$csrf&action[]=delete&id[]=x"),
+        'deletion, bad UTF-8'  => $http->post('/delete.php', "csrf=$csrf&id=%ff%fe&token=y"),
+        'inventory, bad UTF-8' => $http->post('/secrets.php', "csrf=$csrf&action=delete&id=%ff%fe"),
+        'history, bad UTF-8'   => $http->post('/secrets.php', "csrf=$csrf&action=forget&id=%ff%fe"),
+        'accounts, huge number' => $http->post('/users.php', "csrf=$csrf&action=disable&id=99999999999999999999"),
+        'tokens, huge number'  => $http->post('/tokens.php', "csrf=$csrf&action=revoke&id=99999999999999999999"),
         'inventory, notice'    => $http->get('/secrets.php?done[]=x&n[]=y'),
         'language'             => $http->get('/index.php?lang[]=fr'),
     ] as $what => $res) {
         assert_true($res->status < 500, "$what: HTTP {$res->status}");
         assert_not_contains('internal_error', $res->body, "$what: no error in the page either");
     }
+    db()->exec('DELETE FROM login_attempts');
+});
+
+test('a name cut short by a null byte is not the account it starts with', function () use ($base, $user, $pass) {
+    // Read as that account, it would be counted as another one: guessing would
+    // go on past the number of failures an account may accumulate.
+    // Through the form: Apache itself cuts the name of an HTTP Basic header.
+    $anon = new Http($base);
+    preg_match('/name="csrf" value="([^"]+)"/', $anon->get('/login.php')->body, $m);
+    $anon->post('/login.php', "csrf=$m[1]&username=" . rawurlencode("$user\0x") . '&password=' . rawurlencode($pass));
+    assert_eq(302, $anon->get('/secrets.php')->status, 'not signed in, even with the right password');
     db()->exec('DELETE FROM login_attempts');
 });
 

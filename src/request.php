@@ -148,10 +148,10 @@ function client_agent(): ?string
     return clean_agent((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
 }
 
-// The header holds whatever bytes the reader sent. MariaDB refuses the ones that
-// are not UTF-8, and a refusal here comes after a single-use secret has been
-// claimed: it would be lost to a log entry. No mb_* function either — mbstring
-// is an extension a host may lack, and that cost just as much.
+// The header holds whatever bytes the reader sent. MariaDB and PostgreSQL refuse
+// the ones that are not UTF-8, and a refusal here comes after a single-use secret
+// has been claimed: it would be lost to a log entry. No mb_* function either —
+// mbstring is an extension a host may lack, and that cost just as much.
 function clean_agent(string $agent): ?string
 {
     if (!preg_match('//u', $agent)) {

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Storage in **PostgreSQL**: `'driver' => 'postgresql'` in `config.php`'s `db` setting. The test set is now also played against PostgreSQL and against MySQL, which was announced but never tested.
 - A menu at the top of every page to choose between light, dark, and what the system says, which remains the default. The colours change in place, so nothing being typed or shown only once is lost, and the choice is kept for a year in a cookie of that browser.
 
 ### Fixed

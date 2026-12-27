@@ -73,9 +73,17 @@ function available_db_drivers(): array
 
 // MariaDB and MySQL are one wire protocol, one PDO driver and one dialect: both
 // names lead to the same file rather than to a copy of it kept in step by hand.
+// PostgreSQL goes by its own name, and the file by PDO's.
 function db_driver_file(string $name): string
 {
-    return $name === 'mariadb' ? 'mysql' : $name;
+    return ['mariadb' => 'mysql', 'postgresql' => 'pgsql', 'postgres' => 'pgsql'][$name] ?? $name;
+}
+
+// Whether a write was refused because the row is already there. PostgreSQL says
+// which constraint was broken; the others only that one was.
+function is_duplicate(PDOException $e): bool
+{
+    return in_array((string) $e->getCode(), ['23000', '23505'], true);
 }
 
 // The name becomes a file path, so it is only read once it is known to be one of

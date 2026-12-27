@@ -34,6 +34,7 @@ test('every file in src/db/ is an engine on offer', function () {
     $drivers = available_db_drivers();
     assert_true(in_array('sqlite', $drivers, true), 'SQLite present');
     assert_true(in_array('mysql', $drivers, true), 'MySQL present');
+    assert_true(in_array('pgsql', $drivers, true), 'PostgreSQL present');
 });
 
 test('"mariadb" and "mysql" lead to the same driver', function () {
@@ -46,8 +47,26 @@ test('"mariadb" and "mysql" lead to the same driver', function () {
     );
 });
 
+test('PostgreSQL goes by the names people give it', function () {
+    foreach (['postgresql', 'postgres', 'pgsql'] as $name) {
+        assert_eq('pgsql', db_driver_file($name), $name);
+    }
+});
+
+test('a row already there is told from any other failure, on every engine', function () {
+    $refused = static function (string $state): PDOException {
+        $e = new PDOException('refused');
+        (new ReflectionProperty(Exception::class, 'code'))->setValue($e, $state);
+        return $e;
+    };
+    assert_true(is_duplicate($refused('23000')), 'SQLite and MariaDB');
+    assert_true(is_duplicate($refused('23505')), 'PostgreSQL');
+    assert_true(!is_duplicate($refused('23503')), 'a missing account is something else');
+    assert_true(!is_duplicate($refused('HY000')), 'and so is a database that is down');
+});
+
 test('an unknown engine stops everything rather than starting without storage', function () {
-    assert_throws(fn () => load_db_driver('postgres'), 'an engine with no file is refused');
+    assert_throws(fn () => load_db_driver('oracle'), 'an engine with no file is refused');
     // The name becomes a file path: a traversal must not find its way there.
     assert_throws(fn () => load_db_driver('../config'), 'a path is not an engine name');
 });

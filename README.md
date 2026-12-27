@@ -4,7 +4,7 @@
 
 > End-to-end encrypted secret sharing — creating a secret is restricted to authorised users (or open to everyone, your call), reading one only takes the link.
 
-Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key difference: **only authenticated accounts can create secrets**. This is not a fork — the code is a complete, independent rewrite with no line taken from the original project. No framework, no Composer dependency: PHP, SQLite (or MariaDB), and the browser's WebCrypto.
+Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key difference: **only authenticated accounts can create secrets**. This is not a fork — the code is a complete, independent rewrite with no line taken from the original project. No framework, no Composer dependency: PHP, SQLite (or MariaDB, MySQL, PostgreSQL), and the browser's WebCrypto.
 
 ---
 
@@ -19,7 +19,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Deletion link** — handed to the creator, usable only by a signed-in user.
 - **Multilingual interface** — English, French and German, chosen from the browser's language or from the menu at the top of any page; adding a language means dropping a file into `src/lang/`.
 - **Light or dark** — as the system says, or as chosen from the menu at the top of any page.
-- **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB (or MySQL) when you already have one. Adding an engine means dropping a file into `src/db/`.
+- **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB, MySQL or PostgreSQL when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — plain CSS, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **Installable** — a phone adds it to its home screen like an application, from the browser's menu or the button StashBin shows when the browser allows one. Nothing is kept on the device: it still needs the network.
 - **An API** — a script creates secrets with a token, which each user creates, limits in time and revokes. It encrypts on its own side, with the small client supplied, or leaves that to the server if you allow it.
@@ -47,7 +47,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 | Encryption | AES-256-GCM, random 96-bit IV |
 | Key derivation | PBKDF2-SHA256, 600,000 iterations, 128-bit salt |
 | URL key | 256 random bits, base64url-encoded in the `#` fragment |
-| Storage | SQLite or MariaDB: encrypted payload + metadata (expiry, burn) |
+| Storage | SQLite, MariaDB, MySQL or PostgreSQL: encrypted payload + metadata (expiry, burn) |
 
 ## 🚀 Quick start
 
@@ -64,7 +64,7 @@ The code is mounted from the project: any change shows up immediately, with no r
 
 ```bash
 ./containers/stashbin.sh up 8.5 nginx  # another version, another server
-DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started beside it
+DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started beside it (or postgresql)
 ./containers/stashbin.sh down          # stop
 ./containers/stashbin.sh reset         # start over
 ./containers/stashbin.sh clean         # remove everything once you are done
@@ -75,8 +75,8 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 505 tests, a few minutes
-./tests/run.sh --db mariadb # the same suites against MariaDB
+./tests/run.sh              # 508 tests, a few minutes
+./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
 
@@ -84,9 +84,9 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 144 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| Unit | 146 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
 | API | 126 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 93 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| Security | 94 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Browser | 116 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
@@ -94,7 +94,7 @@ The browser tests exercise the part nothing else covers — `deriveKey`, `encryp
 
 ### With PHP alone
 
-Requirements: PHP ≥ 8.1 with `pdo_sqlite` (`php-cli` + `php-pdo` on Fedora, `php-cli` + `php-sqlite3` on Debian/Ubuntu), or `pdo_mysql` to talk to MariaDB. The database must be SQLite ≥ 3.25, MariaDB ≥ 10.2 or MySQL ≥ 8.0. No Composer dependency.
+Requirements: PHP ≥ 8.1 with `pdo_sqlite` (`php-cli` + `php-pdo` on Fedora, `php-cli` + `php-sqlite3` on Debian/Ubuntu), or `pdo_mysql` for MariaDB and MySQL, or `pdo_pgsql` for PostgreSQL. The database must be SQLite ≥ 3.25, MariaDB ≥ 10.2, MySQL ≥ 8.0 or PostgreSQL ≥ 10; the tests run on MariaDB 11, MySQL 8.4 and PostgreSQL 18. No Composer dependency.
 
 ```bash
 php bin/user.php add alice          # create an authorised account
@@ -240,20 +240,20 @@ Some of them also accept an environment variable, which is indispensable in a co
 
 SQLite is the default and asks for nothing: a file, a directory PHP can write to, and the schema is created on first use.
 
-To store the secrets in **MariaDB** (or MySQL), give `db` an array rather than a path:
+To store the secrets in **MariaDB**, **MySQL** or **PostgreSQL**, give `db` an array rather than a path:
 
 ```php
 'db' => [
-    'driver' => 'mariadb',     // a file name in src/db/: "sqlite" or "mysql", which "mariadb" also names
+    'driver' => 'mariadb',     // "mariadb", "mysql" or "postgresql"
     'host'   => '127.0.0.1',   // or 'socket' => '/run/mysqld/mysqld.sock'
-    'port'   => 3306,
+    'port'   => 3306,          // 5432 for PostgreSQL
     'name'   => 'stashbin',
     'user'   => 'stashbin',
     'pass'   => '…',
 ],
 ```
 
-Create the database and an account allowed to write to it beforehand — StashBin makes its own tables, but never a database, which takes a privilege an application has no business holding:
+Create the database and an account allowed to write to it beforehand — StashBin makes its own tables, but never a database, which takes a privilege an application has no business holding. On MariaDB or MySQL:
 
 ```sql
 CREATE DATABASE stashbin CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
@@ -263,7 +263,16 @@ GRANT ALL PRIVILEGES ON stashbin.* TO 'stashbin'@'localhost';
 
 The binary collation is not a detail: identifiers are case-sensitive, and under a collation that ignores case two different secrets could be told apart no longer. StashBin creates its own tables that way whatever the database's default, and the setting above spares the question.
 
-Nothing else changes: the payload stays opaque to the server, the key still never leaves the browser, and the same test suites are played against both engines.
+On PostgreSQL:
+
+```sql
+CREATE ROLE stashbin LOGIN PASSWORD '…';
+CREATE DATABASE stashbin OWNER stashbin ENCODING 'UTF8' TEMPLATE template0;
+```
+
+There, a socket is named by its directory: `'socket' => '/var/run/postgresql'`. Nothing moves the secrets from one engine to another: choose before the first one.
+
+Nothing else changes: the payload stays opaque to the server, the key still never leaves the browser, and the same test suites are played against each engine.
 
 ### Interface language
 
@@ -453,7 +462,7 @@ src/                shared code, one file per domain, loaded by bootstrap.php
 ├── theme.php                       light or dark
 ├── mail.php                        sending an invitation
 └── health.php, html.php, i18n.php  health checks; shared markup; language
-src/db/             one file per database engine on offer (sqlite.php, mysql.php)
+src/db/             one file per database engine on offer (sqlite.php, mysql.php, pgsql.php)
 src/lang/           one file per language on offer (fr.php is the reference)
 clients/stash.php   creates a secret from a script; stands on its own
 bin/user.php        account management from the CLI

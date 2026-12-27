@@ -25,6 +25,8 @@ jobs:
         include:
           - { name: SQLite, args: "" }
           - { name: MariaDB, args: "--db mariadb" }
+          - { name: MySQL, args: "--db mysql --no-browser" }
+          - { name: PostgreSQL, args: "--db postgresql" }
           - { name: nginx, args: "--server nginx --no-browser" }
           - { name: PHP 8.3, args: "--version 8.3 --no-browser" }
           - { name: PHP 8.6, args: "--version 8.6 --no-browser" }
@@ -37,11 +39,17 @@ jobs:
   # The bench has a journey of its own, which run.sh does not play. It once
   # stayed broken for a whole pull request.
   bench:
-    name: Test bench journey
+    name: Test bench journey (${{ matrix.db }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, mariadb, postgresql]
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: ./containers/stashbin.sh test 8.4
+        env:
+          DB: ${{ matrix.db }}

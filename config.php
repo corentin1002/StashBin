@@ -24,16 +24,15 @@ return [
     // directory must be writable by PHP): no server to run, and nothing else
     // to decide.
     //
-    // An array means a database engine of your own choosing. "driver" is a
-    // file name in src/db/ — "sqlite", or "mysql", which "mariadb" is another
-    // name for. StashBin creates its tables on first use, but never the
-    // database itself: create it, and an account allowed to write to it,
-    // before starting.
+    // An array means a database engine of your own choosing: "driver" is
+    // "mariadb", "mysql" or "postgresql". StashBin creates its tables on first
+    // use, but never the database itself: create it, and an account allowed to
+    // write to it, before starting.
     //
     //   'db' => [
     //       'driver' => 'mariadb',
     //       'host'   => '127.0.0.1',   // or 'socket' => '/run/mysqld/mysqld.sock'
-    //       'port'   => 3306,
+    //       'port'   => 3306,          // 5432 for PostgreSQL
     //       'name'   => 'stashbin',
     //       'user'   => 'stashbin',
     //       'pass'   => '',

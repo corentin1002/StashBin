@@ -42,6 +42,13 @@ function valid_payload(array $payload): bool
         && in_array($payload['pwd'], [0, 1, true, false], true);
 }
 
+// Whether this can be the identifier of a secret at all. Asked before any query:
+// PostgreSQL fails on text that is not UTF-8 where the others find nothing.
+function valid_paste_id(string $id): bool
+{
+    return preg_match('/^[A-Za-z0-9_-]{8,32}$/D', $id) === 1;
+}
+
 function find_paste(string $id): ?array
 {
     $stmt = db()->prepare('SELECT * FROM pastes WHERE id = ?');
@@ -123,6 +130,9 @@ function entomb(string $id, string $cause): void
 // "deleted", "not_found" or "bad_token".
 function delete_by_token(string $id, string $token): string
 {
+    if (!valid_paste_id($id)) {
+        return 'not_found';
+    }
     $stmt = db()->prepare('SELECT delete_hash FROM pastes WHERE id = ? AND gone IS NULL');
     $stmt->execute([$id]);
     $hash = $stmt->fetchColumn();

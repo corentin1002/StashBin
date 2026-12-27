@@ -17,7 +17,7 @@ TEST_VOLUME=stashbin-selftest-data
 IMAGE_PREFIX=stashbin        # images built here: stashbin:<version>-<server>
 PORT="${PORT:-8081}"
 AUTH="${AUTH:-1}"            # AUTH=0: open instance, without authentication
-DB="${DB:-sqlite}"           # DB=mariadb: a database server beside the instance
+DB="${DB:-sqlite}"           # DB=mariadb or postgresql: a database server beside the instance
 
 # Only used when DB is not sqlite. The application then reaches the server by
 # name over a network of our own, and its data lives in a volume like the
@@ -26,6 +26,17 @@ NET=stashbin-net
 DB_NAME=stashbin-db
 DB_VOLUME=stashbin-db-data
 DB_IMAGE=docker.io/library/mariadb:11
+DB_FILES=/var/lib/mysql
+# A server and a volume of its own: neither engine reads the other's files.
+if [[ $DB == postgresql ]]; then
+    DB_NAME=stashbin-pg
+    DB_VOLUME=stashbin-pg-data
+    DB_IMAGE=docker.io/library/postgres:18-alpine
+    DB_FILES=/var/lib/postgresql
+fi
+# Both, for what stops or removes: DB may no longer say which one was started.
+DB_NAMES=(stashbin-db stashbin-pg)
+DB_VOLUMES=(stashbin-db-data stashbin-pg-data)
 DB_SCHEMA=stashbin
 DB_USER=stashbin
 DB_PASS=stashbin
@@ -48,8 +59,18 @@ check_args() {
         || die "Unknown PHP version: \"$1\". Expected: ${VERSIONS[*]}"
     contains "$2" "${SERVERS[@]}" \
         || die "Unknown server: \"$2\". Expected: ${SERVERS[*]}"
-    contains "$DB" sqlite mariadb \
-        || die "Unknown database: \"$DB\". Expected: sqlite mariadb"
+    contains "$DB" sqlite mariadb postgresql \
+        || die "Unknown database: \"$DB\". Expected: sqlite mariadb postgresql"
+}
+
+# Runs SQL as the server's administrator. Over TCP, even from inside: while they
+# set themselves up, both servers answer on their socket and then restart.
+db_admin() {
+    if [[ $DB == postgresql ]]; then
+        podman exec -e "PGPASSWORD=$DB_ROOT" "$DB_NAME" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -q "${@/#/-c}"
+    else
+        podman exec "$DB_NAME" mariadb -h 127.0.0.1 -u root -p"$DB_ROOT" -e "$*"
+    fi
 }
 
 # Starts the database server, if one is called for, and waits until it answers.
@@ -72,16 +93,39 @@ ensure_db() {
         -e "MARIADB_DATABASE=$DB_SCHEMA" \
         -e "MARIADB_USER=$DB_USER" \
         -e "MARIADB_PASSWORD=$DB_PASS" \
-        -v "$DB_VOLUME:/var/lib/mysql:z" \
+        -e "POSTGRES_USER=postgres" \
+        -e "POSTGRES_PASSWORD=$DB_ROOT" \
+        -v "$DB_VOLUME:$DB_FILES:z" \
         "$DB_IMAGE" >/dev/null || die "Could not start $DB_IMAGE."
 
     local i
     for i in $(seq 90); do
-        podman exec "$DB_NAME" mariadb -u root -p"$DB_ROOT" -e 'SELECT 1' >/dev/null 2>&1 && return 0
+        if db_admin 'SELECT 1' >/dev/null 2>&1; then
+            if [[ $DB == postgresql ]]; then create_pg_db; fi
+            return 0
+        fi
         sleep 1
     done
     podman logs --tail 20 "$DB_NAME" >&2
     die "The database is not answering."
+}
+
+# The MariaDB image makes the database and its account from the variables above;
+# PostgreSQL's would make that account an administrator of the server. Both
+# commands fail, harmlessly, when they are already there.
+create_pg_db() {
+    db_admin "CREATE ROLE $DB_USER LOGIN PASSWORD '$DB_PASS'" >/dev/null 2>&1 || true
+    db_admin "CREATE DATABASE $DB_SCHEMA OWNER $DB_USER" >/dev/null 2>&1 || true
+    db_admin "ALTER DATABASE $DB_SCHEMA OWNER TO $DB_USER" >/dev/null 2>&1 \
+        || die "Could not create the database."
+}
+
+drop_db() {
+    if [[ $DB == postgresql ]]; then
+        db_admin "DROP DATABASE IF EXISTS $DB_SCHEMA WITH (FORCE)" >/dev/null 2>&1 || true
+    else
+        db_admin "DROP DATABASE IF EXISTS \`$DB_SCHEMA\`" >/dev/null 2>&1 || true
+    fi
 }
 
 # Hands each combination of the bench an empty database, as wiping the volume does
@@ -90,11 +134,14 @@ empty_bench_db() {
     if [[ $DB == sqlite ]]; then
         return 0
     fi
-    podman exec "$DB_NAME" mariadb -u root -p"$DB_ROOT" -e "
-        DROP DATABASE IF EXISTS \`$DB_SCHEMA\`;
-        CREATE DATABASE \`$DB_SCHEMA\` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
-        GRANT ALL PRIVILEGES ON \`$DB_SCHEMA\`.* TO '$DB_USER'@'%';" >/dev/null 2>&1 \
-        || die "Could not empty the bench's database."
+    drop_db
+    if [[ $DB == postgresql ]]; then
+        create_pg_db
+    else
+        db_admin "CREATE DATABASE \`$DB_SCHEMA\` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;" \
+            "GRANT ALL PRIVILEGES ON \`$DB_SCHEMA\`.* TO '$DB_USER'@'%';" >/dev/null 2>&1 \
+            || die "Could not empty the bench's database."
+    fi
 }
 
 # How the application is told to reach it. Nothing to say for SQLite, which is
@@ -104,7 +151,7 @@ db_args() {
         return 0
     fi
     printf '%s\n' --network "$NET" \
-        -e STASHBIN_DB_DRIVER=mariadb \
+        -e "STASHBIN_DB_DRIVER=$DB" \
         -e "STASHBIN_DB_HOST=$DB_NAME" \
         -e "STASHBIN_DB_NAME=$DB_SCHEMA" \
         -e "STASHBIN_DB_USER=$DB_USER" \
@@ -213,7 +260,7 @@ cmd_logs() { podman logs "$@" "$NAME"; }
 cmd_down() {
     # The database, if there is one, goes with the instance it serves; its
     # volume stays, exactly as the SQLite one does.
-    podman rm -f "$DB_NAME" >/dev/null 2>&1 || true
+    podman rm -f "${DB_NAMES[@]}" >/dev/null 2>&1 || true
     if podman rm -f "$NAME" >/dev/null 2>&1; then
         ok "Instance stopped."
         info "To remove everything (volumes and images): $0 clean"
@@ -225,7 +272,7 @@ cmd_down() {
 cmd_reset() {
     cmd_down >/dev/null 2>&1 || true
     podman volume rm -f "$VOLUME" >/dev/null 2>&1 || true
-    podman volume rm -f "$DB_VOLUME" >/dev/null 2>&1 || true
+    podman volume rm -f "${DB_VOLUMES[@]}" >/dev/null 2>&1 || true
     ok "Database wiped (accounts and secrets)."
 }
 
@@ -244,12 +291,12 @@ cmd_clean() {
     # first, so that the report only announces removals that really happened.
     local removed=0
 
-    for c in "$NAME" "$TEST_NAME" "$DB_NAME"; do
+    for c in "$NAME" "$TEST_NAME" "${DB_NAMES[@]}"; do
         podman container exists "$c" 2>/dev/null || continue
         podman rm -f "$c" >/dev/null 2>&1 && { info "container $c"; removed=1; }
     done
 
-    for v in "$VOLUME" "$TEST_VOLUME" "$DB_VOLUME"; do
+    for v in "$VOLUME" "$TEST_VOLUME" "${DB_VOLUMES[@]}"; do
         podman volume exists "$v" 2>/dev/null || continue
         podman volume rm -f "$v" >/dev/null 2>&1 && { info "volume $v"; removed=1; }
     done
@@ -408,7 +455,7 @@ cmd_test() {
     done
     podman volume rm -f "$tvol" >/dev/null 2>&1 || true
     if [[ $DB != sqlite ]]; then
-        podman exec "$DB_NAME" mariadb -u root -p"$DB_ROOT" -e "DROP DATABASE IF EXISTS \`$DB_SCHEMA\`" >/dev/null 2>&1 || true
+        drop_db
     fi
 
     info ""
@@ -439,7 +486,8 @@ ${BOLD}StashBin — multi-version test bench${OFF}
 Versions: ${VERSIONS[*]}        Servers: ${SERVERS[*]}
 Variables: PORT (default 8081), TEST_PORT (default 8099),
            AUTH (default 1; "AUTH=0 $0 up" opens creation to everyone),
-           DB (default sqlite; "DB=mariadb $0 up" runs a database server beside it)
+           DB (default sqlite; "DB=mariadb $0 up" or
+           "DB=postgresql $0 up" runs a database server beside it)
 EOF
 }
 

@@ -10,7 +10,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 // --- Reading (public) -------------------------------------------------------
 if ($method === 'GET') {
     $id = field($_GET, 'id');
-    if (!preg_match('/^[A-Za-z0-9_-]{8,32}$/D', $id)) {
+    if (!valid_paste_id($id)) {
         json_error(400, 'invalid_id');
     }
 

@@ -61,7 +61,7 @@ function milestone(string $name): void
     try {
         db()->prepare('INSERT INTO milestones (name, at) VALUES (?, ?)')->execute([$name, time()]);
     } catch (PDOException $e) {
-        if ((string) $e->getCode() !== '23000') {
+        if (!is_duplicate($e)) {
             throw $e;
         }
     }

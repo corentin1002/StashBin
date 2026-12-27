@@ -9,8 +9,10 @@ test('the first requests after an update migrate the database once, together, an
         'v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 1, 'ct' => 'KEPT',
     ]], $token)->json()['id'];
 
-    // Back to the previous version's schema.
-    $on = db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' ON pastes' : '';
+    // Back to the previous version's schema. PostgreSQL came after every column
+    // below: no database of its own ever lacked one.
+    $engine = db()->getAttribute(PDO::ATTR_DRIVER_NAME);
+    $on = $engine === 'mysql' ? ' ON pastes' : '';
     if ($on !== '') {
         // The index its foreign key relied on before pastes_by_owner.
         db()->exec('CREATE INDEX pastes_owner ON pastes (owner_id)');
@@ -18,12 +20,15 @@ test('the first requests after an update migrate the database once, together, an
     foreach (['pastes_by_owner', 'pastes_by_expiry', 'pastes_orphans'] as $index) {
         db()->exec("DROP INDEX $index$on");
     }
-    db()->exec('ALTER TABLE pastes DROP COLUMN pwd');
+    if ($engine !== 'pgsql') {
+        db()->exec('ALTER TABLE pastes DROP COLUMN pwd');
+    }
     db()->exec('DROP TABLE login_attempts');
     db()->exec('DROP TABLE milestones');
     db()->exec('DROP TABLE remembered_logins');
     db()->exec('DROP TABLE api_tokens');
-    foreach (['is_admin', 'disabled', 'last_login', 'invite_hash', 'invite_expires', 'invite_by', 'session_epoch'] as $column) {
+    $columns = ['is_admin', 'disabled', 'last_login', 'invite_hash', 'invite_expires', 'invite_by', 'session_epoch'];
+    foreach ($engine === 'pgsql' ? [] : $columns as $column) {
         db()->exec("ALTER TABLE users DROP COLUMN $column");
     }
     assert_true(!schema_ready(db()), 'an older database');

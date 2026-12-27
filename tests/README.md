@@ -15,20 +15,20 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 | *(none)* | Everything, on PHP 8.4 + Apache |
 | `--version 8.6` | On another PHP version (8.3, 8.4, 8.5, 8.6) |
 | `--server nginx` | Behind nginx + PHP-FPM rather than Apache |
-| `--db mariadb` | Against a MariaDB server started beside the instance, rather than SQLite |
+| `--db mariadb` | Against a MariaDB server (or `mysql`, `postgresql`) started beside the instance, rather than SQLite |
 | `--no-browser` | Without the browser tests — faster, but leaves the cryptography without a net |
 | `--matrix` | PHP suites on all eight version × server combinations |
 | `--keep` | Leaves the instance alive for inspection afterwards |
 
 ## What is covered
 
-**505 tests** across five suites, played against SQLite and against MariaDB.
+**508 tests** across five suites, played against SQLite, MariaDB, MySQL and PostgreSQL.
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| `unit.test.php` | 144 | Functions in `src/` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the verdicts of the health page, the expiry instants a creator may choose, language negotiation and dictionaries |
+| `unit.test.php` | 146 | Functions in `src/` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the verdicts of the health page, the expiry instants a creator may choose, language negotiation and dictionaries |
 | `api.test.php` | 126 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, burn after reading and the single reader it is promised to, deletion links, ownership, creation by a program with a token or a password, the access log and the headstones left behind, managing accounts and the health page, refused methods, error codes and the language of the response |
-| `security.test.php` | 93 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, the administration closed to everyone else, invitations that work once, API tokens that open nothing but creation, injection, and the fact that choosing a language opens nothing |
+| `security.test.php` | 94 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, the administration closed to everyone else, invitations that work once, API tokens that open nothing but creation, injection, and the fact that choosing a language opens nothing |
 | `noauth.test.php` | 26 | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
 | `browser.test.mjs` | 116 | Real Chromium: end-to-end cryptography, complete interface journeys, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the light and dark themes, the menus of the top bar, the layout on a phone-sized screen, an invitation followed to the end, and what a visitor without JavaScript is told |
 
@@ -36,7 +36,7 @@ Each suite is a short file that sets the scene, then loads the files of the dire
 
 The PHP tests run **inside the application container**, under the `www-data` identity. They can therefore compare the HTTP response with what is actually written to the database — that is how we check that a deletion token really is stored hashed, or that a payload is never decrypted server-side.
 
-`--db mariadb` starts a MariaDB server on the test network and points the instance at it; each suite gets an empty database, as each gets an empty volume otherwise. The suites reached through HTTP then read the engine the instance really runs on, so their SQL is written to be understood by both — that is where the differences between engines show up, and every one of them found so far was found this way. `unit.test.php` is the exception: it drops those variables and keeps a SQLite file of its own, because half of what it asserts is read through `PRAGMA`. What is engine-independent in it — the shape of the `db` setting, the driver files in `src/db/`, the SQL fragments they hand out — is checked without any database at all.
+`--db` starts a database server on the test network and points the instance at it; each suite gets an empty database, as each gets an empty volume otherwise. The suites reached through HTTP then read the engine the instance really runs on, so their SQL is written to be understood by all of them — that is where the differences between engines show up, and every one of them found so far was found this way. `unit.test.php` is the exception: it drops those variables and keeps a SQLite file of its own, because half of what it asserts is read through `PRAGMA`. What is engine-independent in it — the shape of the `db` setting, the driver files in `src/db/`, the SQL fragments they hand out — is checked without any database at all.
 
 `noauth.test.php` needs a server started with `STASHBIN_AUTH=0`: the setting is read at startup, there is no hot switch. The runner therefore replaces the instance for the duration of that suite, then starts an ordinary one again for the browser tests. In `--matrix` mode the suite is replayed on all eight combinations: the environment-variable override goes through mod_php on one side and PHP-FPM on the other, which is not the same path.
 
@@ -50,7 +50,7 @@ To test the fallback itself, build a silent client: `new Http($base, language: n
 
 ## On GitHub
 
-`.github/workflows/tests.yml` plays these suites on every pull request — SQLite, MariaDB, nginx, and the oldest and newest PHP — along with the test bench's own journey (`containers/stashbin.sh test`), which the runner does not cover.
+`.github/workflows/tests.yml` plays these suites on every pull request — SQLite, MariaDB, MySQL, PostgreSQL, nginx, and the oldest and newest PHP — along with the test bench's own journey (`containers/stashbin.sh test`) on SQLite, MariaDB and PostgreSQL, which the runner does not cover.
 
 ## Two design points
 

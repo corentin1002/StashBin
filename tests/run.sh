@@ -5,6 +5,8 @@
 #   ./tests/run.sh --version 8.6      on another PHP version
 #   ./tests/run.sh --server nginx     behind nginx rather than Apache
 #   ./tests/run.sh --db mariadb       against MariaDB rather than SQLite
+#   ./tests/run.sh --db mysql         against MySQL
+#   ./tests/run.sh --db postgresql    against PostgreSQL
 #   ./tests/run.sh --no-browser       without the browser tests (faster)
 #   ./tests/run.sh --matrix           PHP suites on all eight combinations
 #   ./tests/run.sh --keep             leaves the instance alive for inspection
@@ -17,7 +19,7 @@ CTX="$REPO/containers"
 
 VERSIONS=(8.3 8.4 8.5 8.6)
 SERVERS=(apache nginx)
-DATABASES=(sqlite mariadb)
+DATABASES=(sqlite mariadb mysql postgresql)
 REF_VERSION=8.4
 REF_SERVER=apache
 REF_DB=sqlite
@@ -30,7 +32,7 @@ BROWSER_IMAGE=stashbin-tests-browser
 # The database server, when the suites are not run against SQLite. Its
 # credentials are those of a container that lives for the length of one run.
 DB=stashbin-tests-db
-DB_IMAGE=docker.io/library/mariadb:11
+declare -A DB_IMAGES=([mariadb]=docker.io/library/mariadb:11 [mysql]=docker.io/library/mysql:8.4 [postgresql]=docker.io/library/postgres:18-alpine)
 DB_SCHEMA=stashbin
 DB_USER=stashbin
 DB_PASS=stashbin
@@ -86,9 +88,9 @@ contains "$database" "${DATABASES[@]}" || die "Unknown database: \"$database\". 
 # Told to the application through the environment, config.php being mounted
 # read-only. Empty for SQLite, which needs nothing said.
 db_env=()
-if [[ $database == mariadb ]]; then
+if [[ $database != sqlite ]]; then
     db_env=(
-        -e "STASHBIN_DB_DRIVER=mariadb"
+        -e "STASHBIN_DB_DRIVER=$database"
         -e "STASHBIN_DB_HOST=$DB"
         -e "STASHBIN_DB_NAME=$DB_SCHEMA"
         -e "STASHBIN_DB_USER=$DB_USER"
@@ -98,6 +100,16 @@ fi
 
 php_tag() {
     [[ $2 == apache ]] && echo "$1-apache" || echo "$1-fpm"
+}
+
+# Runs SQL as the server's administrator. Over TCP, even from inside: while they
+# set themselves up, both servers answer on their socket and then restart.
+db_admin() {
+    if [[ $database == postgresql ]]; then
+        podman exec -e "PGPASSWORD=$DB_ROOT" "$DB" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -q "${@/#/-c}"
+    else
+        podman exec "$DB" "$database" -h 127.0.0.1 -u root -p"$DB_ROOT" -e "$*"
+    fi
 }
 
 # Starts the database server, once per run, and waits until it answers. The
@@ -111,11 +123,16 @@ start_db() {
         -e "MARIADB_DATABASE=$DB_SCHEMA" \
         -e "MARIADB_USER=$DB_USER" \
         -e "MARIADB_PASSWORD=$DB_PASS" \
-        "$DB_IMAGE" >/dev/null || die "Could not start $DB_IMAGE."
+        -e "MYSQL_ROOT_PASSWORD=$DB_ROOT" \
+        -e "MYSQL_DATABASE=$DB_SCHEMA" \
+        -e "MYSQL_USER=$DB_USER" \
+        -e "MYSQL_PASSWORD=$DB_PASS" \
+        -e "POSTGRES_PASSWORD=$DB_ROOT" \
+        "${DB_IMAGES[$database]}" >/dev/null || die "Could not start ${DB_IMAGES[$database]}."
 
     local i
     for i in $(seq 90); do
-        podman exec "$DB" mariadb -u root -p"$DB_ROOT" -e 'SELECT 1' >/dev/null 2>&1 && return 0
+        db_admin 'SELECT 1' >/dev/null 2>&1 && return 0
         sleep 1
     done
     podman logs --tail 20 "$DB" >&2
@@ -126,11 +143,16 @@ start_db() {
 # Dropping the database takes the tables with it: what the application creates
 # on the way back up is what the tests then read.
 reset_db() {
-    podman exec "$DB" mariadb -u root -p"$DB_ROOT" -e "
-        DROP DATABASE IF EXISTS \`$DB_SCHEMA\`;
-        CREATE DATABASE \`$DB_SCHEMA\` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
-        GRANT ALL PRIVILEGES ON \`$DB_SCHEMA\`.* TO '$DB_USER'@'%';" >/dev/null 2>&1 \
-        || die "Could not empty the database."
+    if [[ $database == postgresql ]]; then
+        db_admin "DROP DATABASE IF EXISTS $DB_SCHEMA WITH (FORCE)" \
+            "DROP ROLE IF EXISTS $DB_USER" \
+            "CREATE ROLE $DB_USER LOGIN PASSWORD '$DB_PASS'" \
+            "CREATE DATABASE $DB_SCHEMA OWNER $DB_USER"
+    else
+        db_admin "DROP DATABASE IF EXISTS \`$DB_SCHEMA\`;" \
+            "CREATE DATABASE \`$DB_SCHEMA\` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;" \
+            "GRANT ALL PRIVILEGES ON \`$DB_SCHEMA\`.* TO '$DB_USER'@'%';"
+    fi >/dev/null 2>&1 || die "Could not empty the database."
 }
 
 # Starts a fresh instance and waits until it really answers.
@@ -148,7 +170,7 @@ start_app() {
     podman volume rm -f "$VOL" >/dev/null 2>&1
     podman network exists "$NET" >/dev/null 2>&1 || podman network create "$NET" >/dev/null
 
-    if [[ $database == mariadb ]]; then
+    if [[ $database != sqlite ]]; then
         start_db
         reset_db
     fi
