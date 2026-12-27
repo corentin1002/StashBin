@@ -4,6 +4,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 security_headers();
 language_headers();
+theme_headers();
 
 $user = auth_enabled() ? current_user() : null;
 ?>

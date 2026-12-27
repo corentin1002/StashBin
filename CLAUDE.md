@@ -27,7 +27,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 494 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 500 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB
 ./tests/run.sh --matrix           # suites PHP sur les huit combinaisons version × serveur
@@ -65,6 +65,7 @@ Chacun a coûté du temps une fois ; ils sont documentés pour ne pas le refaire
 - **Depuis PHP 8.4, le coût bcrypt par défaut passe de 10 à 12.** Les comptes existants restent valides, et `verify_credentials()` les re-hache à la première connexion réussie : un hash moins coûteux répond plus vite qu'un compte inconnu, ce qui révèle que le compte existe.
 - **Une trace d'appel contient les arguments, donc les mots de passe.** Une base en panne pendant une connexion les écrivait dans le journal du serveur ; `zend.exception_ignore_args` est posé par `bootstrap.php`, parce que le défaut de PHP est de les garder.
 - **Rien ne compare jamais le message d'une erreur d'API**, seulement son champ `code`. Les messages sont traduits ; le code, lui, est le contrat. Deux endroits s'y sont laissé prendre : `showError()` dans `assets/js/view.js`, puis le parcours de fumée de `containers/stashbin.sh` — celui-là est resté cassé une PR entière, parce qu'il n'est pas joué par `tests/run.sh`. La CI (`.github/workflows/tests.yml`) le joue désormais.
+- **Pas de `curl … | grep -q` sous `pipefail`.** `grep -q` ferme le tube à la première correspondance, `curl` échoue alors à écrire la suite (statut 23), et un contrôle juste passe pour raté dès que la page arrive en deux morceaux. Le parcours de `containers/stashbin.sh` lit tout : `grep … >/dev/null`.
 - **La CSP interdit le script inline**, donc les chaînes destinées au JavaScript ne peuvent pas être injectées dans un `<script>`. Elles voyagent en attribut `data-i18n` de `<body>`, posé par `client_strings()`. N'assouplissez pas la CSP pour contourner ça.
 - **Changer de langue recharge la page.** `language_menu()` (dans la barre, `topbar()`) liste `src/lang/` ; `languages.js` y recopie le fragment `#`, que le serveur ne voit pas. Une page qui montre quelque chose qu'un rechargement perdrait passe `languages: false` à `page_start()`, ou appelle `offerLanguages(false)` si c'est le script qui l'affiche.
 - **Les contextes Chromium des tests fixent leur langue explicitement.** L'interface suit `Accept-Language` et la langue par défaut du navigateur varie d'une image à l'autre : sans `locale:` explicite, les libellés attendus deviennent imprévisibles. Un test de traduction ouvre en plus son propre contexte, sans session, sinon `login.php` redirige vers la page de création.
@@ -106,7 +107,7 @@ public/             document root — pages, api.php, assets/
   invite.php          choisir son mot de passe par un lien ; account.php, le changer
   tokens.php          créer et révoquer ses tokens d'API
   assets/style.css    couleurs, formulaires, boutons, messages ; app.css, la barre,
-                      les listes et l'administration
+                      les listes et l'administration ; dark.css, les couleurs sombres
   assets/js/crypto.js toute la cryptographie navigateur, sans toucher à la page ;
                       à côté, un module par page, et common.js pour le partagé
 src/bootstrap.php   charge les fichiers de domaine ci-dessous, rien d'autre
@@ -117,6 +118,7 @@ src/credentials.php mots de passe, invitations      src/i18n.php        langue
 src/accounts.php    comptes                         src/inventory.php   secrets d'un créateur
 src/encryption.php  chiffrement pour un programme   src/tokens.php      tokens d'API
 src/pastes.php      vie d'un secret                 src/maintenance.php purge, cron
+src/theme.php       clair ou sombre
 src/health.php      contrôles de santé              src/mail.php        envoi d'une invitation
 src/db/             un fichier par moteur offert ; sqlite.php documente le contrat
 src/lang/           un fichier par langue offerte ; fr.php fait référence
@@ -133,7 +135,7 @@ Une fonction va dans le fichier de son domaine, jamais dans `bootstrap.php`. Pas
 - **Une page ne contient ni SQL ni règle métier.** Elle lit la requête, appelle `src/`, affiche. Le squelette HTML vient de `page_start()` et `page_end()`.
 - **Un fichier qui dépasse 300 lignes environ se découpe**, par sujet et non par taille. N'ouvrez pas pour autant un fichier pour trois lignes : cherchez d'abord le domaine qui les accueille.
 - **Un nouveau domaine s'ajoute à la liste de `bootstrap.php`.** Rien ne s'y exécute au chargement, donc l'ordre n'importe pas : gardez-le ainsi.
-- **L'interface tient en quelques pièces, réutilisez-les** : la barre `topbar()` (appelée par `page_start()`), `.card` et `.stack` pour disposer, `.list` et `.row` pour toute liste, `<details>` pour tout ce qui se déplie. Un seul bouton plein par page, pour ce que la page sert à faire ; les autres sont `.quiet`, et `.danger` pour ce qui détruit. Les couleurs viennent des variables de `style.css`, clair et sombre ensemble. Pas d'emoji. Une action irréversible ne part jamais d'un seul appui : dans l'inventaire il faut déplier l'entrée ; sur un compte, supprimer et nommer administrateur passent par `confirm_dialog()`, un `<dialog>` ouvert par les attributs `command`/`commandfor`, donc sans script (`common.js` ne fait que suppléer les navigateurs plus anciens).
+- **L'interface tient en quelques pièces, réutilisez-les** : la barre `topbar()` (appelée par `page_start()`), `.card` et `.stack` pour disposer, `.list` et `.row` pour toute liste, `<details>` pour tout ce qui se déplie. Un seul bouton plein par page, pour ce que la page sert à faire ; les autres sont `.quiet`, et `.danger` pour ce qui détruit. Les couleurs viennent des variables de `style.css`, et leur valeur sombre de `dark.css` : les deux se modifient ensemble. Pas d'emoji. Une action irréversible ne part jamais d'un seul appui : dans l'inventaire il faut déplier l'entrée ; sur un compte, supprimer et nommer administrateur passent par `confirm_dialog()`, un `<dialog>` ouvert par les attributs `command`/`commandfor`, donc sans script (`common.js` ne fait que suppléer les navigateurs plus anciens).
 - **Le JavaScript est en modules ES**, sans étape de compilation. `crypto.js` n'importe rien et ne touche pas au DOM.
 - `src/lang/` et `src/db/` déclinent un contrat, l'un connu de `src/i18n.php`, l'autre de `src/database.php`. Ajouter une langue ou un moteur, c'est y déposer un fichier, sans toucher au code.
 

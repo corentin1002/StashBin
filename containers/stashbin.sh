@@ -307,8 +307,11 @@ smoke() {
     local port=$1 b="http://127.0.0.1:$1" jar; jar=$(mktemp)
     local fails=()
 
+    # No "grep -q" behind curl: it stops reading at the first match, curl then
+    # fails to write the rest, and pipefail reports a page that was right.
+
     # Nobody can sign in to an empty instance: it gives the command instead.
-    curl -s "$b/login.php" | grep -q 'bin/user.php add' || fails+=("telling how to create the first account")
+    curl -s "$b/login.php" | grep 'bin/user.php add' >/dev/null || fails+=("telling how to create the first account")
 
     printf 'testpassword\n' | podman exec -i -u www-data "$2" \
         php /var/www/stashbin/bin/user.php add smoke >/dev/null 2>&1 || true
@@ -325,7 +328,7 @@ smoke() {
     [[ $code == 200 ]] || fails+=("index.php (HTTP $code)")
 
     # The first account administers the instance.
-    curl -s -b "$jar" "$b/admin.php" | grep -q 'data-check="database" data-level="ok"' || fails+=("the health page")
+    curl -s -b "$jar" "$b/admin.php" | grep 'data-check="database" data-level="ok"' >/dev/null || fails+=("the health page")
 
     local token; token=$(curl -s -b "$jar" "$b/index.php" \
         | sed -n 's/.*csrf-token" content="\([^"]*\)".*/\1/p')
@@ -339,14 +342,14 @@ smoke() {
     # follow the caller's Accept-Language. Matching "introuvable" here is
     # exactly what broke when the interface became multilingual.
     if [[ -n $id ]]; then
-        curl -s "$b/api.php?id=$id" | grep -q 'Q0lQSEVS' || fails+=("reading the secret back")
-        curl -s "$b/api.php?id=$id" | grep -q '"code":"not_found"' || fails+=("burn after reading")
+        curl -s "$b/api.php?id=$id" | grep 'Q0lQSEVS' >/dev/null || fails+=("reading the secret back")
+        curl -s "$b/api.php?id=$id" | grep '"code":"not_found"' >/dev/null || fails+=("burn after reading")
     fi
 
-    curl -s "$b/api.php?id=%21%21" | grep -q '"code":"invalid_id"' || fails+=("rejecting an invalid identifier")
-    curl -s -o /dev/null -w '%{http_code}' "$b/assets/style.css" | grep -q 200 || fails+=("serving static files")
+    curl -s "$b/api.php?id=%21%21" | grep '"code":"invalid_id"' >/dev/null || fails+=("rejecting an invalid identifier")
+    curl -s -o /dev/null -w '%{http_code}' "$b/assets/style.css" | grep 200 >/dev/null || fails+=("serving static files")
     # A browser refuses a module served under any other type.
-    curl -s -o /dev/null -w '%{content_type}' "$b/assets/js/crypto.js" | grep -q javascript || fails+=("the type of JavaScript modules")
+    curl -s -o /dev/null -w '%{content_type}' "$b/assets/js/crypto.js" | grep javascript >/dev/null || fails+=("the type of JavaScript modules")
     # --path-as-is: otherwise curl resolves the ".." itself and the server never
     # sees the attempt to climb out of public/.
     for path in config.php src/bootstrap.php; do

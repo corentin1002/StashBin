@@ -20,6 +20,7 @@ for (const part of [
   'inventory',
   'without-script',
   'language',
+  'theme',
   'phone',
   'about',
   'administration',

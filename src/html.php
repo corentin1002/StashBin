@@ -59,7 +59,8 @@ function language_menu(array $query): string
 const PROJECT_URL = 'https://github.com/corentin1002/StashBin';
 
 // The bar at the top of every page. Somebody signed in gets the way to the other
-// pages, with the one named by $current marked; a visitor gets the languages alone.
+// pages, with the one named by $current marked; a visitor gets the
+// theme and the languages alone.
 function topbar(?array $user, string $current, bool $languages): string
 {
     $lang = e(lang_param());
@@ -69,7 +70,9 @@ function topbar(?array $user, string $current, bool $languages): string
 
     $brand = '<img src="assets/icon.svg" alt="" width="24" height="24">StashBin';
     $html = '<header class="topbar"><div>';
-    $menus = '<div class="menus">' . ($languages ? language_menu($_GET) : '');
+    // A theme asked for by the address is already kept: the other links drop it.
+    $query = array_diff_key($_GET, ['theme' => true]);
+    $menus = '<div class="menus">' . theme_menu($query, theme(), $languages) . ($languages ? language_menu($query) : '');
     if ($user === null) {
         return $html . '<span class="brand">' . $brand . '</span>' . $menus . "</div></div></header>\n";
     }
@@ -120,12 +123,13 @@ function page_start(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>' . e(t($title)) . '</title>
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1a2124" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" ' . scheme_media('light', theme()) . '>
+<meta name="theme-color" content="#1a2124" ' . scheme_media('dark', theme()) . '>
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="manifest" href="manifest.php?lang=' . e(locale()) . '">
 <link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/dark.css" ' . scheme_media('dark', theme()) . '>
 <link rel="stylesheet" href="assets/app.css">
 ' . $head . '</head>
 <body data-i18n="' . e(client_strings()) . '">

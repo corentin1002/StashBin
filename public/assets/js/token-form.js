@@ -3,6 +3,7 @@
 // when the link has lost it.
 import { t } from './i18n.js';
 import './languages.js';
+import './theme.js';
 
 const form = document.querySelector('form[data-hash-token]');
 if (form) {

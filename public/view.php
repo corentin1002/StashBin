@@ -4,6 +4,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 security_headers();
 language_headers();
+theme_headers();
 ?>
 <?= page_start('view.page_title', width: 'reading') ?>
   <h1><?= e(t('view.heading')) ?></h1>

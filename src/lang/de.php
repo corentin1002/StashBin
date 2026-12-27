@@ -4,6 +4,10 @@
 return [
     'language.name'  => 'Deutsch',
     'language.label' => 'Sprache',
+    'theme.label'    => 'Design',
+    'theme.auto'     => 'Automatisch',
+    'theme.light'    => 'Hell',
+    'theme.dark'     => 'Dunkel',
 
     // --- Creation page ------------------------------------------------------
     'create.page_title'          => 'StashBin — Neues Geheimnis',
@@ -166,7 +170,7 @@ return [
     'tokens.once'              => 'Kopieren Sie es jetzt: Es wird nie wieder angezeigt.',
     'tokens.create_heading'    => 'Neues Token',
     'tokens.name'              => 'Name',
-    'tokens.name_example'      => 'Server-Backup',
+    'tokens.name_hint'         => 'Das Programm, das es verwendet',
     'tokens.expires'           => 'Ablaufdatum (optional)',
     'tokens.create'            => 'Token erstellen',
     'tokens.list_heading'      => 'Ihre Tokens',

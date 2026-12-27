@@ -4,6 +4,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 security_headers();
 language_headers();
+theme_headers();
 $user = require_login();
 
 // Without accounts, the API asks for nothing a token could replace.
@@ -64,7 +65,7 @@ $csrf = csrf_token();
     <h2><?= e(t('tokens.create_heading')) ?></h2>
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <label><?= e(t('tokens.name')) ?>
-      <input type="text" name="name" required maxlength="100" autocomplete="off" placeholder="<?= e(t('tokens.name_example')) ?>">
+      <input type="text" name="name" required maxlength="100" autocomplete="off" placeholder="<?= e(t('tokens.name_hint')) ?>">
     </label>
     <label><?= e(t('tokens.expires')) ?>
       <input type="date" name="expires" min="<?= gmdate('Y-m-d') ?>">

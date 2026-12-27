@@ -18,6 +18,7 @@ foreach ([
     'inventory',
     'maintenance',
     'mail',
+    'theme',
     'health',
     'html',
     'i18n',

@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- A menu at the top of every page to choose between light, dark, and what the system says, which remains the default. The colours change in place, so nothing being typed or shown only once is lost, and the choice is kept for a year in a cookie of that browser.
+
+### Fixed
+
+- The name field of a new API token suggested "Server backup", which has nothing to do with what a token does. It now says what to write: the program that will use it.
+
 ## [1.0.0] - 2026-12-27
 
 ### Added
