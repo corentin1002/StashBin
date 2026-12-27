@@ -116,6 +116,8 @@ Un détail à connaître en montant depuis PHP 8.3 : à partir de 8.4, le coût 
 
 ## 📦 Déploiement en production
 
+**[DEPLOYMENT.md](DEPLOYMENT.md) (en anglais) donne la procédure pas à pas** : installer sur un serveur, mettre à jour, sauvegarder, restaurer. Ce qui suit en est le résumé.
+
 > **⚠️ Deux règles impératives**
 > 1. Le document root doit pointer sur **`public/`**, jamais sur la racine du projet (sinon `config.php` et la base SQLite seraient exposés).
 > 2. Servez en **HTTPS** : les navigateurs ne chiffrent pas en HTTP simple. Dès qu'une page a été ouverte en HTTPS, StashBin y renvoie de lui-même le HTTP simple, et tous les liens qu'il donne sont en `https://`.

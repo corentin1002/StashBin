@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - API tokens: each user creates, names, limits in time and revokes their own, from the account menu. A token creates secrets and opens nothing else; it is shown once, stored hashed, and deleted when its account is disabled. `clients/stash.php` takes one in `STASHBIN_TOKEN`. Usernames and passwords keep working.
+- `DEPLOYMENT.md`: a step-by-step procedure for installing on a server, updating, backing up and restoring.
 - MIT licence.
 - End-to-end encryption in the browser: AES-256-GCM with a key derived by PBKDF2-SHA256 (600,000 iterations); the key travels in the URL's `#` fragment and never reaches the server.
 - Secret creation restricted to authenticated users (PHP sessions, CSRF protection).

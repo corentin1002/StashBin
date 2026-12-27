@@ -116,6 +116,8 @@ One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the defa
 
 ## 📦 Production deployment
 
+**[DEPLOYMENT.md](DEPLOYMENT.md) is the step-by-step procedure**: installing on a server, updating, backing up, restoring. What follows is the summary.
+
 > **⚠️ Two non-negotiable rules**
 > 1. The document root must point at **`public/`**, never at the project root (otherwise `config.php` and the SQLite database would be exposed).
 > 2. Serve over **HTTPS**: browsers do not encrypt over plain HTTP. Once a page has been opened over HTTPS, StashBin sends plain HTTP there by itself, and every link it gives is `https://`.
