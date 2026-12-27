@@ -20,7 +20,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Multilingual interface** — English, French and German, chosen from the browser's language or from the menu at the top of any page; adding a language means dropping a file into `src/lang/`.
 - **Light or dark** — as the system says, or as chosen from the menu at the top of any page.
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB (or MySQL) when you already have one. Adding an engine means dropping a file into `src/db/`.
-- **Usable on a phone** — one stylesheet, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
+- **Usable on a phone** — plain CSS, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **Installable** — a phone adds it to its home screen like an application, from the browser's menu or the button StashBin shows when the browser allows one. Nothing is kept on the device: it still needs the network.
 - **An API** — a script creates secrets with a token, which each user creates, limits in time and revokes. It encrypts on its own side, with the small client supplied, or leaves that to the server if you allow it.
 - **An inventory for each creator** — every secret you made, named by the identifier its link carries, with its state (never read, read *n* times, destroyed after reading, deleted, expired), the log of accesses it received, a delete button while it still lives, and one button to clear every finished entry at once. Dates are shown in your own timezone. Secrets are never readable from that page: their key never left the browser that made them.
@@ -232,7 +232,7 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `invitation_hours` | `72` | How long an invitation or password reset link stays usable, in hours |
 | `mail_from` | empty | Address invitations are sent from (`STASHBIN_MAIL_FROM`). Empty, no email is ever sent and links are copied by hand |
 | `default_locale` | `en` | Language served when the browser's is not translated |
-| `session_name` | `stashbin` | Name of the session cookie |
+| `session_name` | `stashbin` | Name of the session cookie, and the start of the others' (`stashbin_lang`, `stashbin_theme`…) |
 
 Some of them also accept an environment variable, which is indispensable in a container where the file is mounted read-only: `STASHBIN_DB` for the database path, `STASHBIN_AUTH` for authentication, `STASHBIN_SERVER_ENCRYPTION` for encryption by the server, `STASHBIN_TRUST_PROXY` for the proxy, `STASHBIN_LOCALE` for the fallback language, and `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` for the connection details below. The variable wins over the file when it is set and non-empty; absent, it changes nothing.
 
@@ -287,6 +287,12 @@ Two roles not to be confused:
 - **`src/lang/fr.php` is the *reference* language**: what a partial translation lacks is taken from `default_locale`, and from here as a last resort. StashBin is written in French, its strings are born there, and other languages translate them. Every key used in the code must therefore appear in it.
 
 A unit test checks that every language on offer translates the reference in full, and that its `{placeholders}` match.
+
+### Light and dark
+
+The interface follows the system. The menu with the half-filled circle, at the top of every page, sets it to light or dark instead, or back to automatic. The colours change in place, so a secret being typed is not lost. Without JavaScript the page loads again, and the menu goes away where that would lose something.
+
+The choice is kept for a year in a cookie of that browser (`stashbin_theme`, which holds nothing but the theme), and nothing is recorded on the server. Going back to automatic removes the cookie.
 
 ### Open instance, without authentication
 
