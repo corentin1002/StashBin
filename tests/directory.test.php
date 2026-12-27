@@ -17,7 +17,7 @@ $boss = ldap_dial($settings);
 ldap_bind($boss, $ad ? 'Administrator@example.org' : 'cn=root,dc=example,dc=org', $ad ? 'Admin-pass-1' : 'rootpassword');
 $dn = static fn (string $who): string => $ad ? "CN=$who,CN=Users,DC=example,DC=org" : "uid=$who,ou=people,dc=example,dc=org";
 $secret = static fn (string $password): array => $ad
-    ? ['unicodePwd' => mb_convert_encoding("\"$password\"", 'UTF-16LE')]
+    ? ['unicodePwd' => iconv('UTF-8', 'UTF-16LE', "\"$password\"")]
     : ['userPassword' => $password];
 $group = static function (string $change, string $who) use ($boss, $settings, $dn): void {
     $function = $change === 'join' ? 'ldap_mod_add' : 'ldap_mod_del';
