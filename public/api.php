@@ -92,7 +92,12 @@ if ($method === 'POST') {
         if (!sent_json()) {
             json_error(415, 'json_expected');
         }
-        $user = auth_enabled() ? sign_in(...$credentials) : null;
+        try {
+            $user = auth_enabled() ? sign_in(...$credentials) : null;
+        } catch (DirectoryUnavailable $e) {
+            error_log('StashBin: directory: ' . $e->getMessage());
+            json_error(503, 'directory_down');
+        }
         if ($user === false) {
             json_error(429, 'throttled');
         }

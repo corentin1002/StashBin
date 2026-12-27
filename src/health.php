@@ -29,6 +29,7 @@ function health_facts(): array
         'mail_from'     => trim((string) (config()['mail_from'] ?? '')),
         'mail_function' => function_exists('mail'),
         'mailer'        => mailer_present(),
+        'directory'     => directory_state(),
     ];
 }
 
@@ -86,6 +87,12 @@ function health_checks(array $f): array
         $mail = $f['mailer'] ? $verdict('ok', 'mail_ok') : $verdict('error', 'mail_no_program');
     }
 
+    $directory = $verdict(match ($f['directory']) {
+        'off', 'ok' => 'ok',
+        'no_local_admin' => 'warn',
+        default => 'error',
+    }, 'directory_' . $f['directory']);
+
     return [
         'https'    => $https,
         'root'     => $exposed ? $verdict('error', 'root_exposed') : $verdict('ok', 'root_ok'),
@@ -96,6 +103,7 @@ function health_checks(array $f): array
             : $verdict('ok', 'size_ok'),
         'cron'     => $cron,
         'mail'     => $mail,
+        'directory' => $directory,
     ];
 }
 
@@ -142,6 +150,9 @@ function visible_settings(): array
         $settings[$name] = $name === 'max_size' ? human_bytes((int) $value)
             : (is_string($value) ? $value : json_encode($value));
     }
+    // Never the setting itself, which holds a password.
+    $directory = ldap_settings(config());
+    $settings['ldap'] = $directory === null ? 'null' : $directory['uri'];
     $settings['expirations'] = implode(', ', array_keys(config()['expirations']));
     return $settings;
 }

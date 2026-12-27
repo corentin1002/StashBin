@@ -1,0 +1,8 @@
+# Samba as an Active Directory domain controller, holding the same people.
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update -qq \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+        samba samba-ad-dc samba-ad-provision samba-dsdb-modules samba-vfs-modules winbind ldap-utils ldb-tools openssl > /dev/null \
+    && rm -rf /var/lib/apt/lists/* /etc/samba/smb.conf
+COPY certificate.sh ad.sh /usr/local/bin/
+CMD ["bash", "/usr/local/bin/ad.sh"]

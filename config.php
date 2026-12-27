@@ -17,6 +17,10 @@
 //                    the "db" setting below, one connection detail per
 //                    variable; naming any of them settles its shape
 //
+//   STASHBIN_LDAP_URI, _TYPE, _STARTTLS, _CA, _BASE, _BIND_DN, _BIND_PASS,
+//   _GROUP, _ADMIN_GROUP
+//                    the "ldap" setting below, in the same way
+//
 // The variable wins over the file when it is set and non-empty. Absent, it
 // changes nothing: this file decides.
 return [
@@ -51,6 +55,40 @@ return [
     // happens in the browser and the server still reads nothing. Only the
     // literal false does this: any other value keeps the door shut.
     'auth' => true,
+
+    // The company's directory, whose people sign in with the password they
+    // already have. null: only the accounts created here.
+    //
+    //   'ldap' => [
+    //       'type'        => 'ad',     // Active Directory; 'ldap' for any other
+    //       'uri'         => 'ldaps://dc1.example.org ldaps://dc2.example.org',
+    //       'ca'          => '/etc/ssl/certs/company-ca.pem',
+    //       'base'        => 'DC=example,DC=org',
+    //       'bind_dn'     => 'CN=stashbin,OU=Services,DC=example,DC=org',
+    //       'bind_pass'   => '',
+    //       'group'       => 'CN=StashBin,OU=Groups,DC=example,DC=org',
+    //       'admin_group' => 'CN=StashBin admins,OU=Groups,DC=example,DC=org',
+    //   ],
+    //
+    // The connection has to be encrypted: "ldaps://", or "ldap://" along with
+    // 'starttls' => true. "ca" is the authority that signed the certificate of
+    // the server, when this machine does not know it already.
+    //
+    // bind_dn is an account that can read the directory and do nothing else. It
+    // finds people, and checks every 'recheck' seconds (900) that those who are
+    // signed in still belong there. When the directory does not answer, they
+    // stay signed in for 'grace' seconds (86400) at most.
+    //
+    // Without "group", everybody in the directory may create secrets. Without
+    // "admin_group", administrators are named from the users page.
+    //
+    // 'max_failures' (4) is how many wrong passwords one person may send during
+    // login_window. Keep it below what locks an account in the directory:
+    // a stranger could otherwise lock people out of their own computers.
+    //
+    // Keep an administrator created here: they get in when the directory is down.
+    // "php bin/directory.php" tells whether all this works.
+    'ldap' => null,
 
     // Whether a program calling the API may send a secret in the clear, for the
     // server to encrypt. It makes for a plain curl command, at a price: the

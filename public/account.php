@@ -14,7 +14,8 @@ if ($user === null) {
 }
 
 $outcome = null;
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+// The password of the directory is changed in the directory.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user['local']) {
     $new = field($_POST, 'new');
     if (!check_csrf(field($_POST, 'csrf'))) {
         $outcome = 'expired';
@@ -60,6 +61,12 @@ $notice = take_notice('account');
   <?php endif; ?>
 <?= notice_line($notice) ?>
 
+  <?php if (!$user['local']): ?>
+  <section class="card stack" id="directory-account">
+    <h2><?= e(t('account.directory_heading')) ?></h2>
+    <p><?= e(t('account.directory_text')) ?></p>
+  </section>
+  <?php else: ?>
   <form method="post" action="account.php<?= e(lang_param()) ?>" class="card stack">
     <h2><?= e(t('account.change_heading')) ?></h2>
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
@@ -76,4 +83,5 @@ $notice = take_notice('account');
     </label>
     <button type="submit"><?= e(t('account.submit')) ?></button>
   </form>
+  <?php endif; ?>
 <?= page_end('common') ?>

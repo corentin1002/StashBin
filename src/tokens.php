@@ -38,13 +38,13 @@ function create_token(int $user, string $name, ?int $expires): string
 function token_owner(string $token): ?array
 {
     $stmt = db()->prepare(
-        'SELECT t.id AS token_id, u.id FROM api_tokens t JOIN users u ON u.id = t.user_id
+        'SELECT t.id AS token_id, u.* FROM api_tokens t JOIN users u ON u.id = t.user_id
           WHERE t.token_hash = ? AND (t.expires IS NULL OR t.expires > ?) AND u.disabled = 0'
     );
     $stmt->execute([hash('sha256', $token), time()]);
     $owner = $stmt->fetch();
     $stmt->closeCursor();
-    if ($owner === false) {
+    if ($owner === false || still_welcome($owner) === null) {
         return null;
     }
     db()->prepare('UPDATE api_tokens SET last_used = ? WHERE id = ?')->execute([time(), $owner['token_id']]);

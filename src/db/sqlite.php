@@ -24,7 +24,7 @@ $jsonBool = static fn (string $column, string $path): string
     => "CASE WHEN json_valid($column) THEN json_extract($column, '$path') END";
 
 $migrate = static function (PDO $pdo) use ($jsonBool): void {
-    $pdo->exec('CREATE TABLE IF NOT EXISTS users (
+    $pdo->exec("CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT NOT NULL UNIQUE,
         pass_hash TEXT NOT NULL,
@@ -35,8 +35,11 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         invite_hash TEXT,
         invite_expires INTEGER,
         invite_by INTEGER,
-        session_epoch INTEGER NOT NULL DEFAULT 0
-    )');
+        session_epoch INTEGER NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT 'local',
+        external_id TEXT,
+        verified INTEGER
+    )");
     // A secret whose owner's account is deleted keeps working: the links
     // handed out are still valid, they simply stop appearing in anyone's
     // list.
@@ -109,12 +112,18 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         'invite_expires' => 'INTEGER',
         'invite_by'      => 'INTEGER',
         'session_epoch'  => 'INTEGER NOT NULL DEFAULT 0',
+        'source'         => "TEXT NOT NULL DEFAULT 'local'",
+        'external_id'    => 'TEXT',
+        'verified'       => 'INTEGER',
     ];
     foreach ($added as $column => $definition) {
         if (!in_array($column, $existing, true)) {
             $pdo->exec("ALTER TABLE users ADD COLUMN $column $definition");
         }
     }
+    // One account for one person of the directory, who is known by this and not
+    // by a name: see src/directory.php.
+    $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS users_by_person ON users (source, external_id)');
     // An account that is alone is the operator's. With several, nothing here
     // says which one is: bin/user.php promote does.
     if (!in_array('is_admin', $existing, true)) {

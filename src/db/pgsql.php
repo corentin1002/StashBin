@@ -33,9 +33,6 @@ return [
 
     // The database itself is not created here: that takes a privilege an
     // application has no business holding. Its tables are, on first use.
-    //
-    // No column is added to an existing table yet: this engine came after all of
-    // them. The next one will need "ALTER TABLE … ADD COLUMN IF NOT EXISTS".
     'migrate' => static function (PDO $pdo): void {
         // One migration at a time, and all of it or nothing: the first requests
         // after an update arrive together, and two "IF NOT EXISTS" of the same
@@ -63,6 +60,11 @@ return [
                 invite_by BIGINT,
                 session_epoch INTEGER NOT NULL DEFAULT 0
             )');
+            // Added after the first version: see sqlite.php.
+            $pdo->exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'local'");
+            $pdo->exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS external_id TEXT');
+            $pdo->exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BIGINT');
+            $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS users_by_person ON users (source, external_id)');
             // "seq" is the insertion order, for two secrets created in the same
             // second: see mysql.php.
             //

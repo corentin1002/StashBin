@@ -19,6 +19,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Deletion link** — handed to the creator, usable only by a signed-in user.
 - **Multilingual interface** — English, French and German, chosen from the browser's language or from the menu at the top of any page; adding a language means dropping a file into `src/lang/`.
 - **Light or dark** — as the system says, or as chosen from the menu at the top of any page.
+- **Company directory** — people sign in with their Active Directory or LDAP password, and lose access when they leave.
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB, MySQL or PostgreSQL when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — plain CSS, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **Installable** — a phone adds it to its home screen like an application, from the browser's menu or the button StashBin shows when the browser allows one. Nothing is kept on the device: it still needs the network.
@@ -75,7 +76,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 508 tests, a few minutes
+./tests/run.sh              # 556 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -234,7 +235,7 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `default_locale` | `en` | Language served when the browser's is not translated |
 | `session_name` | `stashbin` | Name of the session cookie, and the start of the others' (`stashbin_lang`, `stashbin_theme`…) |
 
-Some of them also accept an environment variable, which is indispensable in a container where the file is mounted read-only: `STASHBIN_DB` for the database path, `STASHBIN_AUTH` for authentication, `STASHBIN_SERVER_ENCRYPTION` for encryption by the server, `STASHBIN_TRUST_PROXY` for the proxy, `STASHBIN_LOCALE` for the fallback language, and `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` for the connection details below. The variable wins over the file when it is set and non-empty; absent, it changes nothing.
+Some of them also accept an environment variable, which is indispensable in a container where the file is mounted read-only: `STASHBIN_DB` for the database path, `STASHBIN_AUTH` for authentication, `STASHBIN_SERVER_ENCRYPTION` for encryption by the server, `STASHBIN_TRUST_PROXY` for the proxy, `STASHBIN_LOCALE` for the fallback language, and `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` and `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP` for the connections below. The variable wins over the file when it is set and non-empty; absent, it changes nothing.
 
 ### Database
 
@@ -273,6 +274,37 @@ CREATE DATABASE stashbin OWNER stashbin ENCODING 'UTF8' TEMPLATE template0;
 There, a socket is named by its directory: `'socket' => '/var/run/postgresql'`. Nothing moves the secrets from one engine to another: choose before the first one.
 
 Nothing else changes: the payload stays opaque to the server, the key still never leaves the browser, and the same test suites are played against each engine.
+
+### Company directory
+
+People can sign in with the password they already have in **Active Directory** or another **LDAP** server. This takes PHP's `ldap` extension and one setting:
+
+```php
+'ldap' => [
+    'type'        => 'ad',     // Active Directory; 'ldap' for any other
+    'uri'         => 'ldaps://dc1.example.org ldaps://dc2.example.org',
+    'ca'          => '/etc/ssl/certs/company-ca.pem',
+    'base'        => 'DC=example,DC=org',
+    'bind_dn'     => 'CN=stashbin,OU=Services,DC=example,DC=org',
+    'bind_pass'   => '…',
+    'group'       => 'CN=StashBin,OU=Groups,DC=example,DC=org',
+    'admin_group' => 'CN=StashBin admins,OU=Groups,DC=example,DC=org',
+],
+```
+
+- **Accounts open by themselves** at the first sign-in, for the members of `group` — or for everybody in the directory without it. The password is checked by the directory and never stored here. Secrets are encrypted in the browser as always: the directory says who may create one, not what is in it.
+- **`admin_group` names the administrators.** Without it, they are named from the users page. In Active Directory, groups inside groups count; the *primary* group of an account (usually "Domain Users") does not.
+- **Leaving closes everything.** The directory is asked again every 15 minutes (`recheck`) about whoever is using a session or an API token. Somebody who was deleted, disabled or taken out of the group loses both. If the directory does not answer, its last answer holds for a day (`grace`).
+- **The connection must be encrypted**, and the certificate valid: `ldaps://`, or `ldap://` with `'starttls' => true`. `ca` is only needed when the machine does not know the authority already.
+- **`bind_dn` is an account that can read the directory**, and should be able to do nothing else. It needs to see the people, their groups and whether they are disabled.
+- **`max_failures` (4)** wrong passwords for one person within `login_window`, and StashBin stops asking. Keep it below what locks an account in your directory, or a stranger could lock people out of their computers.
+- **Keep an administrator created here**: they get in when the directory is down. An account created here is never opened by its namesake in the directory.
+
+`php bin/directory.php` says whether the setting works and why not; `php bin/directory.php alice` what the directory says of somebody. To hand an existing account over with its secrets, `php bin/user.php link alice`; `unlink` takes it back.
+
+`filter`, `login`, `name`, `id` and `stamp` can be added for a directory that names things its own way: `src/ldap.php` lists them. Outside Active Directory, a disabled account has no common definition: give a `filter` that leaves it out, such as `(&(objectClass=person)(!(nsAccountLock=TRUE)))`. A changed password closes the sessions opened before if the directory dates it (`pwdLastSet`, or `pwdChangedTime` with OpenLDAP's *ppolicy*).
+
+The tests run against OpenLDAP and Samba as an Active Directory, not against Windows Server.
 
 ### Interface language
 
@@ -448,6 +480,7 @@ tests/              full test set (see its README)
 ├── api.test.php    business rules of the API
 ├── security.test.php  security guarantees
 ├── noauth.test.php    behaviour of the open instance
+├── directory.test.php  signing in with a company directory
 ├── browser.test.mjs   cryptography and journeys, in Chromium
 ├── unit/, api/, security/, browser/   the tests of each suite, by subject
 └── lib.php         assertions and HTTP client, dependency-free
@@ -455,6 +488,7 @@ src/                shared code, one file per domain, loaded by bootstrap.php
 ├── config.php, database.php        settings, connection and schema
 ├── request.php, response.php       what comes in, what goes out
 ├── session.php, credentials.php    who is signed in; passwords, invitations
+├── ldap.php, directory.php         asking a company directory; its people's accounts
 ├── accounts.php, inventory.php     accounts; a creator's own secrets
 ├── tokens.php                      API tokens
 ├── pastes.php, maintenance.php     the life of a secret; purging
@@ -466,6 +500,7 @@ src/db/             one file per database engine on offer (sqlite.php, mysql.php
 src/lang/           one file per language on offer (fr.php is the reference)
 clients/stash.php   creates a secret from a script; stands on its own
 bin/user.php        account management from the CLI
+bin/directory.php   tells whether the company directory can be used
 bin/purge.php       wipes expired secrets, for cron
 data/               SQLite database (created automatically; unused on a server)
 └── .htaccess       "Require all denied": a guard rail in case the document

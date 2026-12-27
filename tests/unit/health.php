@@ -10,6 +10,7 @@ $healthy = [
     'document_root' => '/srv/stashbin/public', 'project_root' => '/srv/stashbin',
     'writable' => true, 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2,
     'cron' => 1_000_000 - 900, 'mail_from' => '', 'mail_function' => true, 'mailer' => false,
+    'directory' => 'off',
 ];
 $verdict = static fn (string $check, array $facts): array => array_values(health_checks($facts + $healthy)[$check]);
 

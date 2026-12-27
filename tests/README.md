@@ -6,7 +6,7 @@ One command, one exit code: `0` if everything passes, `1` if anything fails.
 ./tests/run.sh
 ```
 
-The runner builds the image, starts a fresh instance, creates a test account, plays the five suites, prints a summary and tears everything down. There is nothing to set up and nothing to clean afterwards.
+The runner builds the image, starts a fresh instance, creates a test account, plays the six suites, prints a summary and tears everything down. There is nothing to set up and nothing to clean afterwards.
 
 ## Options
 
@@ -22,14 +22,15 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 
 ## What is covered
 
-**508 tests** across five suites, played against SQLite, MariaDB, MySQL and PostgreSQL.
+**556 tests** across six suites, played against SQLite, MariaDB, MySQL and PostgreSQL.
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| `unit.test.php` | 146 | Functions in `src/` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the verdicts of the health page, the expiry instants a creator may choose, language negotiation and dictionaries |
+| `unit.test.php` | 152 | Functions in `src/` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the verdicts of the health page, the expiry instants a creator may choose, language negotiation and dictionaries |
 | `api.test.php` | 126 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, burn after reading and the single reader it is promised to, deletion links, ownership, creation by a program with a token or a password, the access log and the headstones left behind, managing accounts and the health page, refused methods, error codes and the language of the response |
 | `security.test.php` | 94 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, the administration closed to everyone else, invitations that work once, API tokens that open nothing but creation, injection, and the fact that choosing a language opens nothing |
 | `noauth.test.php` | 26 | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
+| `directory.test.php` | 42 | Signing in with a company directory, played twice, against OpenLDAP and against Samba as an Active Directory: accounts opened at the first sign-in, groups, namesakes, failures counted per person, what happens to sessions and tokens when somebody leaves, a directory that is down or badly set up, connections that are not encrypted, and what real directories hold: names with commas and accents, homonyms, people moved, renamed or created again, simultaneous sign-ins, a clock set back, a server that never answers |
 | `browser.test.mjs` | 116 | Real Chromium: end-to-end cryptography, complete interface journeys, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the light and dark themes, the menus of the top bar, the layout on a phone-sized screen, an invitation followed to the end, and what a visitor without JavaScript is told |
 
 Each suite is a short file that sets the scene, then loads the files of the directory of the same name — `tests/api/reading.php`, `tests/browser/phone.mjs` — one subject each. They share its variables and its instance, and run in the order it lists them: a new file has to be added there.
@@ -39,6 +40,8 @@ The PHP tests run **inside the application container**, under the `www-data` ide
 `--db` starts a database server on the test network and points the instance at it; each suite gets an empty database, as each gets an empty volume otherwise. The suites reached through HTTP then read the engine the instance really runs on, so their SQL is written to be understood by all of them — that is where the differences between engines show up, and every one of them found so far was found this way. `unit.test.php` is the exception: it drops those variables and keeps a SQLite file of its own, because half of what it asserts is read through `PRAGMA`. What is engine-independent in it — the shape of the `db` setting, the driver files in `src/db/`, the SQL fragments they hand out — is checked without any database at all.
 
 `noauth.test.php` needs a server started with `STASHBIN_AUTH=0`: the setting is read at startup, there is no hot switch. The runner therefore replaces the instance for the duration of that suite, then starts an ordinary one again for the browser tests. In `--matrix` mode the suite is replayed on all eight combinations: the environment-variable override goes through mod_php on one side and PHP-FPM on the other, which is not the same path.
+
+`directory.test.php` starts a directory beside the instance, from `tests/directory/`: OpenLDAP, then Samba as a domain controller. Each makes its own certificate authority, so the connection is verified as it would be in a company. The tests sign in to it as its administrator, to hire, dismiss and rename people. What neither shows is how Windows Server itself behaves.
 
 The browser tests drive Chromium against the real application. They cover the part nothing else exercises: `deriveKey`, `encryptText` and `decryptPayload` from `public/assets/js/crypto.js`, called directly in the page, then the complete journeys — creation, reading back, password, burn after reading, deletion link, and the whole journey replayed in an English-speaking browser.
 

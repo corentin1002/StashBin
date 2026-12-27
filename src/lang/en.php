@@ -161,6 +161,8 @@ return [
     'account.password_short'    => 'The password must be at least 8 characters long.',
     'account.password_long'     => 'The password is too long: 72 bytes at most.',
     'account.bad_invitation'    => 'This link is no longer valid: it has been used, has expired, or was replaced. Ask for a new one.',
+    'account.directory_heading' => 'Password',
+    'account.directory_text' => 'You sign in with your company password. Change it where you usually do, not here.',
 
     // tokens.php
     'tokens.page_title'        => 'StashBin — API tokens',
@@ -205,6 +207,7 @@ return [
     'users.you'             => 'You',
     'users.admin_badge'     => 'Administrator',
     'users.disabled_badge'  => 'Disabled',
+    'users.directory_badge' => 'Directory',
     'users.invitation_live'   => 'Invitation pending',
     'users.invitation_lapsed'    => 'Invitation expired',
     'users.invitation_none' => 'No invitation link',
@@ -223,6 +226,7 @@ return [
     'users.delete'          => 'Delete this account…',
     'users.delete_title' => 'Delete the account {user}?',
     'users.delete_warning'  => 'The links it has shared keep working until they expire, but its history and access logs will be lost. To close it without losing anything, disable the account instead.',
+    'users.delete_directory' => 'The links it has shared keep working until they expire, but its history and access logs will be lost. A new account opens if this person signs in again: to keep them out, disable this one instead.',
     'users.delete_confirm'  => 'Delete for good',
     'users.invitation_link' => 'Link to hand to {user}',
     'users.invitation_note' => 'Shown this once. It works once and expires in {hours} hours.',
@@ -337,6 +341,14 @@ return [
     'health.mail_bad_sender'  => 'mail_from, in config.php, is not an email address: nothing is sent.',
     'health.mail_disabled'    => 'PHP’s mail() function is disabled: nothing can be sent. Enable it at your hosting provider or in php.ini.',
     'health.mail_no_program'  => 'PHP has no program to send messages with. Check sendmail_path in php.ini.',
+    'health.directory' => 'Directory',
+    'health.directory_off' => 'No directory: only accounts created here can sign in.',
+    'health.directory_ok' => 'The company directory answers.',
+    'health.directory_no_local_admin' => 'The directory answers, but no administrator was created here: if it goes down, nobody will be able to administer StashBin. Create one from “Invitations”.',
+    'health.directory_unreachable' => 'The directory does not answer, or rejects the settings: its people cannot sign in. Run “php bin/directory.php” on the server to find out why.',
+    'health.directory_no_extension' => 'PHP lacks the ldap extension: the directory cannot be asked anything. Install php-ldap.',
+    'health.directory_incomplete' => 'The ldap setting in config.php is incomplete: check type and base.',
+    'health.directory_cleartext' => 'The connection to the directory is not encrypted: passwords would travel in the clear, so it is not used. Set ldaps:// or starttls in config.php.',
 
     // --- Sign-in page -------------------------------------------------------
     'login.page_title'      => 'StashBin — Sign in',
@@ -353,6 +365,7 @@ return [
     'login.submit'          => 'Sign in',
     'login.expired'         => 'Session expired, try again.',
     'login.bad_credentials' => 'Incorrect credentials.',
+    'login.directory_down' => 'The company directory is not answering. Try again in a few minutes.',
     'login.throttled'       => 'Too many failed attempts. Try again in {minutes} minutes.',
 
     // --- JavaScript strings -------------------------------------------------
@@ -383,6 +396,7 @@ return [
     'error.not_found'          => 'not found',
     'error.unauthorized'       => 'authentication required',
     'error.bad_credentials'    => 'wrong username or password',
+    'error.directory_down' => 'the company directory is not answering, try again later',
     'error.bad_token'          => 'unknown, expired or revoked token',
     'error.throttled'          => 'too many attempts, try again later',
     'error.json_expected'      => 'the body must be JSON (Content-Type: application/json)',
