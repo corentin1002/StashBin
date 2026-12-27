@@ -1,0 +1,227 @@
+# Deploying StashBin
+
+From an empty server to a working instance, then how to update it, back it up and bring it back. The commands are for **Debian or Ubuntu**, typed as `root`; [other systems](#other-systems) and [shared hosting](#shared-hosting) follow. Replace `stash.example.com` with your own name throughout.
+
+What each setting does is in the [README](README.md#️-configuration); this file only says what to do, in order.
+
+## Before you start
+
+- A domain name that already points at the server.
+- Ports 80 and 443 open. HTTPS is not optional: without it, browsers refuse to encrypt and StashBin does nothing at all.
+- PHP 8.3 or later (Debian 13, Ubuntu 24.04). 8.1 and 8.2 are expected to work, but are not tested.
+
+## Installing
+
+### 1. Packages
+
+With Apache:
+
+```bash
+apt install git sqlite3 apache2 libapache2-mod-php php-cli php-sqlite3 certbot python3-certbot-apache
+```
+
+With nginx:
+
+```bash
+apt install git sqlite3 nginx php-fpm php-cli php-sqlite3 certbot python3-certbot-nginx
+```
+
+### 2. The code
+
+```bash
+git clone https://github.com/corentin1002/StashBin.git /var/www/StashBin
+cd /var/www/StashBin
+chown root:www-data . && chmod 750 .
+chown www-data:www-data data && chmod 750 data
+```
+
+The web server can read the code but not change it; `data/` is the only place it writes to.
+
+### 3. Settings
+
+The defaults suit a server that visitors reach directly. Edit `config.php` if:
+
+- **a reverse proxy stands in front**: set `trust_proxy` to `true`;
+- **you want MariaDB**: fill in `db`, after creating the database (see the [README](README.md#database));
+- **you want invitations sent by email**: set `mail_from`.
+
+Then record the change, on the server only, so that updates merge with it instead of stopping on it:
+
+```bash
+git -c user.name=server -c user.email=root@localhost commit -m "Local settings" config.php
+```
+
+> Never push from this copy: `config.php` may hold a database password.
+
+### 4. The first account
+
+```bash
+runuser -u www-data -- php bin/user.php add alice
+```
+
+It is an administrator. The database is created at the same time, which is why this runs as `www-data`: created by `root`, the web server could not write to it.
+
+### 5. The web server
+
+**Apache** — in `/etc/apache2/sites-available/stashbin.conf`:
+
+```apache
+<VirtualHost *:80>
+    ServerName stash.example.com
+    DocumentRoot /var/www/StashBin/public
+    <Directory /var/www/StashBin/public>
+        AllowOverride None
+        Require all granted
+    </Directory>
+</VirtualHost>
+```
+
+```bash
+a2ensite stashbin
+apache2ctl configtest && systemctl reload apache2
+certbot --apache -d stash.example.com
+```
+
+**nginx** — in `/etc/nginx/sites-available/stashbin`:
+
+```nginx
+server {
+    listen 80;
+    server_name stash.example.com;
+    root /var/www/StashBin/public;
+    index index.php;
+
+    # Above max_size, or nginx rejects large secrets by itself.
+    client_max_body_size 8m;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    location ~ \.php$ {
+        try_files $uri =404;
+        include fastcgi_params;
+        fastcgi_pass unix:/run/php/php-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    }
+}
+```
+
+```bash
+ln -s /etc/nginx/sites-available/stashbin /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
+certbot --nginx -d stash.example.com
+```
+
+In both cases certbot obtains the certificate, adds the HTTPS half of the configuration and renews it from then on.
+
+### 6. The purge
+
+In `/etc/cron.d/stashbin`:
+
+```cron
+*/15 * * * *  www-data  php /var/www/StashBin/bin/purge.php >/dev/null
+```
+
+### 7. Checking
+
+- Sign in at `https://stash.example.com`, then open **Administration → Status**: it checks HTTPS, the document root, the database, the proxy and the purge, and says what to fix. The purge shows as missing until it has run once, within fifteen minutes.
+- Create a secret and open its link in a private window.
+- Make sure nothing outside `public/` is served. Both must answer `404`:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://stash.example.com/config.php
+curl -s -o /dev/null -w '%{http_code}\n' https://stash.example.com/data/stashbin.sqlite
+```
+
+## Backing up
+
+With SQLite, do not copy the file while the site runs: recent writes may sit in a second file beside it. In `/usr/local/sbin/stashbin-backup`:
+
+```sh
+#!/bin/sh
+# Keeps one copy a day, for seven days.
+set -eu
+umask 077
+dir=/var/backups/stashbin
+file="$dir/stashbin-$(date +%F-%H%M%S).sqlite"
+sqlite3 /var/www/StashBin/data/stashbin.sqlite ".backup '$file'"
+[ "$(sqlite3 "$file" 'PRAGMA integrity_check')" = ok ]
+find "$dir" -name 'stashbin-*.sqlite' -mtime +7 -delete
+```
+
+```bash
+chmod 755 /usr/local/sbin/stashbin-backup
+install -d -o www-data -g www-data -m 700 /var/backups/stashbin
+echo '30 3 * * *  www-data  /usr/local/sbin/stashbin-backup' >> /etc/cron.d/stashbin
+runuser -u www-data -- /usr/local/sbin/stashbin-backup
+```
+
+With MariaDB, `mysqldump --single-transaction stashbin` does the same. Keep a copy of `config.php` too, and send the backups to another machine: on this one, they do not survive its loss.
+
+> **A backup remembers what the site has forgotten.** It still holds the ciphertext of secrets read, deleted or expired since. Nobody can decrypt it without the link, but that is a reason to keep backups for days, not years.
+
+## Updating
+
+Read the [changelog](CHANGELOG.md) first, then:
+
+```bash
+cd /var/www/StashBin
+runuser -u www-data -- /usr/local/sbin/stashbin-backup
+git rev-parse HEAD                                  # note it: the way back
+git fetch
+git -c user.name=server -c user.email=root@localhost merge --no-edit origin/main
+runuser -u www-data -- php bin/user.php list        # updates the database if needed
+```
+
+If the merge reports a conflict in `config.php`, the site is down until it is settled: `git merge --abort` puts the previous version back at once.
+
+If PHP was set up with `opcache.validate_timestamps=0`, reload Apache or PHP-FPM as well. Finish with **Administration → Status**.
+
+### Going back
+
+```bash
+git reset --hard <the commit noted above>
+```
+
+This discards any change to `config.php` that was not committed. If the update had changed the database, restore the backup taken just before as well.
+
+## Restoring
+
+Stop the web server (`apache2` or `nginx`) for the duration:
+
+```bash
+systemctl stop apache2 cron
+cd /var/www/StashBin/data
+rm -f stashbin.sqlite-wal stashbin.sqlite-shm
+install -o www-data -g www-data -m 640 /var/backups/stashbin/<file>.sqlite stashbin.sqlite
+runuser -u www-data -- php ../bin/user.php list
+systemctl start apache2 cron
+```
+
+On a new server, install up to step 3, restore, then carry on from step 5.
+
+> **Restoring also undoes what happened since the backup.** A single-use secret already read can be read again, a deleted one is back, and so are disabled accounts, revoked tokens and old passwords. Restore the most recent backup, and disable again whatever has to be. Expired secrets stay unreadable.
+
+## Other systems
+
+- **Fedora, RHEL and the like**: the user is `apache` rather than `www-data`, the packages are `httpd php-fpm php-cli php-pdo`, and SELinux has to be told that `data/` is writable:
+
+  ```bash
+  semanage fcontext -a -t httpd_sys_rw_content_t '/var/www/StashBin/data(/.*)?'
+  restorecon -R /var/www/StashBin/data
+  ```
+
+- **Apache with PHP-FPM**: add `CGIPassAuth On` to the `<Directory>` block, or the API never sees its tokens.
+- **Containers**: those in `containers/` are a test bench, not a production image.
+
+## Shared hosting
+
+It takes SSH access, PHP 8.3 or later with `pdo_sqlite`, and a site whose document root can be chosen. Everything then runs as your own user:
+
+1. `git clone https://github.com/corentin1002/StashBin.git` in your home directory, or wherever the host keeps its sites.
+2. In the host's panel, point the site at the `public/` directory **inside** the clone, and turn on HTTPS. If the document root cannot be set to `public/`, choose another host.
+3. `php bin/user.php add alice`. Check with `php -v` that the command line runs the same PHP as the site.
+4. Add the line given by **Administration → Status** to `crontab -e`.
+
+Updating and backing up work as above, without `runuser` and with paths of your own.
