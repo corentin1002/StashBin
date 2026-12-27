@@ -27,7 +27,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 494 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 500 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB
 ./tests/run.sh --matrix           # suites PHP sur les huit combinaisons version × serveur
@@ -106,7 +106,7 @@ public/             document root — pages, api.php, assets/
   invite.php          choisir son mot de passe par un lien ; account.php, le changer
   tokens.php          créer et révoquer ses tokens d'API
   assets/style.css    couleurs, formulaires, boutons, messages ; app.css, la barre,
-                      les listes et l'administration
+                      les listes et l'administration ; dark.css, les couleurs sombres
   assets/js/crypto.js toute la cryptographie navigateur, sans toucher à la page ;
                       à côté, un module par page, et common.js pour le partagé
 src/bootstrap.php   charge les fichiers de domaine ci-dessous, rien d'autre
@@ -117,6 +117,7 @@ src/credentials.php mots de passe, invitations      src/i18n.php        langue
 src/accounts.php    comptes                         src/inventory.php   secrets d'un créateur
 src/encryption.php  chiffrement pour un programme   src/tokens.php      tokens d'API
 src/pastes.php      vie d'un secret                 src/maintenance.php purge, cron
+src/theme.php       clair ou sombre
 src/health.php      contrôles de santé              src/mail.php        envoi d'une invitation
 src/db/             un fichier par moteur offert ; sqlite.php documente le contrat
 src/lang/           un fichier par langue offerte ; fr.php fait référence
@@ -133,7 +134,7 @@ Une fonction va dans le fichier de son domaine, jamais dans `bootstrap.php`. Pas
 - **Une page ne contient ni SQL ni règle métier.** Elle lit la requête, appelle `src/`, affiche. Le squelette HTML vient de `page_start()` et `page_end()`.
 - **Un fichier qui dépasse 300 lignes environ se découpe**, par sujet et non par taille. N'ouvrez pas pour autant un fichier pour trois lignes : cherchez d'abord le domaine qui les accueille.
 - **Un nouveau domaine s'ajoute à la liste de `bootstrap.php`.** Rien ne s'y exécute au chargement, donc l'ordre n'importe pas : gardez-le ainsi.
-- **L'interface tient en quelques pièces, réutilisez-les** : la barre `topbar()` (appelée par `page_start()`), `.card` et `.stack` pour disposer, `.list` et `.row` pour toute liste, `<details>` pour tout ce qui se déplie. Un seul bouton plein par page, pour ce que la page sert à faire ; les autres sont `.quiet`, et `.danger` pour ce qui détruit. Les couleurs viennent des variables de `style.css`, clair et sombre ensemble. Pas d'emoji. Une action irréversible ne part jamais d'un seul appui : dans l'inventaire il faut déplier l'entrée ; sur un compte, supprimer et nommer administrateur passent par `confirm_dialog()`, un `<dialog>` ouvert par les attributs `command`/`commandfor`, donc sans script (`common.js` ne fait que suppléer les navigateurs plus anciens).
+- **L'interface tient en quelques pièces, réutilisez-les** : la barre `topbar()` (appelée par `page_start()`), `.card` et `.stack` pour disposer, `.list` et `.row` pour toute liste, `<details>` pour tout ce qui se déplie. Un seul bouton plein par page, pour ce que la page sert à faire ; les autres sont `.quiet`, et `.danger` pour ce qui détruit. Les couleurs viennent des variables de `style.css`, et leur valeur sombre de `dark.css` : les deux se modifient ensemble. Pas d'emoji. Une action irréversible ne part jamais d'un seul appui : dans l'inventaire il faut déplier l'entrée ; sur un compte, supprimer et nommer administrateur passent par `confirm_dialog()`, un `<dialog>` ouvert par les attributs `command`/`commandfor`, donc sans script (`common.js` ne fait que suppléer les navigateurs plus anciens).
 - **Le JavaScript est en modules ES**, sans étape de compilation. `crypto.js` n'importe rien et ne touche pas au DOM.
 - `src/lang/` et `src/db/` déclinent un contrat, l'un connu de `src/i18n.php`, l'autre de `src/database.php`. Ajouter une langue ou un moteur, c'est y déposer un fichier, sans toucher au code.
 

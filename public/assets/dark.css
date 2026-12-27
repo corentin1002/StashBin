@@ -1,0 +1,23 @@
+/* The dark value of each colour of style.css. A file of its own so that the page
+   can say when it applies, with the media attribute of its link. */
+
+:root {
+  color-scheme: dark;
+  --bg: #111618;
+  --surface: #182023;
+  --sunken: #1f292c;
+  --text: #e4eaeb;
+  --muted: #9aa8ac;
+  --border: #2b363a;
+  --border-strong: #6b7a80;
+  --accent: #6cc5cb;
+  --accent-hover: #8bd5da;
+  --accent-soft: #1b3538;
+  --on-accent: #0c1a1c;
+  --danger: #ff9d92;
+  --danger-soft: #3a1f1c;
+  --warn: #f0c56a;
+  --warn-soft: #33290f;
+  --good: #83d69c;
+  --good-soft: #173321;
+}

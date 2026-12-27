@@ -18,6 +18,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Burn after reading** — with a confirmation screen before the secret is consumed.
 - **Deletion link** — handed to the creator, usable only by a signed-in user.
 - **Multilingual interface** — English, French and German, chosen from the browser's language or from the menu at the top of any page; adding a language means dropping a file into `src/lang/`.
+- **Light or dark** — as the system says, or as chosen from the menu at the top of any page.
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB (or MySQL) when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — one stylesheet, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **Installable** — a phone adds it to its home screen like an application, from the browser's menu or the button StashBin shows when the browser allows one. Nothing is kept on the device: it still needs the network.
@@ -74,7 +75,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 494 tests, a few minutes
+./tests/run.sh              # 500 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -83,11 +84,11 @@ The runner starts a fresh instance, plays the five suites and tears everything d
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 142 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 125 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Unit | 144 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| API | 126 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
 | Security | 93 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 108 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 111 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
@@ -443,6 +444,7 @@ src/                shared code, one file per domain, loaded by bootstrap.php
 ├── tokens.php                      API tokens
 ├── pastes.php, maintenance.php     the life of a secret; purging
 ├── encryption.php                  encrypting for a program, when allowed
+├── theme.php                       light or dark
 ├── mail.php                        sending an invitation
 └── health.php, html.php, i18n.php  health checks; shared markup; language
 src/db/             one file per database engine on offer (sqlite.php, mysql.php)

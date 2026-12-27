@@ -4,6 +4,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 security_headers();
 language_headers();
+theme_headers();
 // The address keeps its token through signing in only if it is opened again.
 if (!is_authorized()) {
     leave_notice('login', 'delete.sign_in_first', refused: true);

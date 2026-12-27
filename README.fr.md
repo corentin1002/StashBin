@@ -18,6 +18,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **Destruction après lecture** — avec écran de confirmation avant de consommer le secret.
 - **Lien de suppression** — remis au créateur, utilisable uniquement par un utilisateur connecté.
 - **Interface multilingue** — français, anglais et allemand, choisis d'après la langue du navigateur ou par le menu en haut de chaque page ; ajouter une langue, c'est déposer un fichier dans `src/lang/`.
+- **Clair ou sombre** — selon le système, ou selon le choix fait par le menu en haut de chaque page.
 - **La base de votre choix** — SQLite par défaut, sans rien à installer ni à faire tourner ; MariaDB (ou MySQL) quand vous en avez déjà une. Ajouter un moteur, c'est déposer un fichier dans `src/db/`.
 - **Utilisable sur téléphone** — une feuille de style, aucun framework : la mise en page se replie jusqu'à un écran de 360 px, les champs restent à 16 px pour que Safari iOS ne zoome pas à la mise au point, et les cibles tactiles atteignent 44 px.
 - **Installable** — un téléphone l'ajoute à son écran d'accueil comme une application, depuis le menu du navigateur ou le bouton que StashBin affiche quand le navigateur le permet. Rien n'est gardé sur l'appareil : le réseau reste nécessaire.
@@ -74,7 +75,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 494 tests, quelques minutes
+./tests/run.sh              # 500 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
@@ -83,11 +84,11 @@ Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 142 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 125 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Unitaire | 144 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| API | 126 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
 | Sécurité | 93 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
-| Navigateur | 108 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 111 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
@@ -443,6 +444,7 @@ src/                code partagé, un fichier par domaine, chargé par bootstrap
 ├── tokens.php                      tokens d'API
 ├── pastes.php, maintenance.php     vie d'un secret ; purge
 ├── encryption.php                  chiffrer pour un programme, si c'est autorisé
+├── theme.php                       clair ou sombre
 ├── mail.php                        envoi d'une invitation
 └── health.php, html.php, i18n.php  contrôles de santé ; HTML commun ; langue
 src/db/             un fichier par moteur offert (sqlite.php, mysql.php)

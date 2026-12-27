@@ -5,6 +5,10 @@ return [
     // The first is what this language calls itself.
     'language.name'  => 'English',
     'language.label' => 'Language',
+    'theme.label'    => 'Theme',
+    'theme.auto'     => 'Automatic',
+    'theme.light'    => 'Light',
+    'theme.dark'     => 'Dark',
 
     // --- Creation page ------------------------------------------------------
     'create.page_title'          => 'StashBin — New secret',
@@ -167,7 +171,7 @@ return [
     'tokens.once'              => 'Copy it now: it will never be shown again.',
     'tokens.create_heading'    => 'New token',
     'tokens.name'              => 'Name',
-    'tokens.name_example'      => 'Server backup',
+    'tokens.name_hint'         => 'The program that will use it',
     'tokens.expires'           => 'Expiry date (optional)',
     'tokens.create'            => 'Create the token',
     'tokens.list_heading'      => 'Your tokens',

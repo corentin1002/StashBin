@@ -4,6 +4,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 security_headers();
 language_headers();
+theme_headers();
 
 // Without authentication no secret has an owner, so there is no list to draw.
 if (!auth_enabled()) {

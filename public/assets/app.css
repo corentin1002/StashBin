@@ -50,6 +50,15 @@
   font-size: 0.95rem;
   border-radius: var(--radius-small);
 }
+/* Half light, half dark. */
+.contrast {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid;
+  border-radius: 50%;
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
 .menu summary span { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu > div {
   position: absolute;
@@ -90,9 +99,20 @@
   .brand, .tab, .subtabs .tab, .menu a, .menu button { min-height: 44px; }
 }
 
+@media (max-width: 30rem) {
+  .menu summary { padding-inline: 0.45rem; }
+  #themes summary { justify-content: center; min-width: 44px; }
+  #themes summary::after { display: none; }
+}
+
 /* Name and menu on one line, the tabs on the next. */
 @media (max-width: 48rem) {
-  .topbar > div { flex-wrap: wrap; padding-top: 0.35rem; }
+  .topbar > div { flex-wrap: wrap; column-gap: 0.75rem; padding-top: 0.35rem; }
+  /* Beside the name whatever their length, and opening from the edge of the
+     screen: from their own place, the first would open past the other side. */
+  .menus { position: relative; flex: 1 1 0; justify-content: flex-end; gap: 0; }
+  .menu { position: static; }
+  #themes { flex: none; }
   .tabs { order: 1; flex-basis: 100%; justify-content: space-between; gap: 0.5rem; }
   .tab { min-height: 44px; }
 }

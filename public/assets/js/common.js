@@ -2,6 +2,7 @@
 // the reader's own timezone.
 import { t } from './i18n.js';
 import './languages.js';
+import './theme.js';
 
 // The button answers in place of its own label, which is why it is announced.
 for (const btn of document.querySelectorAll('button.copy')) btn.setAttribute('aria-live', 'polite');

@@ -1,8 +1,9 @@
 /* Colours, text, forms, buttons and messages: what every page is made of. The
-   navigation, the lists and the administration are in app.css. */
+   navigation, the lists and the administration are in app.css, the dark colours
+   in dark.css. */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #f6f7f7;
   --surface: #ffffff;
   --sunken: #f0f2f2;
@@ -23,28 +24,6 @@
   --radius: 10px;
   --radius-small: 7px;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111618;
-    --surface: #182023;
-    --sunken: #1f292c;
-    --text: #e4eaeb;
-    --muted: #9aa8ac;
-    --border: #2b363a;
-    --border-strong: #6b7a80;
-    --accent: #6cc5cb;
-    --accent-hover: #8bd5da;
-    --accent-soft: #1b3538;
-    --on-accent: #0c1a1c;
-    --danger: #ff9d92;
-    --danger-soft: #3a1f1c;
-    --warn: #f0c56a;
-    --warn-soft: #33290f;
-    --good: #83d69c;
-    --good-soft: #173321;
-  }
 }
 
 * { box-sizing: border-box; }

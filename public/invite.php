@@ -4,6 +4,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 security_headers();
 language_headers();
+theme_headers();
 
 if (!auth_enabled()) {
     header('Location: index.php' . lang_param());

@@ -145,6 +145,22 @@ await test('held sideways, the bar still shows the language and the name in full
   await p.close();
 });
 
+await test('the menus stay beside the name, and open within the screen', async () => {
+  const p = await phone.newPage();
+  await p.goto(`${BASE}/index.php`);
+  const width = await p.evaluate(() => document.documentElement.clientWidth);
+  const brand = await p.locator('.brand').boundingBox();
+  for (const id of ['themes', 'languages', 'account-menu']) {
+    const summary = await p.locator(`#${id} summary`).boundingBox();
+    assertTrue(summary.y < brand.y + brand.height, `${id}: on the same line`);
+    await p.click(`#${id} summary`);
+    const panel = await p.locator(`#${id} > div`).boundingBox();
+    assertTrue(panel.x >= 0 && panel.x + panel.width <= width, `${id}: from ${panel.x} to ${panel.x + panel.width}, on ${width}px`);
+    await p.click(`#${id} summary`);
+  }
+  await p.close();
+});
+
 await test('no language on offer is too long for that screen', async () => {
   const offered = await signin.evaluate(() => [...document.querySelectorAll('#languages a')].map((a) => a.lang));
   assertTrue(offered.length > 1, 'several languages');

@@ -40,6 +40,7 @@ foreach ([
     'mail',
     'session',
     'i18n',
+    'theme',
     'documentation',
 ] as $part) {
     require __DIR__ . "/unit/$part.php";

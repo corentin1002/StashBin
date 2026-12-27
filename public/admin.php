@@ -4,6 +4,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 security_headers();
 language_headers();
+theme_headers();
 $user = require_admin();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
