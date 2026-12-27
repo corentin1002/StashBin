@@ -25,7 +25,8 @@ function apply(chosen) {
   for (const a of menu.querySelectorAll('a')) a.removeAttribute('aria-current');
   chosen.setAttribute('aria-current', 'true');
   const summary = menu.querySelector('summary');
-  summary.setAttribute('aria-label', `${menu.dataset.label}, ${chosen.textContent}`);
+  summary.title = `${menu.dataset.label}, ${chosen.textContent}`;
+  summary.setAttribute('aria-label', summary.title);
   menu.open = false;
   summary.focus();
   // The cookie is out of reach of scripts, like the others: the server sets it,

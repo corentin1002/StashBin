@@ -171,7 +171,6 @@ return [
     'tokens.once'              => 'Copy it now: it will never be shown again.',
     'tokens.create_heading'    => 'New token',
     'tokens.name'              => 'Name',
-    'tokens.name_hint'         => 'The program that will use it',
     'tokens.expires'           => 'Expiry date (optional)',
     'tokens.create'            => 'Create the token',
     'tokens.list_heading'      => 'Your tokens',

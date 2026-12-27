@@ -170,7 +170,6 @@ return [
     'tokens.once'              => 'Kopieren Sie es jetzt: Es wird nie wieder angezeigt.',
     'tokens.create_heading'    => 'Neues Token',
     'tokens.name'              => 'Name',
-    'tokens.name_hint'         => 'Das Programm, das es verwendet',
     'tokens.expires'           => 'Ablaufdatum (optional)',
     'tokens.create'            => 'Token erstellen',
     'tokens.list_heading'      => 'Ihre Tokens',

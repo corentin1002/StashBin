@@ -89,7 +89,7 @@ for (const el of document.querySelectorAll('time[data-stamp]')) {
   });
 }
 
-// The menus open without a script; closing them by pressing elsewhere takes one.
+// The menus open without a script; closing them by going elsewhere takes one.
 for (const menu of document.querySelectorAll('details.menu')) {
   document.addEventListener('click', (ev) => {
     if (!menu.contains(ev.target)) menu.open = false;
@@ -98,6 +98,10 @@ for (const menu of document.querySelectorAll('details.menu')) {
     if (ev.key !== 'Escape' || !menu.open) return;
     menu.open = false;
     menu.querySelector('summary').focus();
+  });
+  // Left with the keyboard, it would hide what comes next.
+  menu.addEventListener('focusout', (ev) => {
+    if (ev.relatedTarget && !menu.contains(ev.relatedTarget)) menu.open = false;
   });
 }
 
