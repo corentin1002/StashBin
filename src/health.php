@@ -24,7 +24,7 @@ function health_facts(): array
         'project_root'  => (string) realpath(dirname(__DIR__)),
         'writable'      => $writable,
         'post_max'      => ini_bytes((string) ini_get('post_max_size')),
-        'max_size'      => (int) config()['max_size'],
+        'max_size'      => ini_bytes((string) config()['max_size']),
         'cron'          => last_milestone('purge_cron'),
         'mail_from'     => trim((string) (config()['mail_from'] ?? '')),
         'mail_function' => function_exists('mail'),
@@ -32,13 +32,6 @@ function health_facts(): array
         'directory'     => directory_state(),
         'sso'           => sso_state(),
     ];
-}
-
-// "8M" as a number of bytes; 0 means no limit, as it does to PHP.
-function ini_bytes(string $value): int
-{
-    $unit = ['k' => 1024, 'm' => 1024 ** 2, 'g' => 1024 ** 3][strtolower(substr(trim($value), -1))] ?? 1;
-    return (int) $value * $unit;
 }
 
 // Judges each aspect of the installation: "ok", "warn" (it works, but),
@@ -149,7 +142,7 @@ function visible_settings(): array
     $settings = [];
     foreach ($names as $name) {
         $value = config()[$name] ?? null;
-        $settings[$name] = $name === 'max_size' ? human_bytes((int) $value)
+        $settings[$name] = $name === 'max_size' ? human_bytes(ini_bytes((string) $value))
             : (is_string($value) ? $value : json_encode($value));
     }
     // Never the setting itself, which holds a password.

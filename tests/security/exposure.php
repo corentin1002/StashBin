@@ -48,7 +48,7 @@ test('the other hardening headers are present', function () use ($http) {
 });
 
 test('a script is never used again without asking', function () use ($http) {
-    foreach (['js/view.js', 'js/bundle.js', 'style.css'] as $asset) {
+    foreach (['js/view.js', 'js/content.js', 'style.css'] as $asset) {
         $res = $http->get("/assets/$asset");
         assert_eq([200, 'no-cache'], [$res->status, $res->header('Cache-Control')], $asset);
     }

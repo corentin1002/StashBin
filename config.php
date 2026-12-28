@@ -128,8 +128,15 @@ return [
     // from the site are not concerned. Only the literal true allows it.
     'server_encryption' => false,
 
-    // Maximum size of the encrypted payload accepted (in bytes).
-    'max_size' => 2 * 1024 * 1024,
+    // The largest secret accepted, text and files together: a number of bytes, or
+    // '14M'. It counts what is sent, a third more than the files themselves: 14M
+    // is a little over 10 MiB of files. They are kept in the database, which
+    // grows by as much.
+    //
+    // PHP and the web server have limits of their own: post_max_size in php.ini
+    // (8M unless changed), which wins when it is lower, and client_max_body_size
+    // in nginx.
+    'max_size' => '14M',
 
     // Whether a proxy standing in front of StashBin may be believed when it
     // says, through X-Forwarded-For and X-Forwarded-Proto, who the reader is

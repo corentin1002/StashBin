@@ -154,6 +154,16 @@ test('STASHBIN_MAIL_FROM names the sender of emails', function () {
     assert_eq('stashbin@example.org', $config['mail_from'], 'over the file');
 });
 
+test('the size limit is a number of bytes, or a number of megabytes', function () {
+    foreach (['2097152' => 2097152, '14M' => 14 * 1024 ** 2, '512k' => 524288, '1G' => 1024 ** 3] as $written => $bytes) {
+        assert_eq($bytes, ini_bytes((string) $written), (string) $written);
+    }
+    putenv('STASHBIN_MAX_SIZE=5M');
+    $config = env_overrides(['db' => 'x', 'max_size' => 2097152]);
+    putenv('STASHBIN_MAX_SIZE');
+    assert_eq('5M', $config['max_size'], 'and the variable wins over the file');
+});
+
 test('STASHBIN_LOCALE names the fallback language', function () {
     putenv('STASHBIN_LOCALE=FR');
     $config = env_overrides(['db' => 'x', 'default_locale' => 'en']);

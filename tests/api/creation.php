@@ -63,9 +63,9 @@ test('a payload no browser could decrypt is refused (400)', function () use ($ht
 });
 
 test('what our own pages write is accepted to the letter, and nothing else', function () use ($http, $token) {
-    $good = ['v' => 2, 'iv' => str_repeat('A', 16), 'salt' => str_repeat('B', 22), 'iter' => 600000, 'pwd' => 0, 'ct' => str_repeat('C', 28)];
+    $good = ['v' => 3, 'iv' => str_repeat('A', 16), 'salt' => str_repeat('B', 22), 'iter' => 600000, 'pwd' => 0, 'ct' => str_repeat('C', 28)];
     foreach ([
-        ['v' => 3], ['v' => 0], ['v' => -2], ['iv' => str_repeat('A', 15)], ['iv' => str_repeat('A', 16) . "\n"], ['iv' => str_repeat('+', 16)],
+        ['v' => 4], ['v' => 0], ['v' => -2], ['iv' => str_repeat('A', 15)], ['iv' => str_repeat('A', 16) . "\n"], ['iv' => str_repeat('+', 16)],
         ['salt' => str_repeat('B', 21)], ['ct' => str_repeat('C', 27)], ['ct' => str_repeat('C', 28) . '='], ['ct' => str_repeat('C', 28) . '<'],
         ['name' => 'report.pdf'],
     ] as $bad) {
@@ -106,13 +106,42 @@ test('a "payload" that is not an object is refused (400)', function () use ($htt
 });
 
 test('the size limit is exact: max_size passes, one byte more is refused (413)', function () use ($http, $token) {
-    $max = config()['max_size'];
+    $max = max_size();
     $body = json_encode(['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'Q']]);
     // Spaces after the document count towards its size, and change nothing else.
     $sized = static fn (int $bytes): int => $http->createSecret(['raw' => str_pad($body, $bytes)], $token)->status;
     assert_eq(201, $sized($max), 'at the limit');
     assert_eq(413, $sized($max + 1), 'just above');
     assert_eq(413, $sized($max + 5000), 'well above');
+});
+
+test('the largest secret allowed comes back whole', function () use ($http, $token) {
+    // Within the memory PHP gives a request by default, whichever the engine.
+    $size = max_size() - 1024;
+    $id = $http->createSecret(['raw' => '{"payload":{"v":1,"iv":"A","salt":"B","iter":310000,"pwd":0,"ct":"' . str_repeat('Q', $size) . '"},"burn":true}'], $token)->json()['id'] ?? '';
+    $res = $http->get('/api.php?id=' . $id);
+    assert_eq([200, $size], [$res->status, substr_count($res->body, 'Q')], 'to the byte');
+});
+
+test('the limit is set by a variable, and never above what PHP accepts', function () use ($user, $pass) {
+    $post = ini_bytes((string) ini_get('post_max_size'));
+    // As in production: PHP would print its own warning before our answer.
+    $ini = sys_get_temp_dir() . '/stashbin-quiet';
+    @mkdir($ini);
+    file_put_contents("$ini/quiet.ini", 'display_errors = Off');
+    foreach (['1M' => 1024 ** 2, '999M' => $post] as $set => $max) {
+        with_instance(['STASHBIN_MAX_SIZE' => $set, 'PHP_INI_SCAN_DIR' => ":$ini"], static function (string $address) use ($user, $pass, $max, $post): void {
+            $http = new Http($address);
+            $token = $http->login($user, $pass);
+            assert_contains("data-max=\"$max\"", $http->get('/index.php')->body, 'what the form goes by');
+            $res = $http->createSecret(['raw' => str_repeat(' ', $max + 1)], $token);
+            assert_eq(413, $res->status, 'one byte more is refused');
+            // Past its own limit, PHP answers by itself since 8.6.
+            if ($max < $post) {
+                assert_eq('too_large', $res->json()['code'], 'and said to be too large');
+            }
+        });
+    }
 });
 
 test('large content that stays under the limit is accepted', function () use ($http, $token) {
