@@ -73,6 +73,7 @@ $expirations = config()['expirations'];
           <?php foreach ([2, 3, 5, 10, 20] as $count): ?>
           <option value="<?= $count ?>"><?= $count ?></option>
           <?php endforeach; ?>
+          <option value="custom"><?= e(t('create.reads_custom')) ?></option>
         </select>
       </label>
     </div>
@@ -90,6 +91,12 @@ $expirations = config()['expirations'];
         <input type="time" id="expire-time">
       </label>
     </div>
+
+    <!-- Disabled while hidden: a number left out of range would block the form
+         without anybody seeing why. -->
+    <label id="reads-custom-field" class="hidden"><?= e(t('create.reads_custom_label')) ?>
+      <input type="number" id="reads-custom" min="1" max="100" step="1" inputmode="numeric" required disabled>
+    </label>
 
     <p class="muted hidden" id="reads-help" role="status"><?= e(t('create.reads_help')) ?></p>
 

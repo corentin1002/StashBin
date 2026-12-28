@@ -77,7 +77,9 @@ export async function createSecret(page, { text, password = '', expire = '1h', b
     await page.fill('#expire-date', dateValue(at));
     await page.fill('#expire-time', timeValue(at));
   }
-  await page.selectOption('#reads', String(reads));
+  const offered = await page.locator(`#reads option[value="${reads}"]`).count();
+  await page.selectOption('#reads', offered ? String(reads) : 'custom');
+  if (!offered) await page.fill('#reads-custom', String(reads));
   await page.click('#submit-btn');
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
   return {

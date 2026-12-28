@@ -16,7 +16,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **Lecture par lien** — la clé de déchiffrement voyage dans le fragment `#` de l'URL, jamais envoyé au serveur.
 - **Mot de passe optionnel** — mélangé à la clé lors de la dérivation (PBKDF2-SHA256, 600 000 itérations) ; sans lui, le lien seul ne suffit pas.
 - **Expiration** — de 1 heure à jamais, ou une date et une heure précises, purge automatique.
-- **Un nombre de lectures** — une, quelques-unes, ou sans limite ; la dernière détruit le secret. Un écran de confirmation précède chacune, pour qu'aucune ne se perde par erreur.
+- **Un nombre de lectures** — une, quelques-unes, un nombre précis jusqu'à 100, ou sans limite ; la dernière détruit le secret. Un écran de confirmation précède chacune, pour qu'aucune ne se perde par erreur.
 - **Lien de suppression** — remis au créateur, utilisable uniquement par un utilisateur connecté.
 - **Interface multilingue** — français, anglais et allemand, choisis d'après la langue du navigateur ou par le menu en haut de chaque page ; ajouter une langue, c'est déposer un fichier dans `src/lang/`.
 - **Clair ou sombre** — selon le système, ou selon le choix fait par le menu en haut de chaque page.
@@ -78,7 +78,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 641 tests, quelques minutes
+./tests/run.sh              # 642 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
@@ -93,7 +93,7 @@ Le lanceur démarre une instance neuve, joue les sept suites et détruit tout : 
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Annuaire d'entreprise | 42 | Connexion depuis OpenLDAP et Active Directory (Samba), départs, pannes, homonymes |
 | Connexion unique | 24 | Connexion par Keycloak et par un fournisseur scénarisé, falsifications, départs, pannes |
-| Navigateur | 143 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 144 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 

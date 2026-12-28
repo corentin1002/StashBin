@@ -38,6 +38,8 @@ return [
     'create.reads_label'         => 'Nombre de lectures',
     'create.reads_unlimited'     => 'Sans limite',
     'create.reads_one'           => '1 seule',
+    'create.reads_custom'        => 'Nombre précis…',
+    'create.reads_custom_label'  => 'Nombre de lectures, de 1 à 100',
     'create.reads_help'          => 'Le secret est détruit à la dernière lecture. Ouvrir le lien vous-même en compte une.',
     'create.password_label'      => 'Mot de passe (optionnel)',
     'create.password_placeholder' => 'Protection supplémentaire',

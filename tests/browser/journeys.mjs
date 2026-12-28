@@ -192,6 +192,41 @@ await test('the number of reads explains itself, and does not follow into the ne
   assertTrue(await page.isHidden('#reads-help'), 'nor its explanation');
 });
 
+await test('any number of reads from 1 to 100 can be typed', async () => {
+  const left = async (reads) => {
+    const { share } = await createSecret(page, { text: 'compté', reads });
+    const id = new URL(share).searchParams.get('id');
+    return page.evaluate(async (i) => JSON.stringify(await (await fetch(`api.php?id=${i}&meta=1`)).json()), id);
+  };
+  assertEq('{"burn":false,"pwd":false,"left":37}', await left(37), 'as typed');
+  assertEq('{"burn":false,"pwd":false,"left":100}', await left(100), 'up to the last one');
+
+  await page.goto(`${BASE}/index.php`);
+  assertTrue(await page.isHidden('#reads-custom'), 'not there until it is asked for');
+  await page.fill('#secret', 'x');
+  await page.selectOption('#reads', 'custom');
+  assertTrue(await page.isVisible('#reads-custom') && await page.isVisible('#reads-help'), 'then it is, explained');
+  for (const wrong of ['', '0', '101', '2.5']) {
+    await page.fill('#reads-custom', wrong);
+    await page.click('#submit-btn');
+    assertTrue(!await page.evaluate(() => document.getElementById('reads-custom').validity.valid), `refused: "${wrong}"`);
+    assertTrue(await page.isVisible('#create-form'), 'nothing is sent');
+  }
+  // A browser that would let it through still gets an answer.
+  await page.evaluate(() => { document.getElementById('create-form').noValidate = true; });
+  await page.click('#submit-btn');
+  await page.waitForFunction(() => document.getElementById('create-error').textContent.includes('de 1 à 100'));
+  await page.evaluate(() => { document.getElementById('create-form').noValidate = false; });
+
+  await page.selectOption('#reads', '1');
+  assertTrue(await page.isHidden('#reads-custom'), 'gone with another choice');
+  await page.click('#submit-btn');
+  await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  await page.click('#new-paste');
+  await page.selectOption('#reads', 'custom');
+  assertEq('', await page.inputValue('#reads-custom'), 'and what was typed there does not come back');
+});
+
 await test('the lifetime picked in the form is the one the secret gets', async () => {
   for (const [expire, hours] of [['1h', 1], ['1d', 24]]) {
     const { share } = await createSecret(page, { text: 'durée', expire });
