@@ -96,6 +96,11 @@ function env_overrides(array $config): array
         $config['auth'] = !in_array(strtolower($auth), ['0', 'false', 'off', 'no'], true);
     }
 
+    $size = getenv('STASHBIN_MAX_SIZE');
+    if (is_string($size) && $size !== '') {
+        $config['max_size'] = $size;
+    }
+
     $locale = getenv('STASHBIN_LOCALE');
     if (is_string($locale) && $locale !== '') {
         $config['default_locale'] = strtolower($locale);

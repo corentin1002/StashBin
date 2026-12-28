@@ -42,11 +42,18 @@ $expirations = config()['expirations'];
     <!-- Shown by the script. Without a name, the browser itself never sends it:
          a file only leaves encrypted, by the script. -->
     <div id="file-field" class="hidden">
-      <label for="file" id="file-label"><?= e(t('create.file_label')) ?></label>
-      <div class="field-row">
-        <input type="file" id="file" data-max="<?= (int) config()['max_size'] ?>" aria-describedby="file-error">
-        <button type="button" id="file-remove" class="quiet hidden" aria-labelledby="file-remove file-label"><?= e(t('create.file_remove')) ?></button>
-      </div>
+      <span class="label" id="file-label"><?= e(t('create.file_label')) ?></span>
+      <ul id="files" class="files" aria-labelledby="file-label"></ul>
+      <template id="file-row">
+        <li>
+          <span><strong class="file-name" dir="ltr"></strong> <span class="muted file-size"></span></span>
+          <button type="button" class="quiet file-remove"><?= e(t('create.file_remove')) ?></button>
+        </li>
+      </template>
+      <!-- Behind the button: the field itself only ever knows the last choice. -->
+      <input type="file" id="file" multiple hidden data-max="<?= max_size() ?>">
+      <button type="button" id="file-add" class="quiet" aria-describedby="file-limit file-error"><?= e(t('create.file_add')) ?></button>
+      <p class="muted" id="file-limit"></p>
       <p class="error hidden" id="file-error" role="alert"></p>
     </div>
 
@@ -122,6 +129,13 @@ $expirations = config()['expirations'];
       <button type="submit" id="submit-btn" class="wide"><?= e(t('create.submit')) ?></button>
     </div>
   </form>
+
+  <section id="sending" class="card stack hidden" tabindex="-1" aria-labelledby="sending-title">
+    <h2 id="sending-title"><?= e(t('create.sending_title')) ?></h2>
+    <progress id="sending-bar" max="100" aria-labelledby="sending-step"></progress>
+    <p id="sending-step" role="status"></p>
+    <p class="muted"><?= e(t('create.sending_note')) ?></p>
+  </section>
 
   <section id="result" class="card stack hidden">
     <p class="ok" id="created" tabindex="-1"><strong><?= e(t('create.done_title')) ?></strong> <?= e(t('create.done_note')) ?></p>

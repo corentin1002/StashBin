@@ -1,47 +1,65 @@
-// What our own pages encrypt: a text, a file, or both, in a single ciphertext.
+// What our own pages encrypt: a text, files, or both, in a single ciphertext.
 // The server cannot tell which: neither the name of a file nor the fact that
-// there is one is readable from outside. Nothing here touches the page.
+// there are any is readable from outside. Nothing here touches the page.
 //
 // Before encryption: four bytes, big-endian, for the length of a JSON header,
-// that header, {"text": "…"} with a "name" when there is a file, and the bytes
-// of the file. No type is kept: a file is only ever handed over as a download,
-// so what its author says it is would serve nobody but an attacker.
+// that header, {"text": "…", "files": [{"name": "…", "size": n}]}, and the bytes
+// of the files, one after the other. No type is kept: a file is only ever handed
+// over as a download, so what its author says it is would serve nobody but an
+// attacker.
+//
+// The format before this one, still read, held one file at most: {"text": "…"}
+// with a "name" when there was one, and its bytes.
 //
 // Whoever wrote the link may have written this by hand. Everything read back is
-// therefore checked, and the name of the file most of all.
+// therefore checked, and the names of the files most of all.
 import { PBKDF2_ITERATIONS, b64decode, b64encode, deriveKey } from './crypto.js';
 
-const VERSION = 2;
+const VERSION = 3;
+
+// More would be a page of buttons rather than a secret.
+export const MOST_FILES = 50;
 
 // Authenticated with the ciphertext, so that the server cannot have one format
 // read as the other.
-const CONTEXT = new TextEncoder().encode('stashbin:2');
+const contextOf = (version) => new TextEncoder().encode(`stashbin:${version}`);
 
-const headerOf = ({ text, file }) => new TextEncoder().encode(JSON.stringify(file ? { text, name: file.name } : { text }));
+const headerOf = ({ text, files }) => new TextEncoder().encode(
+  JSON.stringify({ text, files: files.map(({ name, size }) => ({ name, size })) })
+);
 
-function pack({ text, file }) {
-  const header = headerOf({ text, file });
-  const body = file ? file.bytes : new Uint8Array(0);
-  const packed = new Uint8Array(4 + header.length + body.length);
+function pack({ text, files }) {
+  const header = headerOf({ text, files });
+  const packed = new Uint8Array(files.reduce((sum, file) => sum + file.size, 4 + header.length));
   new DataView(packed.buffer).setUint32(0, header.length);
   packed.set(header, 4);
-  packed.set(body, 4 + header.length);
+  let at = 4 + header.length;
+  for (const file of files) {
+    packed.set(file.bytes, at);
+    at += file.size;
+  }
   return packed;
 }
 
-function unpack(packed) {
+function unpack(packed, version) {
   if (packed.length < 4) throw new Error('no header');
   const length = new DataView(packed.buffer, packed.byteOffset, packed.byteLength).getUint32(0);
   if (length > packed.length - 4) throw new Error('header cut short');
   const header = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(packed.subarray(4, 4 + length)));
-  const bytes = packed.slice(4 + length);
   if (typeof header?.text !== 'string') throw new Error('no text');
-  if (header.name === undefined) {
-    if (bytes.length > 0) throw new Error('a file without a name');
-    return { text: header.text, file: null };
-  }
-  if (typeof header.name !== 'string') throw new Error('not a name');
-  return { text: header.text, file: { name: safeName(header.name), bytes } };
+  const body = packed.subarray(4 + length);
+  let listed = header.files;
+  if (version === 2) listed = header.name === undefined ? [] : [{ name: header.name, size: body.length }];
+  if (!Array.isArray(listed) || listed.length > MOST_FILES) throw new Error('not a list of files');
+  let at = 0;
+  const files = listed.map((file) => {
+    if (typeof file?.name !== 'string') throw new Error('not a name');
+    if (!Number.isSafeInteger(file.size) || file.size < 0 || file.size > body.length - at) throw new Error('not a size');
+    at += file.size;
+    return { name: safeName(file.name), bytes: body.slice(at - file.size, at) };
+  });
+  if (at !== body.length) throw new Error('bytes of no file');
+  return { text: header.text, files };
 }
 
 // What the length of the header and the tag of AES-GCM add, then what the rest
@@ -51,8 +69,9 @@ const AROUND = 1024;
 
 // How long the request will be, for a page to refuse what is too large before
 // reading it. A file is only asked for its name and its size.
-export function requestSize({ text, file }) {
-  return Math.ceil((headerOf({ text, file }).length + (file?.size ?? 0) + ADDED) * 4 / 3) + AROUND;
+export function requestSize({ text, files }) {
+  const bytes = files.reduce((sum, file) => sum + file.size, headerOf({ text, files }).length);
+  return Math.ceil((bytes + ADDED) * 4 / 3) + AROUND;
 }
 
 // The largest content such a request can hold.
@@ -60,13 +79,13 @@ export function contentLimit(requestMax) {
   return Math.max(0, Math.floor((requestMax - AROUND) * 3 / 4) - ADDED);
 }
 
-// @param content {text, file}, file being {name, bytes} or null
+// @param content {text, files}, each file being {name, size, bytes}
 export async function seal(content, password) {
   const urlKey = crypto.getRandomValues(new Uint8Array(32));
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveKey(urlKey, password, salt, PBKDF2_ITERATIONS);
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: CONTEXT }, key, pack(content));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: contextOf(VERSION) }, key, pack(content));
   return {
     urlKey: b64encode(urlKey),
     payload: {
@@ -85,12 +104,12 @@ export async function seal(content, password) {
 export async function open(payload, urlKeyStr, password) {
   const key = await deriveKey(b64decode(urlKeyStr), password, b64decode(payload.salt), payload.iter);
   const plain = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: b64decode(payload.iv), additionalData: CONTEXT },
+    { name: 'AES-GCM', iv: b64decode(payload.iv), additionalData: contextOf(payload.v) },
     key,
     b64decode(payload.ct)
   );
   try {
-    return unpack(new Uint8Array(plain));
+    return unpack(new Uint8Array(plain), payload.v);
   } catch (err) {
     throw Object.assign(err, { code: 'damaged' });
   }
@@ -111,7 +130,10 @@ const LONGEST = 120;
 // A name fit to be shown and to save a file under: no folder, nothing invisible,
 // and its real extension in sight.
 export function safeName(name) {
-  let safe = name.normalize('NFC')
+  // Nobody reads further, and the patterns below take ages on a name of a million
+  // characters, which somebody could write to freeze the page.
+  const short = name.length > 2000 ? name.slice(0, 1000) + name.slice(-1000) : name;
+  let safe = short.normalize('NFC')
     .replace(UNSEEN, '')
     .replace(/[/\\:*?"<>|]/g, '_')
     // A long gap pushes the extension out of sight.

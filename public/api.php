@@ -61,7 +61,8 @@ if ($method === 'GET') {
     // told so while the secret is still there: serving it would destroy a
     // single-use one that nobody has read.
     $payload = json_decode($paste['payload'], true);
-    if (($payload['v'] ?? 1) > 1 && field($_GET, 'v') !== '2') {
+    $format = $payload['v'] ?? 1;
+    if ($format > 1 && (int) field($_GET, 'v') < $format) {
         json_error(409, 'outdated_page');
     }
 
@@ -135,8 +136,10 @@ if ($method === 'POST') {
         $user = current_user();
     }
 
-    $raw = file_get_contents('php://input', length: config()['max_size'] + 4096);
-    if (strlen($raw) > config()['max_size']) {
+    // The announced length too: past post_max_size, PHP hands over an empty body.
+    $max = max_size();
+    $raw = file_get_contents('php://input', length: $max + 4096);
+    if (strlen($raw) > $max || (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $max) {
         json_error(413, 'too_large');
     }
     $body = json_decode($raw, true);

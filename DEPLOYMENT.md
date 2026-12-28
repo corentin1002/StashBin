@@ -100,7 +100,7 @@ server {
     index index.php;
 
     # Above max_size, or nginx rejects large secrets by itself.
-    client_max_body_size 8m;
+    client_max_body_size 16m;
 
     location / {
         try_files $uri $uri/ =404;
@@ -129,10 +129,11 @@ certbot --nginx -d stash.example.com
 
 In both cases certbot obtains the certificate, adds the HTTPS half of the configuration and renews it from then on.
 
-StashBin never receives files the usual way: attached ones arrive encrypted, inside the request that creates the secret. PHP can therefore refuse all the others, which strangers would otherwise have it write to a temporary folder. In `php.ini`, unless another site on this server needs it:
+StashBin never receives files the usual way: attached ones arrive encrypted, inside the request that creates the secret. PHP can therefore refuse all the others, which strangers would otherwise have it write to a temporary folder, unless another site on this server needs them. It also has to accept requests as large as `max_size`, or its own limit applies. In `php.ini`:
 
 ```ini
 file_uploads = Off
+post_max_size = 16M
 ```
 
 ### 6. The purge

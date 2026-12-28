@@ -11,7 +11,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 ## ✨ Fonctionnalités
 
 - **Chiffrement de bout en bout** — le texte est chiffré dans le navigateur (AES-256-GCM) ; le serveur ne stocke que du chiffré et ne peut jamais lire les secrets.
-- **Un fichier joint** — un certificat, une clé, un document, avec ou sans texte. Son nom et son contenu sont chiffrés avec le texte : le serveur ne sait même pas qu'il y en a un. Un peu moins de 1,5 Mio par défaut.
+- **Des fichiers joints** — certificats, clés, documents, avec ou sans texte, jusqu'à 50 à la fois. Leurs noms et leur contenu sont chiffrés avec le texte : le serveur ne sait même pas qu'il y en a. Un peu plus de 10 Mio en tout par défaut (`max_size`), si PHP en accepte autant ; une page montre où en est l'envoi.
 - **Création authentifiée** — comptes utilisateurs gérés depuis l'interface ou en CLI ; sans compte, impossible de créer un secret. Désactivable d'une ligne (`'auth' => false`) pour une instance ouverte, quand l'accès est déjà restreint autrement.
 - **Lecture par lien** — la clé de déchiffrement voyage dans le fragment `#` de l'URL, jamais envoyé au serveur.
 - **Mot de passe optionnel** — mélangé à la clé lors de la dérivation (PBKDF2-SHA256, 600 000 itérations) ; sans lui, le lien seul ne suffit pas.
@@ -78,7 +78,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 632 tests, quelques minutes
+./tests/run.sh              # 639 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
@@ -87,13 +87,13 @@ Le lanceur démarre une instance neuve, joue les sept suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 167 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 135 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, nombre de lectures, suppression, codes d'erreur |
+| Unitaire | 168 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| API | 137 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, nombre de lectures, suppression, codes d'erreur |
 | Sécurité | 100 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Annuaire d'entreprise | 42 | Connexion depuis OpenLDAP et Active Directory (Samba), départs, pannes, homonymes |
 | Connexion unique | 24 | Connexion par Keycloak et par un fournisseur scénarisé, falsifications, départs, pannes |
-| Navigateur | 138 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 142 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
@@ -163,8 +163,8 @@ server {
     # Impératif : nginx limite les corps de requête à 1 Mio par défaut et
     # renvoie un 413 au-delà. Sans cette ligne, tout secret dépassant 1 Mio
     # serait rejeté avant d'atteindre PHP, alors que config.php en autorise
-    # 2 Mio. Gardez cette valeur au-dessus de `max_size`.
-    client_max_body_size 8m;
+    # 14 Mio. Gardez cette valeur au-dessus de `max_size`.
+    client_max_body_size 16m;
 
     location / {
         try_files $uri $uri/ =404;
@@ -237,7 +237,7 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `db` | `data/stashbin.sqlite` | Où sont stockés les secrets : un chemin pour SQLite, un tableau pour un serveur de base de données (voir plus bas) |
 | `auth` | `true` | Authentification exigée pour créer et supprimer |
 | `server_encryption` | `false` | Un programme peut-il envoyer un secret en clair, que le serveur chiffre (voir [API](#-api)) |
-| `max_size` | 2 Mio | Taille maximale du payload chiffré, texte et fichier compris : un fichier peut en occuper les trois quarts environ. L'augmenter suppose d'augmenter aussi `post_max_size` dans `php.ini` et `client_max_body_size` dans nginx, ainsi que `max_allowed_packet` avec MariaDB ou MySQL |
+| `max_size` | `'14M'` | Taille maximale du payload chiffré, texte et fichiers compris : ceux-ci peuvent en occuper les trois quarts environ, un peu plus de 10 Mio. Un nombre d'octets, ou `'14M'`. Si `post_max_size`, dans `php.ini`, est inférieur (il vaut `8M` par défaut, environ 6 Mio de fichiers), c'est lui qui s'applique, et le formulaire l'annonce. Augmenter la limite suppose d'augmenter aussi `post_max_size` dans `php.ini` et `client_max_body_size` dans nginx, ainsi que `max_allowed_packet` avec MariaDB ou MySQL |
 | `expirations` / `default_expiration` | 1 h → jamais, `1w` | Durées de vie proposées, à côté de la date et l'heure que le créateur peut choisir |
 | `trust_proxy` | `false` | Si `X-Forwarded-For` et `X-Forwarded-Proto` peuvent être crus. À activer **uniquement** derrière un proxy que vous contrôlez — et à activer là, sans quoi le cookie de session perd son drapeau `Secure` et chaque accès est journalisé comme venant du proxy |
 | `access_log_max` | `100` | Accès enregistrés par secret, au-delà desquels les suivants sont ignorés. Quiconque détient un lien peut faire écrire une ligne |
@@ -250,7 +250,7 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `default_locale` | `en` | Langue servie quand celle du navigateur n'est pas traduite |
 | `session_name` | `stashbin` | Nom du cookie de session, et début de celui des autres (`stashbin_lang`, `stashbin_theme`…) |
 
-Certains acceptent en plus une variable d'environnement, indispensable en conteneur où le fichier est monté en lecture seule : `STASHBIN_DB` pour le chemin de la base, `STASHBIN_AUTH` pour l'authentification, `STASHBIN_SERVER_ENCRYPTION` pour le chiffrement par le serveur, `STASHBIN_TRUST_PROXY` pour le proxy, `STASHBIN_LOCALE` pour la langue de repli, et `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` et `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP`, et `STASHBIN_SSO_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_LABEL`, `_GROUP`, `_ADMIN_GROUP`, `_GROUPS_CLAIM`, `_NAME`, `_CA` pour les connexions ci-dessous. La variable l'emporte sur le fichier quand elle est définie et non vide ; absente, elle ne change rien.
+Certains acceptent en plus une variable d'environnement, indispensable en conteneur où le fichier est monté en lecture seule : `STASHBIN_DB` pour le chemin de la base, `STASHBIN_AUTH` pour l'authentification, `STASHBIN_SERVER_ENCRYPTION` pour le chiffrement par le serveur, `STASHBIN_TRUST_PROXY` pour le proxy, `STASHBIN_LOCALE` pour la langue de repli, `STASHBIN_MAX_SIZE` pour la limite de taille, et `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` et `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP`, et `STASHBIN_SSO_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_LABEL`, `_GROUP`, `_ADMIN_GROUP`, `_GROUPS_CLAIM`, `_NAME`, `_CA` pour les connexions ci-dessous. La variable l'emporte sur le fichier quand elle est définie et non vide ; absente, elle ne change rien.
 
 ### Base de données
 
@@ -476,8 +476,8 @@ Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'imp
 - La clé AES est le PBKDF2-SHA256 de `K` suivi du mot de passe s'il y en a un, sur `salt`, `iter` fois, pour 32 octets. `pwd` vaut `1` quand il y a un mot de passe.
 - `ct` est le texte UTF-8 chiffré en AES-256-GCM, son étiquette de 16 octets à la fin.
 - `expire` est l'une des valeurs ci-dessus, ou `custom` avec `expires_at`, un horodatage Unix. `expire`, `burn` et `max_reads` peuvent être omis.
-- Avec `"v": 2`, qu'écrivent nos propres pages, un fichier peut accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "name": "rapport.pdf"}` en JSON UTF-8, puis les octets du fichier ; sans fichier, il n'y a pas de `name`. `stashbin:2` est donné à AES-GCM comme donnée additionnelle. Le payload contient ces six champs et aucun autre, `iv` en exactement 16 caractères et `salt` en 22.
-- Un programme qui lit demande `api.php?id=ID&v=2`. Sans `v=2`, un secret à ce format répond `409` et reste intact, pour qu'un programme incapable de le lire ne le consomme pas.
+- Avec `"v": 3`, qu'écrivent nos propres pages, des fichiers peuvent accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "files": [{"name": "rapport.pdf", "size": 1234}]}` en JSON UTF-8, puis les octets des fichiers à la suite ; sans fichier, `files` est vide. `stashbin:3` est donné à AES-GCM comme donnée additionnelle. Le payload contient ces six champs et aucun autre, `iv` en exactement 16 caractères et `salt` en 22. Les secrets créés auparavant peuvent avoir `"v": 2` : un fichier au plus, un en-tête `{"text": "…", "name": "rapport.pdf"}` sans `name` s'il n'y en a pas, et `stashbin:2`.
+- Un programme qui lit demande `api.php?id=ID&v=3`. Sans lui, un secret à ce format répond `409` et reste intact, pour qu'un programme incapable de le lire ne le consomme pas.
 - La réponse est un `201` avec `id` et `delete_token`. Le lien est `view.php?id=ID#K` : **`K` ne va jamais au serveur**.
 
 [`tests/vector.json`](tests/vector.json) est un exemple complet pour vérifier un client. Une erreur est un objet JSON dont `error` s'adresse aux humains, et dont `code` ne change jamais :
@@ -491,7 +491,7 @@ Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'imp
 | 401 | `bad_credentials`, `unauthorized` | Mauvais identifiant ou mot de passe ; rien n'a été envoyé |
 | 403 | `encryption_disabled` | `secret` a été envoyé, et `server_encryption` est désactivé |
 | 403 | `https_required` | L'appel a été fait en HTTP simple |
-| 409 | `outdated_page` | En lecture seulement : ce secret se demande avec `v=2` |
+| 409 | `outdated_page` | En lecture seulement : ce secret se demande avec le `v` de son format, ou un plus grand |
 | 413 | `too_large` | Au-delà de `max_size`, ou de 8 Kio avec `secret` |
 | 415 | `json_expected` | Il manque `Content-Type: application/json` |
 | 429 | `throttled` | Trop d'échecs de connexion, ou plusieurs appels à la fois avec un identifiant et un mot de passe. Les tokens n'ont pas cette limite |
@@ -565,7 +565,7 @@ data/               base SQLite (créée automatiquement ; inutilisée sur serve
 ## 🛡 Modèle de sécurité
 
 - Le serveur ne voit **jamais** le contenu en clair, la clé, ni le mot de passe optionnel. Une exception, désactivée par défaut : avec `server_encryption`, un programme peut lui confier un secret à chiffrer. Il n'en garde rien, mais il le voit.
-- **Un fichier joint n'est jamais analysé contre les virus** : le serveur ne peut pas le lire, et la page le dit à qui ouvre le lien. Il est rangé en base comme tout secret, jamais sous forme de fichier : rien de lui ne peut s'exécuter sur le serveur. Côté lecteur, son nom est débarrassé des dossiers, des caractères invisibles et de tout ce qui déguiserait son extension, il n'est proposé qu'en téléchargement, et l'avertissement est plus ferme pour les programmes et les documents à macros.
+- **Les fichiers joints ne sont jamais analysés contre les virus** : le serveur ne peut pas les lire, et la page le dit à qui ouvre le lien. Ils sont rangés en base comme tout secret, jamais sous forme de fichiers : rien d'eux ne peut s'exécuter sur le serveur. Côté lecteur, leurs noms sont débarrassés des dossiers, des caractères invisibles et de tout ce qui déguiserait une extension, ils ne sont proposés qu'en téléchargement, et l'avertissement est plus ferme pour les programmes et les documents à macros.
 - Créer un secret exige un compte ; lire n'exige que le lien (+ mot de passe éventuel).
 - Supprimer exige d'être connecté **et**, soit de posséder le jeton remis au créateur, soit d'être le propriétaire du secret. L'un ne vaut jamais l'autre : un lien de suppression qui fuit est inutilisable par un inconnu, et un inconnu connecté ne peut pas supprimer ce qui ne lui appartient pas. Ouvrir le lien de suppression ne supprime rien : il mène à une page avec un bouton, et le jeton voyage derrière le `#`, si bien que ni un aperçu de lien ni un journal d'accès ne s'en emparent.
 - Ces deux dernières règles tombent — et seulement elles — si l'exploitant met `'auth' => false` : c'est un choix explicite, jamais le défaut livré.

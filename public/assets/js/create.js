@@ -1,11 +1,12 @@
 // The creation page: encrypts, sends the ciphertext, shows the two links.
 import { nameReveal } from './common.js';
-import { contentLimit, requestSize, seal } from './bundle.js';
+import { MOST_FILES, contentLimit, requestSize, seal } from './content.js';
 import { canDecrypt } from './crypto.js';
 import { hide, setText, show } from './dom.js';
 import { humanBytes } from './files.js';
-import { request, t } from './i18n.js';
+import { t } from './i18n.js';
 import { offerLanguages } from './languages.js';
+import { upload } from './upload.js';
 
 const createForm = document.getElementById('create-form');
 const secret = document.getElementById('secret');
@@ -54,47 +55,73 @@ function syncExpiry() {
 }
 
 // Offered by the script, so that a page served with an older one never shows a
-// field whose file would be left out without a word.
+// field whose files would be left out without a word.
 const fileInput = document.getElementById('file');
+const fileAdd = document.getElementById('file-add');
 const maxSize = Number(fileInput.dataset.max);
 show('file-field');
 show('either');
 
-const chosenFile = () => fileInput.files[0] ?? null;
+// Kept here rather than in the field, which forgets the previous ones every time
+// it is used: files are often in several folders.
+let chosen = [];
 
-// Told as soon as it is picked, not once the rest is filled in.
-function syncFile() {
-  const file = chosenFile();
-  secret.required = file === null;
+const tooLarge = () => t('file_too_large', { max: humanBytes(contentLimit(maxSize)) });
+
+// Told as soon as they are picked, not once the rest is filled in.
+function syncFiles() {
+  secret.required = chosen.length === 0;
   secret.setCustomValidity('');
-  document.getElementById('file-remove').classList.toggle('hidden', file === null);
+  const total = chosen.reduce((sum, file) => sum + file.size, 0);
+  setText('file-limit', t(chosen.length === 0 ? 'file_limit' : 'file_used', {
+    used: humanBytes(total), max: humanBytes(contentLimit(maxSize)),
+  }));
+  document.getElementById('files').replaceChildren(...chosen.map((file, rank) => {
+    const row = document.getElementById('file-row').content.cloneNode(true);
+    const [name, remove] = [row.querySelector('.file-name'), row.querySelector('.file-remove')];
+    name.textContent = file.name;
+    row.querySelector('.file-size').textContent = humanBytes(file.size);
+    name.id = `file-name-${rank}`;
+    remove.id = `file-remove-${rank}`;
+    remove.setAttribute('aria-labelledby', `${remove.id} ${name.id}`);
+    remove.addEventListener('click', () => {
+      chosen = chosen.filter((other) => other !== file);
+      syncFiles();
+      syncLanguages();
+      // The button that had the keyboard is gone.
+      fileAdd.focus();
+    });
+    return row;
+  }));
   let problem = '';
-  if (file !== null && file.size === 0) problem = t('file_empty');
-  // Before reading it: a file of several gigabytes would freeze the page.
-  else if (file !== null && requestSize({ text: '', file }) > maxSize) problem = tooLarge();
+  const empty = chosen.find((file) => file.size === 0);
+  if (chosen.length > MOST_FILES) problem = t('file_too_many', { max: MOST_FILES });
+  else if (empty) problem = t('file_empty', { name: empty.name });
+  // Before reading them: several gigabytes would freeze the page.
+  else if (chosen.length > 0 && requestSize({ text: '', files: chosen }) > maxSize) problem = tooLarge();
   setText('file-error', problem);
   document.getElementById('file-error').classList.toggle('hidden', problem === '');
   return problem;
 }
 
-const tooLarge = () => t('file_too_large', { max: humanBytes(contentLimit(maxSize)) });
-
-async function readFile() {
-  const file = chosenFile();
-  if (file === null) return null;
-  let bytes;
-  try {
-    bytes = new Uint8Array(await file.arrayBuffer());
-  } catch {
-    // Moved, changed or deleted since it was picked, or a folder.
-    throw new Error(t('file_unreadable'));
+async function readFiles() {
+  const files = [];
+  for (const file of chosen) {
+    let bytes;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch {
+      // Moved, changed or deleted since it was picked, or a folder.
+      throw new Error(t('file_unreadable', { name: file.name }));
+    }
+    // Some browsers read what the file holds now, not when it was picked.
+    if (bytes.length === 0) throw new Error(t('file_empty', { name: file.name }));
+    files.push({ name: file.name, bytes, size: bytes.length });
   }
-  // Some browsers read what the file holds now, not when it was picked.
-  if (bytes.length === 0) throw new Error(t('file_empty'));
-  return { name: file.name, bytes, size: bytes.length };
+  return files;
 }
 
-const untouched = () => secret.value === '' && chosenFile() === null;
+const untouched = () => secret.value === '' && chosen.length === 0;
 
 // Still hidden once the links are shown: the fields are only emptied later.
 const syncLanguages = () => offerLanguages(untouched());
@@ -102,23 +129,23 @@ secret.addEventListener('input', syncLanguages);
 // The browser would only ask for the text, when a file does as well.
 secret.addEventListener('invalid', () => secret.setCustomValidity(t('need_one')));
 secret.addEventListener('input', () => secret.setCustomValidity(''));
+fileAdd.addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', () => {
-  syncFile();
-  syncLanguages();
-});
-document.getElementById('file-remove').addEventListener('click', () => {
+  const same = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+  for (const file of fileInput.files) {
+    if (!chosen.some((other) => same(file, other))) chosen.push(file);
+  }
+  // Emptied so that a file taken back can be picked again.
   fileInput.value = '';
-  syncFile();
+  syncFiles();
   syncLanguages();
-  fileInput.focus();
 });
-// Some browsers put a file back in place when the page is reloaded.
-syncFile();
+syncFiles();
 syncLanguages();
 
 // A reload empties the form, and a pull of the finger is enough on a phone.
 window.addEventListener('beforeunload', (ev) => {
-  if (!untouched() && !createForm.classList.contains('hidden')) ev.preventDefault();
+  if (!untouched() && document.getElementById('result').classList.contains('hidden')) ev.preventDefault();
 });
 
 expire.addEventListener('change', syncExpiry);
@@ -128,17 +155,41 @@ const syncReads = () => document.getElementById('reads-help').classList.toggle('
 reads.addEventListener('change', syncReads);
 syncReads();
 
+// The page shown while files are on their way, in place of the form.
+const bar = document.getElementById('sending-bar');
+
+function startSending() {
+  setText('sending-step', t('encrypting'));
+  // Without a value, the bar moves without saying how far it is.
+  bar.removeAttribute('value');
+  createForm.classList.add('hidden');
+  show('sending');
+  document.getElementById('sending').focus();
+}
+
+function sent(share) {
+  const percent = Math.floor(share * 100);
+  if (percent < 100) bar.value = percent;
+  // All of it has left: the server still has to put it away.
+  else bar.removeAttribute('value');
+  // By tens: it is read aloud every time it changes.
+  const step = percent < 100 ? t('sending', { percent: percent - (percent % 10) }) : t('storing');
+  if (document.getElementById('sending-step').textContent !== step) setText('sending-step', step);
+}
+
 createForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   hide('create-error');
-  if (syncFile() !== '') {
-    fileInput.focus();
+  if (syncFiles() !== '') {
+    fileAdd.focus();
     return;
   }
   const btn = document.getElementById('submit-btn');
   const label = btn.textContent;
   btn.disabled = true;
   btn.textContent = t('encrypting');
+  // A text leaves at once; files may take minutes.
+  if (chosen.length > 0) startSending();
   try {
     // The instant is read before anything is encrypted: a date already past
     // is the visitor's mistake to fix, not work to throw away afterwards.
@@ -155,24 +206,20 @@ createForm.addEventListener('submit', async (ev) => {
 
     if (!canDecrypt()) throw new Error(t('insecure_context'));
 
-    const content = { text: secret.value, file: await readFile() };
+    const content = { text: secret.value, files: await readFiles() };
     if (requestSize(content) > maxSize) throw new Error(tooLarge());
     const password = document.getElementById('password').value;
     const { urlKey, payload } = await seal(content, password);
 
-    const data = await request('api.php', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content,
-      },
-      body: JSON.stringify({
-        payload,
-        expire: expire.value,
-        expires_at: expiresAt,
-        max_reads: reads.value === '' ? null : Number(reads.value),
-      }),
-    });
+    const data = await upload('api.php', {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content,
+    }, JSON.stringify({
+      payload,
+      expire: expire.value,
+      expires_at: expiresAt,
+      max_reads: reads.value === '' ? null : Number(reads.value),
+    }), sent);
 
     const base = new URL('view.php', window.location.href);
     document.getElementById('share-link').value =
@@ -181,6 +228,7 @@ createForm.addEventListener('submit', async (ev) => {
       new URL('delete.php', window.location.href).href +
       '?id=' + data.id + '#' + data.delete_token;
 
+    hide('sending');
     createForm.classList.add('hidden');
     show('result');
     // What was being used is gone from the page: without this the keyboard
@@ -190,6 +238,12 @@ createForm.addEventListener('submit', async (ev) => {
     const expired = err.code === 'unauthorized' || err.code === 'bad_csrf';
     setText('create-error', expired ? t('session_expired') : t('create_failed', { error: err.message }));
     show('create-error');
+    if (!document.getElementById('sending').classList.contains('hidden')) {
+      hide('sending');
+      createForm.classList.remove('hidden');
+      btn.disabled = false;
+      btn.focus();
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = label;
@@ -198,8 +252,8 @@ createForm.addEventListener('submit', async (ev) => {
 
 document.getElementById('new-paste').addEventListener('click', () => {
   secret.value = '';
-  fileInput.value = '';
-  syncFile();
+  chosen = [];
+  syncFiles();
   syncLanguages();
   // Emptied and hidden again: the next password starts under the same
   // protection as the first, whatever the previous one was revealed as.

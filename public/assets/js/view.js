@@ -1,7 +1,7 @@
 // The reading page: fetches the ciphertext and decrypts it with the key the
 // address carries after its "#".
 import './common.js';
-import { isRisky, open } from './bundle.js';
+import { isRisky, open } from './content.js';
 import { canDecrypt, decryptPayload, isLinkKey } from './crypto.js';
 import { hide, setText, show } from './dom.js';
 import { humanBytes, saveFile } from './files.js';
@@ -14,34 +14,44 @@ const urlKey = window.location.hash.slice(1);
 
 // The first format held a text and nothing else. Programs still write it.
 async function openPayload(payload, password) {
-  if (payload.v === 2) return open(payload, urlKey, password);
-  return { text: await decryptPayload(payload, urlKey, password), file: null };
+  if (payload.v > 1) return open(payload, urlKey, password);
+  return { text: await decryptPayload(payload, urlKey, password), files: [] };
 }
 
-function showFile(file) {
-  setText('file-name', file.name);
-  setText('file-size', humanBytes(file.bytes.length));
-  document.getElementById('file-risky').classList.toggle('hidden', !isRisky(file.name));
-  document.getElementById('file-save').onclick = () => saveFile(file);
-  // One filled button a page: the file is what cannot be had by selecting it.
-  document.querySelector('[data-copy="secret-text"]').classList.add('quiet');
+function showFiles(files) {
+  setText('file-heading', files.length === 1 ? t('file_one') : t('file_many', { count: files.length }));
+  document.getElementById('files').replaceChildren(...files.map((file, rank) => {
+    const row = document.getElementById('file-row').content.cloneNode(true);
+    const [name, save] = [row.querySelector('.file-name'), row.querySelector('.file-save')];
+    name.textContent = file.name;
+    row.querySelector('.file-size').textContent = humanBytes(file.bytes.length);
+    row.querySelector('.file-risky').classList.toggle('hidden', !isRisky(file.name));
+    name.id = `file-name-${rank}`;
+    save.id = `file-save-${rank}`;
+    save.setAttribute('aria-labelledby', `${save.id} ${name.id}`);
+    save.classList.toggle('quiet', files.length > 1);
+    save.addEventListener('click', () => saveFile(file));
+    return row;
+  }));
+  // One filled button a page: a file is what cannot be had by selecting it.
+  document.querySelector('[data-copy="secret-text"]').classList.toggle('quiet', files.length === 1);
   show('file-content');
 }
 
 async function fetchAndDecrypt() {
   setText('status', t('decrypting'));
   document.getElementById('status').className = '';
-  const data = await request('api.php?id=' + encodeURIComponent(id) + '&v=2');
+  const data = await request('api.php?id=' + encodeURIComponent(id) + '&v=3');
   const payload = data.payload;
 
   const tryDecrypt = async (password) => {
-    const { text, file } = await openPayload(payload, password);
+    const { text, files } = await openPayload(payload, password);
     hide('status');
     hide('password-prompt');
     setText('secret-text', text);
     // A program may have encrypted nothing at all: an empty frame says so.
-    if (text === '' && file !== null) hide('text-content');
-    if (file !== null) showFile(file);
+    if (text === '' && files.length > 0) hide('text-content');
+    if (files.length > 0) showFiles(files);
     if (data.burn) show('burned-notice');
     if (data.left > 0) {
       setText('left-notice', data.left === 1 ? t('left_one') : t('left_many', { count: data.left }));

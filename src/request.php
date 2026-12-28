@@ -161,3 +161,19 @@ function clean_agent(string $agent): ?string
     preg_match('/^.{0,200}/us', trim($agent), $m);
     return $m[0] === '' ? null : $m[0];
 }
+
+// "8M" as a number of bytes; 0 means no limit, as it does to PHP.
+function ini_bytes(string $value): int
+{
+    $unit = ['k' => 1024, 'm' => 1024 ** 2, 'g' => 1024 ** 3][strtolower(substr(trim($value), -1))] ?? 1;
+    return (int) $value * $unit;
+}
+
+// How large a request may be: the setting, or what PHP itself accepts when that is
+// less, so that a page never offers what would then be refused.
+function max_size(): int
+{
+    $post = ini_bytes((string) ini_get('post_max_size'));
+    $set = ini_bytes((string) config()['max_size']);
+    return $post > 0 ? min($set, $post) : $set;
+}

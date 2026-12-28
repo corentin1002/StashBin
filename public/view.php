@@ -52,15 +52,16 @@ theme_headers();
       </div>
     </div>
     <div id="file-content" class="card stack hidden">
-      <div>
-        <h2><?= e(t('view.file_heading')) ?></h2>
-        <p><strong id="file-name" dir="ltr"></strong> <span class="muted" id="file-size"></span></p>
-      </div>
+      <h2 id="file-heading"></h2>
       <p class="muted"><?= e(t('view.file_unchecked')) ?></p>
-      <p class="error hidden" id="file-risky"><?= e(t('view.file_risky')) ?></p>
-      <div class="actions">
-        <button type="button" id="file-save" class="wide"><?= e(t('view.file_save')) ?></button>
-      </div>
+      <ul id="files" class="files" aria-labelledby="file-heading"></ul>
+      <template id="file-row">
+        <li>
+          <span><strong class="file-name" dir="ltr"></strong> <span class="muted file-size"></span></span>
+          <button type="button" class="file-save"><?= e(t('view.file_save')) ?></button>
+          <p class="error hidden file-risky"><?= e(t('view.file_risky')) ?></p>
+        </li>
+      </template>
     </div>
   </section>
 

@@ -39,14 +39,14 @@ function valid_payload(array $payload): bool
     }
     // What our pages write, to the letter: a field of its own would be a way to
     // tell the server something about a content it must know nothing of.
-    if ($payload['v'] === 2 && (count($payload) !== 6
+    if ($payload['v'] >= 2 && (count($payload) !== 6
         || preg_match('/^[A-Za-z0-9_-]{16}$/D', $payload['iv']) !== 1
         || preg_match('/^[A-Za-z0-9_-]{22}$/D', $payload['salt']) !== 1
         || strlen($payload['ct']) < 28
         || strspn($payload['ct'], 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_') !== strlen($payload['ct']))) {
         return false;
     }
-    return in_array($payload['v'], [1, 2], true)
+    return in_array($payload['v'], [1, 2, 3], true)
         && is_int($payload['iter']) && $payload['iter'] >= 1 && $payload['iter'] <= 10_000_000
         && in_array($payload['pwd'], [0, 1, true, false], true);
 }

@@ -58,7 +58,7 @@ a { color: var(--accent); }
 
 /* --- Forms ---------------------------------------------------------------- */
 
-label { display: block; font-size: 0.9rem; font-weight: 600; }
+label, .label { display: block; font-size: 0.9rem; font-weight: 600; }
 
 textarea, input[type="text"], input[type="email"], input[type="password"], input[type="date"], input[type="time"], input[type="file"], select {
   display: block;
@@ -186,8 +186,17 @@ pre {
 }
 #sso { white-space: normal; text-align: center; }
 
-/* As long as its author liked, and in one word. */
-#file-name { overflow-wrap: anywhere; }
+/* Files, one to a line. A name is as long as its author liked, and in one word. */
+.files { list-style: none; margin: 0; padding: 0; }
+.files li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.6rem 0; border-top: 1px solid var(--border); }
+.files li > span { flex: 1 1 12rem; min-width: 0; }
+.files .error { flex-basis: 100%; margin: 0; }
+.file-name { overflow-wrap: anywhere; }
+#file-field { display: grid; justify-items: start; gap: 0.4rem; }
+#file-field.hidden { display: none; }
+#file-field .files { width: 100%; }
+
+progress { width: 100%; height: 0.6rem; accent-color: var(--accent); }
 
 /* Focused by the script so that the page is read on from there, not to be used. */
 [tabindex="-1"]:focus { outline: none; }
