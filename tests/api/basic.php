@@ -107,13 +107,26 @@ $client = static fn (array $arguments, string $secret, array $env = []): array =
     'STASHBIN_PASS' => $pass,
 ]);
 
-// The other direction, on the very same vector, is in browser/crypto.mjs.
-test('the client encrypts exactly as the browser does', function () {
+$bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
+
+// What a reader holding the key gets out of a payload: the header, then the bytes.
+$opened = static function (array $payload, string $urlKey, string $password = '') use ($bytes): array {
+    $key = hash_pbkdf2('sha256', $bytes($urlKey) . $password, $bytes($payload['salt']), $payload['iter'], 32, true);
+    $sealed = $bytes($payload['ct']);
+    $plain = (string) openssl_decrypt(
+        substr($sealed, 0, -16), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $bytes($payload['iv']), substr($sealed, -16), 'stashbin:3'
+    );
+    $length = unpack('N', $plain)[1];
+    return [json_decode(substr($plain, 4, $length), true), substr($plain, 4 + $length)];
+};
+
+// The other direction, on the very same vector, is in browser/attachment.mjs.
+test('the client encrypts exactly as the browser does', function () use ($bytes) {
     require_once ROOT . '/clients/stash.php';
-    $vector = json_decode((string) file_get_contents(ROOT . '/tests/vector.json'), true);
-    $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
+    $vector = json_decode((string) file_get_contents(ROOT . '/tests/vector-files.json'), true);
     assert_eq($vector['payload'], encrypt(
         $vector['text'],
+        array_map(static fn (array $file): array => ['name' => $file['name'], 'bytes' => base64_decode($file['base64'])], $vector['files']),
         $vector['password'],
         $bytes($vector['urlKey']),
         $bytes($vector['payload']['salt']),
@@ -121,7 +134,43 @@ test('the client encrypts exactly as the browser does', function () {
     ), 'same bytes for the same random values');
 });
 
-test('the client prints a working link, and never sends the key', function () use ($client, $http) {
+test('the client attaches files, with or without a text, and tells the server nothing of them', function () use ($client, $http, $opened) {
+    $dir = sys_get_temp_dir() . '/stashbin-client-' . getmypid();
+    mkdir($dir);
+    file_put_contents("$dir/été.txt", 'first');
+    file_put_contents("$dir/b.bin", "\0\xff\r\n");
+    file_put_contents("$dir/empty", '');
+    // The largest a page would take, within the memory PHP gives by default.
+    file_put_contents("$dir/large", str_repeat('x', 10 * 1024 ** 2));
+
+    $sent = static function (array $files, string $text) use ($client, $http, $opened, $dir): array {
+        [$code, $printed] = $client(array_map(static fn (string $f): string => "--file=$dir/$f", $files), $text);
+        assert_eq(0, $code, $printed);
+        assert_eq(1, preg_match('/id=([\w-]+)#([\w-]+)/', $printed, $m), $printed);
+        $payload = $http->get("/api.php?id=$m[1]&v=3")->json()['payload'];
+        assert_eq(['v', 'iv', 'salt', 'iter', 'pwd', 'ct'], array_keys($payload), 'no field that would tell');
+        return $opened($payload, $m[2]);
+    };
+    assert_eq(
+        [['text' => 'a word', 'files' => [['name' => 'été.txt', 'size' => 5], ['name' => 'b.bin', 'size' => 4]]], "first\0\xff\r\n"],
+        $sent(['été.txt', 'b.bin'], 'a word'),
+        'under their own names, without the folder'
+    );
+    assert_eq([['text' => 'a word', 'files' => []], ''], $sent([], 'a word'), 'the same format without any');
+    [$header, $content] = $sent(['large'], '');
+    assert_eq(['', 10 * 1024 ** 2], [$header['text'], strlen($content)], 'ten megabytes, and no text');
+
+    foreach (['Could not read' => ["--file=$dir/missing"], 'Could not read the file' => ["--file=$dir"], 'is empty' => ["--file=$dir/empty"],
+        '50 at most' => array_fill(0, 51, "--file=$dir/b.bin")] as $reason => $arguments) {
+        [$code, $printed] = $client($arguments, 'x');
+        assert_eq(1, $code, "$reason: exit code");
+        assert_contains($reason, $printed, 'the reason');
+    }
+    array_map('unlink', glob("$dir/*"));
+    rmdir($dir);
+});
+
+test('the client prints a working link, and never sends the key', function () use ($client, $http, $opened) {
     [$code, $printed] = $client(['--expire=1d', '--burn', '--json'], "s3cret\n", ['STASHBIN_SECRET_PASS' => 'shared']);
     assert_eq(0, $code, $printed);
     $links = json_decode($printed, true);
@@ -134,16 +183,11 @@ test('the client prints a working link, and never sends the key', function () us
     assert_not_contains($urlKey, json_encode($row), 'the key is not in the database');
     assert_true(abs($row['expires'] - time() - 86400) < 30, 'the lifetime asked for');
 
-    $answer = $http->get("/api.php?id=$id")->json();
+    $answer = $http->get("/api.php?id=$id&v=3")->json();
     assert_eq(true, $answer['burn'], 'single use');
     $payload = $answer['payload'];
     assert_eq(1, $payload['pwd'], 'the reader will be asked for the password');
-    $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
-    $key = hash_pbkdf2('sha256', $bytes($urlKey) . 'shared', $bytes($payload['salt']), $payload['iter'], 32, true);
-    $sealed = $bytes($payload['ct']);
-    assert_eq("s3cret\n", openssl_decrypt(
-        substr($sealed, 0, -16), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $bytes($payload['iv']), substr($sealed, -16)
-    ), 'the text, to the byte');
+    assert_eq("s3cret\n", $opened($payload, $urlKey, 'shared')[0]['text'], 'the text, to the byte');
 });
 
 test('the client can allow a number of reads', function () use ($client, $http) {
@@ -156,7 +200,7 @@ test('the client can allow a number of reads', function () use ($client, $http) 
     }
 });
 
-test('the client can encrypt without sending, for curl to send', function () use ($program, $user, $pass) {
+test('the client can encrypt without sending, for curl to send', function () use ($program, $user, $pass, $opened) {
     // No address: nothing can have been sent.
     $process = proc_open(
         [PHP_BINARY, ROOT . '/clients/stash.php', '--encrypt', '--burn', '--expire=1h'],
@@ -175,14 +219,7 @@ test('the client can encrypt without sending, for curl to send', function () use
     assert_eq(0, $body['payload']['pwd'], 'no password: the reader must not be asked for one');
     assert_eq([true, '1h'], [$body['burn'], $body['expire']], 'the options');
     assert_eq(201, $program($user, $pass, [], $body)->status, 'accepted as it is');
-
-    $payload = $body['payload'];
-    $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
-    $aes = hash_pbkdf2('sha256', $bytes($urlKey), $bytes($payload['salt']), $payload['iter'], 32, true);
-    $sealed = $bytes($payload['ct']);
-    assert_eq('s3cret', openssl_decrypt(
-        substr($sealed, 0, -16), 'aes-256-gcm', $aes, OPENSSL_RAW_DATA, $bytes($payload['iv']), substr($sealed, -16)
-    ), 'and the key opens it');
+    assert_eq('s3cret', $opened($body['payload'], $urlKey)[0]['text'], 'and the key opens it');
 });
 
 test('the client says why it failed, and fails', function () use ($client, $forgive) {

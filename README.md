@@ -78,7 +78,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 639 tests, a few minutes
+./tests/run.sh              # 641 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -88,12 +88,12 @@ The runner starts a fresh instance, plays the seven suites and tears everything 
 | Suite | Tests | Scope |
 |---|--:|---|
 | Unit | 168 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 137 | Business rules over HTTP: storage, authentication, validation, lifetimes, number of reads, deletion, error codes |
+| API | 138 | Business rules over HTTP: storage, authentication, validation, lifetimes, number of reads, deletion, error codes |
 | Security | 100 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Company directory | 42 | Signing in from OpenLDAP and Active Directory (Samba), leaving, breakdowns, namesakes |
 | Single sign-on | 24 | Signing in through Keycloak and a scripted provider, tampering, leaving, breakdowns |
-| Browser | 142 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 143 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
@@ -417,6 +417,12 @@ printf %s "$password" | php stash.php --expire=1d --burn
 # https://stash.example.com/view.php?id=…#…
 ```
 
+Files are attached with `--file`, repeated for each one; there may then be no text. They are encrypted on your machine, names included:
+
+```bash
+php stash.php --file=certificate.p12 --file=notes.pdf --reads=3 < /dev/null
+```
+
 `--json` prints the deletion link as well, and the variable `STASHBIN_SECRET_PASS` sets a password the reader must type.
 
 ### With curl alone
@@ -441,7 +447,7 @@ curl -X POST https://stash.example.com/api.php \
 
 The answer is a `201`, and `link` is what to send. Creating is always a `POST`: `curl` does it by itself as soon as there is a `-d`, other tools have to be told. A `GET` reads a secret, and answers `invalid_id` without one.
 
-This has to be allowed first, with `'server_encryption' => true` in `config.php`, because **the server then sees the secret go by**. It encrypts it at once and keeps no trace of it: neither the text nor the key is written to the database, a log or a file. But whoever controls the server could read it on its way, which is not true of any other secret. The request is limited to 8 KiB: a larger one is refused, but PHP may already have put it in a temporary file, erased straight away. Behind a proxy, `link` is only right if the proxy passes the `Host` header. To send a file, or keep the secret out of the list of running commands: `jq -Rs '{secret: .}' file | curl … -d @-`.
+This has to be allowed first, with `'server_encryption' => true` in `config.php`, because **the server then sees the secret go by**. It encrypts it at once and keeps no trace of it: neither the text nor the key is written to the database, a log or a file. But whoever controls the server could read it on its way, which is not true of any other secret. The request is limited to 8 KiB: a larger one is refused, but PHP may already have put it in a temporary file, erased straight away. Behind a proxy, `link` is only right if the proxy passes the `Host` header. Attached files cannot go that way: use `stash.php`. To send the text a file holds, or keep the secret out of the list of running commands: `jq -Rs '{secret: .}' file | curl … -d @-`.
 
 ### Encrypting it yourself
 
@@ -462,7 +468,7 @@ curl -X POST https://stash.example.com/api.php \
 echo "https://stash.example.com/view.php?id=ID#$(cat key.txt)"
 ```
 
-This is what `secret.json` holds, and what a client in any language has to produce:
+This is the simplest request a client in any language can produce. `stash.php` writes the format that can carry files, described further down (`"v": 3`), whether there are any or not, so that the server cannot tell:
 
 ```json
 {
@@ -476,11 +482,11 @@ This is what `secret.json` holds, and what a client in any language has to produ
 - The AES key is PBKDF2-SHA256 of `K` followed by the password if there is one, over `salt`, `iter` times, for 32 bytes. `pwd` is `1` when there is a password.
 - `ct` is the UTF-8 text encrypted with AES-256-GCM, its 16-byte tag at the end.
 - `expire` is one of the values above, or `custom` with `expires_at`, a Unix timestamp. `expire`, `burn` and `max_reads` may be left out.
-- With `"v": 3`, which our own pages write, files can come along. What is encrypted is then four bytes for the length of a header, big-endian, the header, `{"text": "…", "files": [{"name": "report.pdf", "size": 1234}]}` in UTF-8 JSON, and the bytes of the files one after the other; without any, `files` is empty. `stashbin:3` is given to AES-GCM as additional data. The payload holds these six fields and no other, `iv` in exactly 16 characters and `salt` in 22. Secrets created before that may have `"v": 2`: one file at most, a header `{"text": "…", "name": "report.pdf"}` without `name` when there is none, and `stashbin:2`.
+- With `"v": 3`, which our own pages and `stash.php` write, files can come along. What is encrypted is then four bytes for the length of a header, big-endian, the header, `{"text": "…", "files": [{"name": "report.pdf", "size": 1234}]}` in UTF-8 JSON, and the bytes of the files one after the other; without any, `files` is empty. `stashbin:3` is given to AES-GCM as additional data. The payload holds these six fields and no other, `iv` in exactly 16 characters and `salt` in 22. Secrets created before that may have `"v": 2`: one file at most, a header `{"text": "…", "name": "report.pdf"}` without `name` when there is none, and `stashbin:2`.
 - A program that reads asks for `api.php?id=ID&v=3`. Without it, a secret of that format answers `409` and is left untouched, so that a program unable to read it does not use it up.
 - The answer is a `201` with `id` and `delete_token`. The link is `view.php?id=ID#K`: **`K` never goes to the server**.
 
-[`tests/vector.json`](tests/vector.json) is a worked example to check a client against. An error is a JSON object whose `error` is meant for people, and whose `code` never changes:
+[`tests/vector.json`](tests/vector.json) is a worked example to check a client against, and [`tests/vector-files.json`](tests/vector-files.json) another with files. An error is a JSON object whose `error` is meant for people, and whose `code` never changes:
 
 | Status | `code` | Meaning |
 |---|---|---|

@@ -4,11 +4,13 @@
 //
 //   export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_…
 //   printf %s "$secret" | php stash.php [--expire=1d] [--burn] [--reads=3] [--json]
+//   php stash.php --file=report.pdf [--file=key.pem] < /dev/null
 //   printf %s "$secret" | php stash.php --encrypt [--expire=1d] [--burn] [--reads=3] > secret.json
 //
 //   --expire=KEY   1h, 1d, 1w, 1m or never (the instance decides otherwise)
 //   --burn         destroyed as soon as it is read
 //   --reads=N      destroyed at the Nth reading, from 1 to 100
+//   --file=PATH    attaches this file, up to 50 of them; the text may then be empty
 //   --json         prints {"link", "delete_link"} rather than the link alone
 //   --encrypt      sends nothing: prints the request for curl to send, and on
 //                  the error output the key, which goes after the # of the link
@@ -19,8 +21,9 @@
 // Passwords come from the environment because any user of the machine can read
 // the arguments of a command.
 //
-// The secret is encrypted here: the server never receives it, nor the key. This
-// file stands on its own, so that it can be copied anywhere PHP is.
+// The secret is encrypted here, files and their names included: the server never
+// receives them, nor the key. This file stands on its own, so that it can be
+// copied anywhere PHP is.
 declare(strict_types=1);
 
 const ITERATIONS = 600000;
@@ -30,23 +33,50 @@ function base64url(string $bytes): string
     return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
 }
 
-// What encryptText() does in public/assets/js/crypto.js. The three random values
-// are arguments only so that a test can check the result byte for byte.
-function encrypt(string $text, string $password, string $urlKey, string $salt, string $iv): array
+// What seal() does in public/assets/js/content.js: a header with the text and the
+// list of files, then their bytes. Always, even without a file: another format for
+// those would tell the server which secrets hold one. The three random values are
+// arguments only so that a test can check the result byte for byte.
+//
+// @param list<array{name:string,bytes:string}> $files
+function encrypt(string $text, array $files, string $password, string $urlKey, string $salt, string $iv): array
 {
+    $list = array_map(static fn (array $file): array => ['name' => $file['name'], 'size' => strlen($file['bytes'])], $files);
+    $header = json_encode(['text' => $text, 'files' => $list], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $content = pack('N', strlen($header)) . $header . implode('', array_column($files, 'bytes'));
+
     $key = hash_pbkdf2('sha256', $urlKey . $password, $salt, ITERATIONS, 32, true);
-    $ciphertext = openssl_encrypt($text, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
+    $ciphertext = openssl_encrypt($content, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, 'stashbin:3');
     if ($ciphertext === false) {
         throw new RuntimeException('OpenSSL could not encrypt.');
     }
     return [
-        'v' => 1,
+        'v' => 3,
         'iv' => base64url($iv),
         'salt' => base64url($salt),
         'iter' => ITERATIONS,
         'pwd' => $password === '' ? 0 : 1,
         'ct' => base64url($ciphertext . $tag),
     ];
+}
+
+// @return array{name:string,bytes:string}
+function attach(string $path): array
+{
+    $bytes = is_file($path) ? @file_get_contents($path) : false;
+    if ($bytes === false) {
+        throw new RuntimeException("Could not read the file: $path");
+    }
+    if ($bytes === '') {
+        throw new RuntimeException("This file is empty: $path");
+    }
+    // Not basename(), which loses accents where the locale has none.
+    $parts = explode('/', str_replace(DIRECTORY_SEPARATOR, '/', $path));
+    $name = end($parts);
+    if (!preg_match('//u', $name)) {
+        throw new RuntimeException("The name of this file is not UTF-8: $path");
+    }
+    return ['name' => $name, 'bytes' => $bytes];
 }
 
 // @return array{int,array} status, and the decoded answer
@@ -62,7 +92,7 @@ function send(string $url, string $authorization, array $body): array
         'ignore_errors' => true,
         // What identifies us is for this address, not for wherever it might point.
         'follow_location' => 0,
-        'timeout' => 30,
+        'timeout' => 120,
     ]]));
     if ($stream === false) {
         throw new RuntimeException("Could not reach $url.");
@@ -74,7 +104,7 @@ function send(string $url, string $authorization, array $body): array
 
 function main(array $arguments): int
 {
-    $body = [];
+    $body = $paths = [];
     $json = $encryptOnly = false;
     foreach ($arguments as $argument) {
         if ($argument === '--burn') {
@@ -85,6 +115,8 @@ function main(array $arguments): int
             $json = true;
         } elseif ($argument === '--encrypt') {
             $encryptOnly = true;
+        } elseif (str_starts_with($argument, '--file=')) {
+            $paths[] = substr($argument, strlen('--file='));
         } elseif (str_starts_with($argument, '--expire=')) {
             $body['expire'] = substr($argument, strlen('--expire='));
         } else {
@@ -98,13 +130,18 @@ function main(array $arguments): int
         throw new RuntimeException('STASHBIN_URL must be an https:// address: a password is sent there.');
     }
 
-    $text = (string) stream_get_contents(STDIN);
-    if ($text === '' || !preg_match('//u', $text)) {
+    if (count($paths) > 50) {
+        throw new RuntimeException('Too many files: 50 at most.');
+    }
+    $files = array_map('attach', $paths);
+    // At a keyboard, nobody would know that a text is being waited for.
+    $text = $files !== [] && stream_isatty(STDIN) ? '' : (string) stream_get_contents(STDIN);
+    if (($text === '' && $files === []) || !preg_match('//u', $text)) {
         throw new RuntimeException('The secret is read from standard input, as UTF-8 text.');
     }
 
     $urlKey = random_bytes(32);
-    $body['payload'] = encrypt($text, (string) getenv('STASHBIN_SECRET_PASS'), $urlKey, random_bytes(16), random_bytes(12));
+    $body['payload'] = encrypt($text, $files, (string) getenv('STASHBIN_SECRET_PASS'), $urlKey, random_bytes(16), random_bytes(12));
     if ($encryptOnly) {
         echo json_encode($body, JSON_THROW_ON_ERROR), "\n";
         fwrite(STDERR, base64url($urlKey) . "\n");

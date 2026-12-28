@@ -318,6 +318,32 @@ await test('several files are picked in several goes, and each is saved under it
   await p.close();
 });
 
+await test('what a program encrypted and sent opens in the browser, files included', async () => {
+  // tests/api/basic.php checks that clients/stash.php produces this very vector.
+  const vector = JSON.parse(readFileSync('/app/tests/vector-files.json', 'utf8'));
+  await page.goto(`${BASE}/index.php`);
+  const link = await page.evaluate(async ({ payload, urlKey }) => {
+    const res = await fetch('api.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
+      body: JSON.stringify({ payload, expire: '1h' }),
+    });
+    return `${new URL('view.php', location.href).href}?id=${(await res.json()).id}#${urlKey}`;
+  }, vector);
+  const p = await context.newPage();
+  await p.goto(link);
+  await p.waitForSelector('#password-prompt:not(.hidden)');
+  await p.fill('#paste-password', vector.password);
+  await p.click('#password-form button[type="submit"]');
+  await p.waitForSelector('#content:not(.hidden)');
+  assertEq(vector.text, await p.textContent('#secret-text'), 'the text');
+  for (const [rank, { name, base64 }] of vector.files.entries()) {
+    const got = await download(p, rank);
+    assertEq(`${name} ${base64}`, `${got.name} ${got.bytes.toString('base64')}`, name);
+  }
+  await p.close();
+});
+
 await test('too many files are refused as soon as they are picked', async () => {
   await page.goto(`${BASE}/index.php`);
   await page.setInputFiles('#file', Array.from({ length: 51 }, (_, i) => ({ name: `${i}`, mimeType: '', buffer: Buffer.from('1') })));

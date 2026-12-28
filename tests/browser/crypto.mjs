@@ -54,7 +54,7 @@ for (const [label, text] of [
 }
 
 await test('decrypts what clients/stash.php produces', async () => {
-  // tests/api/basic.php checks that the client produces this very vector.
+  // tests/api/encryption.php checks that the server produces this very vector.
   const vector = JSON.parse(readFileSync('/app/tests/vector.json', 'utf8'));
   const out = await lab.evaluate((v) => decryptPayload(v.payload, v.urlKey, v.password), vector);
   assertEq(vector.text, out, 'text returned unchanged');
