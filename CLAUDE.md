@@ -30,7 +30,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 641 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 642 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --version 8.1       # la plus ancienne version prise en charge
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB (ou mysql, postgresql)

@@ -31,6 +31,8 @@ return [
     'create.reads_label'         => 'Number of reads',
     'create.reads_unlimited'     => 'No limit',
     'create.reads_one'           => 'Only 1',
+    'create.reads_custom'        => 'Specific number…',
+    'create.reads_custom_label'  => 'Number of reads, from 1 to 100',
     'create.reads_help'          => 'The secret is destroyed at the last read. Opening the link yourself counts as one.',
     'create.password_label'      => 'Password (optional)',
     'create.password_placeholder' => 'Extra protection',

@@ -60,7 +60,7 @@ a { color: var(--accent); }
 
 label, .label { display: block; font-size: 0.9rem; font-weight: 600; }
 
-textarea, input[type="text"], input[type="email"], input[type="password"], input[type="date"], input[type="time"], input[type="file"], select {
+textarea, input[type="text"], input[type="email"], input[type="password"], input[type="date"], input[type="time"], input[type="number"], input[type="file"], select {
   display: block;
   width: 100%;
   min-height: 2.6rem;

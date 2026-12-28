@@ -151,7 +151,19 @@ window.addEventListener('beforeunload', (ev) => {
 expire.addEventListener('change', syncExpiry);
 syncExpiry();
 
-const syncReads = () => document.getElementById('reads-help').classList.toggle('hidden', reads.value === '');
+const readsCustom = document.getElementById('reads-custom');
+function syncReads() {
+  const custom = reads.value === 'custom';
+  document.getElementById('reads-help').classList.toggle('hidden', reads.value === '');
+  document.getElementById('reads-custom-field').classList.toggle('hidden', !custom);
+  readsCustom.disabled = !custom;
+}
+
+/** How many times the secret may be read, or null for no limit. */
+function chosenReads() {
+  if (reads.value === '') return null;
+  return Number(reads.value === 'custom' ? readsCustom.value : reads.value);
+}
 reads.addEventListener('change', syncReads);
 syncReads();
 
@@ -218,7 +230,7 @@ createForm.addEventListener('submit', async (ev) => {
       payload,
       expire: expire.value,
       expires_at: expiresAt,
-      max_reads: reads.value === '' ? null : Number(reads.value),
+      max_reads: chosenReads(),
     }), sent);
 
     const base = new URL('view.php', window.location.href);
@@ -262,6 +274,7 @@ document.getElementById('new-paste').addEventListener('click', () => {
   password.type = 'password';
   nameReveal(document.querySelector('button.reveal[data-reveal="password"]'), false);
   reads.value = '';
+  readsCustom.value = '';
   syncReads();
   syncExpiry();
   hide('result');

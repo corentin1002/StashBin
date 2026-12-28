@@ -30,6 +30,8 @@ return [
     'create.reads_label'         => 'Anzahl der Lesevorgänge',
     'create.reads_unlimited'     => 'Unbegrenzt',
     'create.reads_one'           => 'Nur 1',
+    'create.reads_custom'        => 'Bestimmte Anzahl…',
+    'create.reads_custom_label'  => 'Anzahl der Lesevorgänge, von 1 bis 100',
     'create.reads_help'          => 'Das Geheimnis wird beim letzten Lesen vernichtet. Wenn Sie den Link selbst öffnen, zählt das mit.',
     'create.password_label'      => 'Passwort (optional)',
     'create.password_placeholder' => 'Zusätzlicher Schutz',
