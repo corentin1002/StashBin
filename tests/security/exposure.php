@@ -15,6 +15,22 @@ test('nothing of the project outside public/ can be requested', function () use 
     }
 });
 
+test('a file sent the usual way is taken nowhere', function () use ($http) {
+    // Ours leave encrypted, by the script: the browser itself must have nothing
+    // to send, and the server nothing that would pick up what a stranger sends.
+    preg_match('/<input type="file"[^>]*>/', $http->get('/index.php')->body, $field);
+    assert_not_contains(' name=', $field[0], 'the field has no name to be sent under');
+    $body = "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"shell.php\"\r\nContent-Type: application/x-php\r\n\r\n<?php echo 1;\r\n--x--\r\n";
+    $before = (int) db()->query('SELECT COUNT(*) FROM pastes')->fetchColumn();
+    foreach (['/api.php', '/index.php', '/login.php'] as $page) {
+        $http->post($page, $body, ['Content-Type' => 'multipart/form-data; boundary=x', 'X-CSRF-Token' => $http->csrfToken()]);
+    }
+    assert_eq($before, (int) db()->query('SELECT COUNT(*) FROM pastes')->fetchColumn(), 'nothing was created');
+    assert_true($http->get('/shell.php')->status >= 400, 'nothing was put among the pages');
+    $code = implode('', array_map('file_get_contents', [...glob(ROOT . '/public/*.php'), ...glob(ROOT . '/src/*.php')]));
+    assert_true(!str_contains($code, '$_FI' . 'LES') && !str_contains($code, 'move_uploaded_file'), 'no page receives files');
+});
+
 // ---------------------------------------------------------------------------
 group('Security headers');
 

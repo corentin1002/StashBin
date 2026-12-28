@@ -67,9 +67,10 @@ export async function login(page) {
 }
 
 /** Fills the creation form and returns the two links produced. */
-export async function createSecret(page, { text, password = '', expire = '1h', burn = false, at = null }) {
+export async function createSecret(page, { text, password = '', expire = '1h', burn = false, at = null, file = null }) {
   await page.goto(`${BASE}/index.php`);
   await page.fill('#secret', text);
+  if (file) await page.setInputFiles('#file', file);
   if (password) await page.fill('#password', password);
   await page.selectOption('#expire', expire);
   if (at) {

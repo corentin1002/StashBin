@@ -54,6 +54,14 @@ if ($method === 'GET') {
         json_out(200, ['burn' => (bool) $paste['burn'], 'pwd' => (bool) $paste['pwd']]);
     }
 
+    // A page kept from before an update cannot read what newer ones write. It is
+    // told so while the secret is still there: serving it would destroy a
+    // single-use one that nobody has read.
+    $payload = json_decode($paste['payload'], true);
+    if (($payload['v'] ?? 1) > 1 && field($_GET, 'v') !== '2') {
+        json_error(409, 'outdated_page');
+    }
+
     // Claimed before it is served, never after: the payload below was read
     // before the claim wiped it, and only the reader whose claim succeeded may
     // hand it on. Whoever loses the race is told what a late arrival is told.
@@ -64,7 +72,7 @@ if ($method === 'GET') {
 
     record_read($id, 'served');
     json_out(200, [
-        'payload' => json_decode($paste['payload'], true),
+        'payload' => $payload,
         'burn' => (bool) $paste['burn'],
     ]);
 }

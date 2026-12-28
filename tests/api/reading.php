@@ -35,6 +35,21 @@ test('reading back returns the payload unchanged', function () use ($http, $toke
     assert_eq(false, $got['burn'], 'burn flag false');
 });
 
+test('a page that cannot read a secret is told so before it is destroyed', function () use ($http, $token) {
+    $payload = ['v' => 2, 'iv' => str_repeat('A', 16), 'salt' => str_repeat('B', 22), 'iter' => 600000, 'pwd' => 0, 'ct' => str_repeat('C', 28)];
+    $id = $http->createSecret(['payload' => $payload, 'burn' => true], $token)->json()['id'];
+    foreach (['', '&v=1', '&v[]=2'] as $version) {
+        $res = $http->get("/api.php?id=$id$version");
+        assert_eq(409, $res->status, "refused with \"$version\"");
+        assert_eq('outdated_page', $res->json()['code'], 'stable code');
+    }
+    $reads = static fn (): int => (int) db()->query('SELECT COUNT(*) FROM paste_reads WHERE paste_id = ' . db()->quote($id))->fetchColumn();
+    assert_eq(0, $reads(), 'which is not a reading');
+    assert_eq($payload, $http->get("/api.php?id=$id&v=2")->json()['payload'], 'it is still there for one that can');
+    assert_eq(1, $reads(), 'recorded this time');
+    assert_eq(404, $http->get("/api.php?id=$id&v=2")->status, 'once');
+});
+
 test('reading requires no session', function () use ($http, $token, $base) {
     $id = $http->createSecret([], $token)->json()['id'];
     $anon = new Http($base);

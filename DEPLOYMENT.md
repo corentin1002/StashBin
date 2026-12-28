@@ -117,6 +117,12 @@ certbot --nginx -d stash.example.com
 
 In both cases certbot obtains the certificate, adds the HTTPS half of the configuration and renews it from then on.
 
+StashBin never receives files the usual way: attached ones arrive encrypted, inside the request that creates the secret. PHP can therefore refuse all the others, which strangers would otherwise have it write to a temporary folder. In `php.ini`, unless another site on this server needs it:
+
+```ini
+file_uploads = Off
+```
+
 ### 6. The purge
 
 In `/etc/cron.d/stashbin`:
