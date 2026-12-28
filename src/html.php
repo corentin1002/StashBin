@@ -108,8 +108,8 @@ function admin_tabs(string $current): string
 
 // The address of a script or a stylesheet, which changes with the file: a page
 // is never kept by the browser, and so never runs with yesterday's script. What
-// that script imports has no such address, hence the "no-cache" of
-// public/assets/.htaccess.
+// that script imports has no such address: DEPLOYMENT.md has the web server ask
+// for those to be checked each time.
 function asset(string $file): string
 {
     return "assets/$file?v=" . dechex((int) @filemtime(dirname(__DIR__) . "/public/assets/$file"));

@@ -1,5 +1,0 @@
-# Asks the server before using a script again: after an update, a page must not
-# run with yesterday's. Read by Apache where AllowOverride permits it.
-<IfModule mod_headers.c>
-    Header set Cache-Control "no-cache"
-</IfModule>

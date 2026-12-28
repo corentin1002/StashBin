@@ -14,7 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- After an update, a browser could keep using the previous scripts for hours or days. Each page now names its script and styles by an address that changes with them. For the modules those load, `public/assets/` has a `.htaccess`; with nginx, or where Apache ignores such files, add the lines given in `DEPLOYMENT.md`.
+- After an update, a browser could keep using the previous scripts for hours or days. Each page now names its script and styles by an address that changes with them. For the modules those load, add the `Cache-Control` lines `DEPLOYMENT.md` now gives to your web server: this update works without them, a later one may not.
 
 ## [1.2.1] - 2026-12-28
 
