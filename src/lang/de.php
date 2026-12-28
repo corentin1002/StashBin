@@ -139,6 +139,7 @@ return [
     'about.install_android'  => 'Android: Wählen Sie im Menü des Browsers „App installieren“ oder „Zum Startbildschirm hinzufügen“.',
     'about.install_ios'      => 'iPhone und iPad: Tippen Sie auf die Teilen-Schaltfläche und dann auf „Zum Home-Bildschirm“.',
     'about.source_heading'   => 'Freie Software',
+    'about.version'          => 'Installierte Version: {version}',
     'about.licence'          => 'StashBin steht unter der {licence}-Lizenz: Jeder darf es benutzen, ändern und auf dem eigenen Server installieren.',
     'about.source'           => 'Der Quellcode liegt auf {github}. Dort lassen sich auch Probleme melden.',
     'about.inspired'         => 'Das Konzept ist von {privatebin} inspiriert, ohne dessen Code zu übernehmen.',

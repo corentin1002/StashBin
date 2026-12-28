@@ -64,3 +64,8 @@ test('both READMEs announce the same test count', function () {
     };
     assert_eq($count("$root/README.fr.md"), $count("$root/README.md"), 'same counts announced');
 });
+
+test('the version shown is the latest one in the changelog', function () {
+    preg_match('/^## \\[(\\d[^\\]]*)\\]/m', file_get_contents(ROOT . '/CHANGELOG.md'), $m);
+    assert_eq($m[1], STASHBIN_VERSION, 'STASHBIN_VERSION in src/html.php follows each release');
+});
