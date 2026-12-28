@@ -20,6 +20,9 @@ test('a trusted proxy names the reader, not itself', function () {
     // from the proxy, and the log says nothing at all.
     assert_eq('203.0.113.9', pick_client_ip('10.0.0.2', '203.0.113.9', true), 'the client the proxy saw');
     assert_eq('2001:db8::9', pick_client_ip('10.0.0.2', '2001:db8::9', true), 'over IPv6 as well');
+    foreach (['203.0.113.9:51234' => '203.0.113.9', '[2001:db8::9]:51234' => '2001:db8::9', '[2001:db8::9]' => '2001:db8::9'] as $written => $address) {
+        assert_eq($address, pick_client_ip('10.0.0.2', $written, true), "written $written");
+    }
 });
 
 test('a reader cannot slip an address in ahead of the one the proxy saw', function () {

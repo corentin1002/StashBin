@@ -6,10 +6,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-28
+
 ### Added
 
 - Signing in with a company directory, **Active Directory** or another **LDAP** server, through the `ldap` setting. Accounts open at the first sign-in, groups decide who may use StashBin and who administers it, and somebody who leaves the directory loses their sessions and API tokens. `php bin/directory.php` checks the setting, `php bin/user.php link` hands an existing account over.
 - Single sign-on through **OpenID Connect** (Microsoft Entra ID, Google Workspace, Okta, Keycloak…), with the `sso` setting. Accounts open at the first sign-in, groups decide who may use StashBin and who administers it, and somebody the provider no longer vouches for is signed out. `php bin/sso.php` checks the setting.
+
+### Fixed
+
+- On MariaDB, MySQL and PostgreSQL, reading or deleting a secret at the moment others were being purged or cleared from the list could end in an error. In the worst case a single-use secret was destroyed without its reader receiving it.
+- "My secrets" failed altogether on PHP 8.1. The tests now run on that version too.
+- Reloading the page of a single-use secret lost it without a word: the browser now asks first.
+- The administration page was cut short on hosts that disable `escapeshellarg()`.
+- An invitation or deletion page left open too long can be sent again, instead of leaving a dead end.
+- A proxy that writes the port in `X-Forwarded-For` is understood: every visitor used to share its address.
+- `default_locale` accepts a regional tag: `en-US` was served in French.
+- The expiry date of an API token is shown as the day that was picked, a malformed one no longer ends in an error, and a name of 100 characters is accepted whatever they are.
+- On a phone, the date of a replayed access was squeezed to one letter per line.
+- A payload with accents was stored up to three times larger than sent, past `max_size`.
+
+### Security
+
+- An API token or an invitation link created but not yet shown could appear to the next person signing in on the same browser.
+- Signing in again without ticking "stay signed in" could still keep the browser signed in for 30 days, after a password change made elsewhere.
 
 ## [1.1.0] - 2026-12-27
 

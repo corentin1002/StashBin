@@ -77,20 +77,22 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 582 tests, quelques minutes
+./tests/run.sh              # 596 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
 
-Le lanceur démarre une instance neuve, joue les cinq suites et détruit tout : rien à préparer, rien à nettoyer. Le code de sortie vaut `0` si et seulement si tout passe.
+Le lanceur démarre une instance neuve, joue les sept suites et détruit tout : rien à préparer, rien à nettoyer. Le code de sortie vaut `0` si et seulement si tout passe.
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 146 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 126 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
-| Sécurité | 94 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
+| Unitaire | 160 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| API | 129 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Sécurité | 97 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
-| Navigateur | 116 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Annuaire d'entreprise | 42 | Connexion depuis OpenLDAP et Active Directory (Samba), départs, pannes, homonymes |
+| Connexion unique | 24 | Connexion par Keycloak et par un fournisseur scénarisé, falsifications, départs, pannes |
+| Navigateur | 118 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
@@ -111,7 +113,7 @@ Vérifiée par exécution du parcours applicatif complet, sans aucune déprécia
 |---|:-:|:-:|:-:|:-:|
 | Compatible | ✅ | ✅ | ✅ | ✅ |
 
-Sous **Apache + mod_php** comme sous **nginx + PHP-FPM** (testé de 8.3 à 8.6 pour les deux serveurs). Les versions 8.1 et 8.2 devraient fonctionner, mais ne sont plus testées.
+Sous **Apache + mod_php** comme sous **nginx + PHP-FPM** (testé de 8.3 à 8.6 pour les deux serveurs). Les tests tournent aussi sur 8.1 ; 8.2 devrait fonctionner.
 
 **8.5 et 8.6 sont les choix recommandés** : 8.3 ne reçoit plus que des correctifs de sécurité (jusqu'au 31 décembre 2027), et 8.4 de même à partir de 2027 (jusqu'au 31 décembre 2028).
 
@@ -236,7 +238,7 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `default_locale` | `en` | Langue servie quand celle du navigateur n'est pas traduite |
 | `session_name` | `stashbin` | Nom du cookie de session, et début de celui des autres (`stashbin_lang`, `stashbin_theme`…) |
 
-Certains acceptent en plus une variable d'environnement, indispensable en conteneur où le fichier est monté en lecture seule : `STASHBIN_DB` pour le chemin de la base, `STASHBIN_AUTH` pour l'authentification, `STASHBIN_SERVER_ENCRYPTION` pour le chiffrement par le serveur, `STASHBIN_TRUST_PROXY` pour le proxy, `STASHBIN_LOCALE` pour la langue de repli, et `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` et `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP` pour les connexions ci-dessous. La variable l'emporte sur le fichier quand elle est définie et non vide ; absente, elle ne change rien.
+Certains acceptent en plus une variable d'environnement, indispensable en conteneur où le fichier est monté en lecture seule : `STASHBIN_DB` pour le chemin de la base, `STASHBIN_AUTH` pour l'authentification, `STASHBIN_SERVER_ENCRYPTION` pour le chiffrement par le serveur, `STASHBIN_TRUST_PROXY` pour le proxy, `STASHBIN_LOCALE` pour la langue de repli, et `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` et `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP`, et `STASHBIN_SSO_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_LABEL`, `_GROUP`, `_ADMIN_GROUP`, `_GROUPS_CLAIM`, `_NAME`, `_CA` pour les connexions ci-dessous. La variable l'emporte sur le fichier quand elle est définie et non vide ; absente, elle ne change rien.
 
 ### Base de données
 
@@ -325,12 +327,15 @@ Chacun peut aussi se connecter sur la page de l'entreprise, avec ce qu'elle exig
 Chez le fournisseur, déclarez StashBin comme **application web** avec l'adresse de retour `https://<votre site>/sso.php`.
 
 - **Les comptes s'ouvrent d'eux-mêmes** à la première connexion, pour les membres de `group` — ou pour tous ceux que le fournisseur laisse passer sans ce réglage. StashBin ne voit aucun mot de passe.
-- **Les groupes doivent figurer dans le jeton d'identité**, sous le nom donné par `groups_claim` (`groups`). Entra ID donne des identifiants d'objet et non des noms, et cesse de les énumérer au-delà de 200 : déclarez-y des *rôles d'application* et posez `'groups_claim' => 'roles'`. Google ne donne pas de groupes : omettez les deux réglages et choisissez chez Google qui a accès.
+- **Les groupes doivent figurer dans le jeton d'identité**, sous le nom donné par `groups_claim` (`groups`). Entra ID donne des identifiants d'objet et non des noms, et cesse de les énumérer au-delà de 200 : déclarez-y des *rôles d'application* et posez `'groups_claim' => 'roles'`. Okta peut demander `'scope' => 'openid profile email groups'`.
+- **Google ne donne pas de groupes, et son `issuer` est commun à tous les comptes Google.** Pour laisser entrer votre entreprise et personne d'autre, posez `'groups_claim' => 'hd', 'group' => 'exemple.com'`, avec votre domaine Workspace.
 - **Partir ferme tout.** Le fournisseur est réinterrogé toutes les 15 minutes (`recheck`) sur quiconque utilise une session ou un token d'API. Une personne retirée du groupe perd les deux. Quand le fournisseur dit seulement que l'accès a pris fin, les sessions se ferment et les tokens d'API s'arrêtent jusqu'à la prochaine connexion. S'il ne répond pas, sa dernière réponse vaut un jour (`grace`).
 - **Cela repose sur l'accès hors ligne** (`offline_access`), demandé quand le fournisseur l'annonce. Sans lui, ou avec `'offline' => false`, il faut parfois se reconnecter chaque jour, et un token d'API s'arrête un jour après la dernière connexion de son propriétaire.
 - **`issuer` doit être l'adresse propre à votre entreprise.** Une adresse commune à tous, comme `common` chez Entra ID, est refusée : elle laisserait entrer n'importe qui.
 - **Gardez un administrateur créé ici** : il entre quand le fournisseur est en panne.
 - **Les comptes existants ne sont pas repris.** Qui porte le même nom qu'un compte déjà présent en reçoit un nouveau, avec une marque après le nom. Les programmes utilisent un [token d'API](#depuis-un-script), pas un mot de passe.
+
+Chacun porte le nom donné par `preferred_username`, ou à défaut son adresse email ; `'name'` désigne une autre information. Un lien émis par un administrateur venu du fournisseur cesse de fonctionner quand il part.
 
 `php bin/sso.php` dit si le réglage fonctionne et sinon pourquoi. Se déconnecter de StashBin ne déconnecte pas du fournisseur.
 

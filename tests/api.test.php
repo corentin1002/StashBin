@@ -24,6 +24,7 @@ foreach ([
     'reading',
     'deletion',
     'ownership',
+    'races',
     'accounts',
     'protocol',
     'update',

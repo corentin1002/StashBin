@@ -7,17 +7,19 @@ declare(strict_types=1);
 // decides what is left behind. Returns how many were wiped.
 function purge_expired(): int
 {
-    $now = time();
-    $owned = db()->prepare(
-        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'expired'
-         WHERE expires IS NOT NULL AND expires < ? AND gone IS NULL AND owner_id IS NOT NULL"
-    );
-    $owned->execute([$now, $now]);
-    $orphans = db()->prepare(
-        'DELETE FROM pastes WHERE expires IS NOT NULL AND expires < ? AND owner_id IS NULL'
-    );
-    $orphans->execute([$now]);
-    return $owned->rowCount() + $orphans->rowCount();
+    return atomically(static function (): int {
+        $now = time();
+        $owned = db()->prepare(
+            "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'expired'
+             WHERE expires IS NOT NULL AND expires < ? AND gone IS NULL AND owner_id IS NOT NULL"
+        );
+        $owned->execute([$now, $now]);
+        $orphans = db()->prepare(
+            'DELETE FROM pastes WHERE expires IS NOT NULL AND expires < ? AND owner_id IS NULL'
+        );
+        $orphans->execute([$now]);
+        return $owned->rowCount() + $orphans->rowCount();
+    });
 }
 
 // Forgets who read what, once it is old enough: the address and the browser go,
@@ -29,9 +31,11 @@ function forget_readers(?int $days): int
     if ($days === null) {
         return 0;
     }
-    $stmt = db()->prepare('UPDATE paste_reads SET ip = NULL, agent = NULL WHERE ip IS NOT NULL AND at < ?');
-    $stmt->execute([time() - $days * 86400]);
-    return $stmt->rowCount();
+    return atomically(static function () use ($days): int {
+        $stmt = db()->prepare('UPDATE paste_reads SET ip = NULL, agent = NULL WHERE ip IS NOT NULL AND at < ?');
+        $stmt->execute([time() - $days * 86400]);
+        return $stmt->rowCount();
+    });
 }
 
 // Wipes and forgets everything that is due, and remembers who asked: "cron" for
@@ -81,7 +85,9 @@ function last_milestone(string $name): ?int
 function cron_line(): string
 {
     $php = PHP_BINDIR . '/php';
-    return '*/15 * * * * ' . (@is_executable($php) ? $php : 'php') . ' ' . escapeshellarg(dirname(__DIR__) . '/bin/purge.php');
+    return '*/15 * * * * ' . (@is_executable($php) ? $php : 'php') . ' '
+        // Quoted by hand: some hosts disable escapeshellarg().
+        . "'" . str_replace("'", "'\\''", dirname(__DIR__) . '/bin/purge.php') . "'";
 }
 
 // The account PHP runs as, which the job must run as too, or null when this PHP

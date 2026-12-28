@@ -58,7 +58,8 @@ function pick_client_ip(?string $remote, ?string $forwarded, bool $trusted): ?st
         // the left is what the client claimed. An entry that is not an address
         // is discarded rather than recorded.
         $hops = explode(',', $forwarded);
-        $last = trim(end($hops));
+        // Some proxies write the port too: 192.0.2.1:51234, [2001:db8::1]:51234.
+        $last = preg_replace('/^(?|\[([^\]]+)\](?::\d+)?|([\d.]+):\d+)$/D', '$1', trim(end($hops)));
         if (filter_var($last, FILTER_VALIDATE_IP) !== false) {
             return $last;
         }

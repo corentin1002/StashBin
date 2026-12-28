@@ -15,7 +15,7 @@ function custom_expiry(mixed $value, int $now): ?int
 {
     // JSON integers arrive as int; a numeric string is accepted rather than
     // refused on a technicality, but "12abc" or a float is not.
-    if (is_string($value) && preg_match('/^\d{1,12}$/', $value)) {
+    if (is_string($value) && preg_match('/^\d{1,12}$/D', $value)) {
         $value = (int) $value;
     }
     if (!is_int($value) || $value <= $now || $value > 253402300799) {
@@ -97,19 +97,21 @@ function create_paste(string $payload, bool $burn, bool $password, ?int $expires
 // readers used to walk away with seventeen copies of a secret promised to one.
 function claim_burned(string $id): bool
 {
-    $owned = db()->prepare(
-        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'burned'
-         WHERE id = ? AND gone IS NULL AND owner_id IS NOT NULL"
-    );
-    $owned->execute([time(), $id]);
-    if ($owned->rowCount() === 1) {
-        return true;
-    }
-    // No owner: the row is removed outright, and the same reasoning applies —
-    // whoever the DELETE reports as having removed it is the one reader.
-    $orphan = db()->prepare('DELETE FROM pastes WHERE id = ? AND gone IS NULL AND owner_id IS NULL');
-    $orphan->execute([$id]);
-    return $orphan->rowCount() === 1;
+    return atomically(static function () use ($id): bool {
+        $owned = db()->prepare(
+            "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'burned'
+             WHERE id = ? AND gone IS NULL AND owner_id IS NOT NULL"
+        );
+        $owned->execute([time(), $id]);
+        if ($owned->rowCount() === 1) {
+            return true;
+        }
+        // No owner: the row is removed outright, and the same reasoning applies —
+        // whoever the DELETE reports as having removed it is the one reader.
+        $orphan = db()->prepare('DELETE FROM pastes WHERE id = ? AND gone IS NULL AND owner_id IS NULL');
+        $orphan->execute([$id]);
+        return $orphan->rowCount() === 1;
+    });
 }
 
 // Wipes the ciphertext but keeps the row, so that the creator's list can still
@@ -119,11 +121,13 @@ function claim_burned(string $id): bool
 // Idempotent: a secret already at rest keeps the cause that put it there.
 function entomb(string $id, string $cause): void
 {
-    db()->prepare(
-        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = ?
-         WHERE id = ? AND gone IS NULL AND owner_id IS NOT NULL"
-    )->execute([time(), $cause, $id]);
-    db()->prepare('DELETE FROM pastes WHERE id = ? AND owner_id IS NULL')->execute([$id]);
+    atomically(static function () use ($id, $cause): void {
+        db()->prepare(
+            "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = ?
+             WHERE id = ? AND gone IS NULL AND owner_id IS NOT NULL"
+        )->execute([time(), $cause, $id]);
+        db()->prepare('DELETE FROM pastes WHERE id = ? AND owner_id IS NULL')->execute([$id]);
+    });
 }
 
 // Deletes a secret on the strength of the token its creator was handed. Returns
@@ -162,12 +166,21 @@ function delete_by_token(string $id, string $token): string
 // is a stranger filling the disk and burying the entries their owner cares
 // about. The first accesses are the ones that answer "did they read it?", so
 // the cap keeps those and drops the flood.
+//
+// Whatever becomes of this, the reader gets their answer: a single-use secret is
+// already destroyed by the time it is written.
 function record_read(string $id, string $outcome): void
 {
-    db()->prepare(
-        'INSERT INTO paste_reads (paste_id, at, outcome, ip, agent)
-         SELECT id, ?, ?, ?, ? FROM pastes
-          WHERE id = ? AND owner_id IS NOT NULL
-            AND (SELECT COUNT(*) FROM paste_reads WHERE paste_id = ?) < ' . sql('integer', '?')
-    )->execute([time(), $outcome, client_ip(), client_agent(), $id, $id, config()['access_log_max']]);
+    $entry = [time(), $outcome, client_ip(), client_agent(), $id, $id, config()['access_log_max']];
+    try {
+        atomically(static fn (): bool => db()->prepare(
+            'INSERT INTO paste_reads (paste_id, at, outcome, ip, agent)
+             SELECT id, ?, ?, ?, ? FROM pastes
+              WHERE id = ? AND owner_id IS NOT NULL
+                AND (SELECT COUNT(*) FROM paste_reads WHERE paste_id = ?) < ' . sql('integer', '?')
+        )->execute($entry));
+    } catch (PDOException $e) {
+        // Most often, the secret was cleared from the list in the meantime.
+        error_log('StashBin: an access was not recorded: ' . $e->getMessage());
+    }
 }

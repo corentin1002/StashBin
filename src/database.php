@@ -148,9 +148,11 @@ function atomically(callable $work): mixed
     }
 }
 
-// 40001 for MariaDB and MySQL, 40P01 for PostgreSQL. SQLite has no such thing:
-// a single one writes at a time.
+// 40001 for MariaDB and MySQL, 40P01 for PostgreSQL; MariaDB also has 1020, "record
+// has changed since last read", without a code of its own. SQLite has no such
+// thing: a single one writes at a time.
 function is_deadlock(PDOException $e): bool
 {
-    return in_array((string) $e->getCode(), ['40001', '40P01'], true);
+    return in_array((string) $e->getCode(), ['40001', '40P01'], true)
+        || ($e->errorInfo[1] ?? null) === 1020;
 }

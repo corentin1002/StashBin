@@ -6,7 +6,7 @@ declare(strict_types=1);
 // never a secret.
 function valid_token_name(string $name): bool
 {
-    return $name !== '' && strlen($name) <= 190 && preg_match('/^[^[:cntrl:]]+$/Du', $name) === 1;
+    return preg_match('/^[^[:cntrl:]]{1,100}$/Du', $name) === 1;
 }
 
 // When a token chosen to last until this day stops working: at the end of it,
@@ -15,6 +15,10 @@ function token_expiry(string $day, int $now): int|false|null
 {
     if ($day === '') {
         return null;
+    }
+    // A null byte would throw rather than fail.
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $day) !== 1) {
+        return false;
     }
     $end = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', "$day 23:59:59", new DateTimeZone('UTC'));
     // PHP reads the 31st of February as a day of March: written back, it differs.

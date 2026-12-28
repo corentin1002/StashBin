@@ -65,6 +65,14 @@ test('the reference language stays French, whatever the fallback serves', functi
     assert_true(fallback_locale() !== reference_locale(), 'the two are no longer conflated');
 });
 
+test('a regional fallback is served in its language', function () {
+    foreach (['en-US' => 'en', 'de_AT' => 'de', 'xx' => 'fr'] as $configured => $served) {
+        $said = [];
+        exec("STASHBIN_LOCALE=$configured " . PHP_BINARY . ' -r ' . escapeshellarg('require $argv[1]; echo fallback_locale();') . ' ' . ROOT . '/src/bootstrap.php', $said);
+        assert_eq($served, $said[0] ?? '', $configured);
+    }
+});
+
 test('the explicit parameter outranks the header', function () {
     assert_eq('en', negotiate_locale('fr', 'en', ['en', 'fr'], 'fr'), 'the visitor\'s choice takes priority');
 });

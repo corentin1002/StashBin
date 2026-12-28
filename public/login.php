@@ -37,6 +37,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $user = null;
         }
         if ($user) {
+            // Whoever this browser was kept signed in as is not who signs in now.
+            forget_login();
             open_session($user);
             if (field($_POST, 'remember') === '1') {
                 remember_login($user);

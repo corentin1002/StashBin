@@ -131,6 +131,21 @@ await test('a confirmation screen precedes consuming the secret', async () => {
   assertEq('single use', await readSecret(context, share, { confirmBurn: true }), 'revealed after confirmation');
 });
 
+await test('a reload does not lose a secret that can no longer be read again', async () => {
+  const { share } = await createSecret(page, { text: 'only copy', burn: true });
+  const p = await context.newPage();
+  await p.goto(share);
+  await p.click('#reveal-btn');
+  await p.waitForSelector('#content:not(.hidden)');
+  let asked = 0;
+  p.on('dialog', (d) => { asked += 1; d.dismiss(); });
+  await p.evaluate(() => setTimeout(() => location.reload(), 0));
+  await p.waitForTimeout(500);
+  assertEq(1, asked, 'the browser asks first');
+  assertEq('only copy', await p.textContent('#secret-text'), 'and the text is still there');
+  await p.close();
+});
+
 await test('the lifetime picked in the form is the one the secret gets', async () => {
   for (const [expire, hours] of [['1h', 1], ['1d', 24]]) {
     const { share } = await createSecret(page, { text: 'durée', expire });

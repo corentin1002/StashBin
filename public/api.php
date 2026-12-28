@@ -160,7 +160,7 @@ if ($method === 'POST') {
     // is read as infinity. Stored regardless, it left an empty payload behind a
     // 201: a secret lost the moment it was created.
     try {
-        $stored = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
+        $stored = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
     } catch (JsonException) {
         json_error(400, 'bad_payload');
     }

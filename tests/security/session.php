@@ -278,3 +278,47 @@ test('changing one\'s password keeps this browser signed in, and no other', func
     assert_true(!$open($other->withoutSession()), 'not the other');
     delete_account($id);
 });
+
+test('signing in again without asking to stay signed in means just that', function () use ($account, $stay, $open) {
+    [$id] = $account('sec-unticked');
+    $browser = $stay('sec-unticked');
+    // Changed elsewhere: this browser is put out, its cookie stays behind.
+    set_password($id, 'second password');
+    $browser->submit('/login.php', ['username' => 'sec-unticked', 'password' => 'second password']);
+    $browser->submit('/account.php', ['current' => 'second password', 'new' => 'third password', 'again' => 'third password']);
+    assert_true($open($browser), 'signed in');
+    assert_true(!$open($browser->withoutSession()), 'for this session only');
+    delete_account($id);
+});
+
+test('what was about to be shown to somebody is not shown to the next one on the same browser', function () use ($base, $account) {
+    [$first] = $account('sec-first');
+    [$second] = $account('sec-second');
+    $browser = new Http($base);
+    $browser->login('sec-first', 'a long password');
+    $browser->submit('/tokens.php', ['action' => 'create', 'name' => 'unseen', 'expires' => '']);
+    set_password($first, 'changed elsewhere');
+    $browser->login('sec-second', 'a long password');
+    $page = $browser->get('/tokens.php')->body;
+    assert_contains('Aucun token.', $page, 'their own page');
+    assert_not_contains('stash_', $page, 'without the token of the other');
+    delete_account($first);
+    delete_account($second);
+});
+
+test('a page left open too long can be sent again', function () use ($http, $token, $base, $account) {
+    [$id] = $account('sec-slow');
+    $link = issue_invitation($id);
+    $guest = new Http($base);
+    $guest->get('/login.php');
+    $sent = $guest->post('/invite.php', ['csrf' => 'stale', 'token' => $link, 'new' => 'a new password', 'again' => 'a new password']);
+    assert_eq(403, $sent->status, 'refused at first');
+    assert_contains('name="token" value="' . $link . '"', $sent->body, 'the invitation is still in the form');
+
+    $secret = $http->createSecret([], $token)->json();
+    $sent = $http->post('/delete.php', ['csrf' => 'stale', 'id' => $secret['id'], 'token' => $secret['delete_token']]);
+    assert_eq(403, $sent->status, 'the deletion as well');
+    preg_match('/name="csrf" value="([^"]+)".*name="token" value="([^"]+)"/s', $sent->body, $m);
+    assert_eq(200, $http->post('/delete.php', ['csrf' => $m[1], 'id' => $secret['id'], 'token' => $m[2]])->status, 'and works from there');
+    delete_account($id);
+});

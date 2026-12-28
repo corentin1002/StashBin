@@ -260,16 +260,32 @@ function list_invitations(): array
 // What makes a token good for something. Takes its digest, then the time.
 const USABLE_INVITATION = 'invite_hash = ? AND invite_expires >= ? AND disabled = 0';
 
+// Whether whoever issued a link still could. One of our own who no longer can had
+// their links withdrawn on the spot; the company tells us of its own only when
+// asked, and somebody who left does not come back to have the question asked.
+function still_administrator(int $id): bool
+{
+    $stmt = db()->prepare('SELECT * FROM users WHERE id = ?');
+    $stmt->execute([$id]);
+    $issuer = $stmt->fetch();
+    $stmt->closeCursor();
+    $issuer = $issuer === false ? null : still_welcome($issuer);
+    return $issuer !== null && (int) $issuer['is_admin'] === 1 && (int) $issuer['disabled'] === 0;
+}
+
 // The account a token opens, or null.
 function find_invitation(string $token): ?array
 {
     $stmt = db()->prepare(
-        "SELECT username, invite_expires, CASE WHEN pass_hash = '' THEN 1 ELSE 0 END AS pending
+        "SELECT username, invite_expires, invite_by, CASE WHEN pass_hash = '' THEN 1 ELSE 0 END AS pending
            FROM users WHERE " . USABLE_INVITATION
     );
     $stmt->execute([hash('sha256', $token), time()]);
     $row = $stmt->fetch();
     $stmt->closeCursor();
+    if ($row !== false && $row['invite_by'] !== null && !still_administrator((int) $row['invite_by'])) {
+        return null;
+    }
     return $row === false ? null : [
         'username' => $row['username'],
         'pending'  => (int) $row['pending'] === 1,

@@ -18,6 +18,8 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CTX="$REPO/containers"
 
 VERSIONS=(8.3 8.4 8.5 8.6)
+# Supported, but left out of --matrix.
+OLDER_VERSIONS=(8.1 8.2)
 SERVERS=(apache nginx)
 DATABASES=(sqlite mariadb mysql postgresql)
 REF_VERSION=8.4
@@ -90,7 +92,7 @@ while (( $# )); do
 done
 
 contains() { local n=$1; shift; for x in "$@"; do [[ $x == "$n" ]] && return 0; done; return 1; }
-contains "$version" "${VERSIONS[@]}" || die "Unknown version: \"$version\". Expected: ${VERSIONS[*]}"
+contains "$version" "${OLDER_VERSIONS[@]}" "${VERSIONS[@]}" || die "Unknown version: \"$version\". Expected: ${OLDER_VERSIONS[*]} ${VERSIONS[*]}"
 contains "$server" "${SERVERS[@]}"   || die "Unknown server: \"$server\". Expected: ${SERVERS[*]}"
 contains "$database" "${DATABASES[@]}" || die "Unknown database: \"$database\". Expected: ${DATABASES[*]}"
 

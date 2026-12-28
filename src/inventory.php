@@ -12,12 +12,14 @@ function delete_owned(int $owner, string $id): bool
     if (!valid_paste_id($id)) {
         return false;
     }
-    $stmt = db()->prepare(
-        "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'deleted'
-         WHERE id = ? AND owner_id = ? AND gone IS NULL"
-    );
-    $stmt->execute([time(), $id, $owner]);
-    return $stmt->rowCount() > 0;
+    return atomically(static function () use ($owner, $id): bool {
+        $stmt = db()->prepare(
+            "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'deleted'
+             WHERE id = ? AND owner_id = ? AND gone IS NULL"
+        );
+        $stmt->execute([time(), $id, $owner]);
+        return $stmt->rowCount() > 0;
+    });
 }
 
 // Only an entry already at rest: forgetting a live secret would leave its link
@@ -27,9 +29,11 @@ function forget_owned(int $owner, string $id): bool
     if (!valid_paste_id($id)) {
         return false;
     }
-    $stmt = db()->prepare('DELETE FROM pastes WHERE id = ? AND owner_id = ? AND gone IS NOT NULL');
-    $stmt->execute([$id, $owner]);
-    return $stmt->rowCount() > 0;
+    return atomically(static function () use ($owner, $id): bool {
+        $stmt = db()->prepare('DELETE FROM pastes WHERE id = ? AND owner_id = ? AND gone IS NOT NULL');
+        $stmt->execute([$id, $owner]);
+        return $stmt->rowCount() > 0;
+    });
 }
 
 // Everything that is already at rest, whatever put it there. Live secrets are
@@ -37,9 +41,11 @@ function forget_owned(int $owner, string $id): bool
 // only entries whose secret is already gone.
 function clear_finished(int $owner): int
 {
-    $stmt = db()->prepare('DELETE FROM pastes WHERE owner_id = ? AND gone IS NOT NULL');
-    $stmt->execute([$owner]);
-    return $stmt->rowCount();
+    return atomically(static function () use ($owner): int {
+        $stmt = db()->prepare('DELETE FROM pastes WHERE owner_id = ? AND gone IS NOT NULL');
+        $stmt->execute([$owner]);
+        return $stmt->rowCount();
+    });
 }
 
 // @return array{total:int,finished:int} "finished" being those whose secret is
