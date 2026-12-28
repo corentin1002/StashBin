@@ -34,6 +34,7 @@ $expirations = config()['expirations'];
   </noscript>
 
   <form id="create-form" class="card stack">
+    <p class="muted hidden" id="either"><?= e(t('create.either')) ?></p>
     <label><?= e(t('create.secret_label')) ?>
       <textarea id="secret" rows="10" required placeholder="<?= e(t('create.secret_placeholder')) ?>"></textarea>
     </label>
@@ -58,6 +59,15 @@ $expirations = config()['expirations'];
           <option value="custom"><?= e(t('expire.custom')) ?></option>
         </select>
       </label>
+      <label><?= e(t('create.reads_label')) ?>
+        <select id="reads">
+          <option value=""><?= e(t('create.reads_unlimited')) ?></option>
+          <option value="1"><?= e(t('create.reads_one')) ?></option>
+          <?php foreach ([2, 3, 5, 10, 20] as $count): ?>
+          <option value="<?= $count ?>"><?= $count ?></option>
+          <?php endforeach; ?>
+        </select>
+      </label>
     </div>
 
     <!-- Revealed by the script when "custom" is picked; hidden rather than
@@ -73,6 +83,8 @@ $expirations = config()['expirations'];
         <input type="time" id="expire-time">
       </label>
     </div>
+
+    <p class="muted hidden" id="reads-help" role="status"><?= e(t('create.reads_help')) ?></p>
 
     <p class="warn hidden" id="forever-warning" role="status"><?= e(t('create.forever_warning')) ?></p>
 
@@ -104,12 +116,6 @@ $expirations = config()['expirations'];
         </button>
       </div>
     </div>
-
-    <label class="checkbox">
-      <input type="checkbox" id="burn">
-      <span><?= e(t('create.burn_label')) ?>
-        <span class="muted"><?= e(t('create.burn_help')) ?></span></span>
-    </label>
 
     <p class="error hidden" id="create-error" role="alert"></p>
     <div class="actions">

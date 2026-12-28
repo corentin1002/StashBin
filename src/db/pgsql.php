@@ -41,6 +41,16 @@ return [
         try {
             $pdo->exec("SET LOCAL lock_timeout = '30s'");
             $pdo->query("SELECT pg_advisory_xact_lock(hashtext('stashbin'))")->fetchAll();
+            // Whoever had to wait for the lock finds the work done, and must leave it
+            // at that: adding a column that is there still locks its table, against
+            // the requests already being served. A savepoint, since a question that
+            // fails would condemn the transaction.
+            $pdo->exec('SAVEPOINT asked');
+            if (schema_ready($pdo)) {
+                $pdo->commit();
+                return;
+            }
+            $pdo->exec('ROLLBACK TO SAVEPOINT asked');
 
             // Identifiers are as wide as PHP's integers: a larger number than the
             // column holds is an error here, not a row that does not exist.
@@ -84,6 +94,7 @@ return [
                 gone_cause TEXT,
                 pwd SMALLINT NOT NULL DEFAULT 0
             )');
+            $pdo->exec('ALTER TABLE pastes ADD COLUMN IF NOT EXISTS reads_left SMALLINT');
             $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_owner ON pastes (owner_id, created, seq)');
             // What purge_expired() looks for, on every creation: see sqlite.php.
             $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_expiry ON pastes (gone, expires)');

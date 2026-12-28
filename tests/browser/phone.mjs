@@ -252,10 +252,9 @@ await test('the complete journey goes through with taps alone', async () => {
   await p.goto(`${BASE}/index.php`);
   const secret = 'écrit au doigt sur un téléphone';
   await p.fill('#secret', secret);
-  // Tapping the label, not the 13px box: that widened row is exactly what the
-  // stylesheet is there to provide.
-  await p.tap('label.checkbox');
-  assertTrue(await p.isChecked('#burn'), 'tapping the row ticks the checkbox');
+  // The system draws the list of choices, which nothing here can tap.
+  await p.tap('#reads');
+  await p.selectOption('#reads', '1');
   await p.fill('#password', 'phone');
   await p.tap('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });

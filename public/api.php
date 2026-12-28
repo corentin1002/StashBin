@@ -50,8 +50,11 @@ if ($method === 'GET') {
     // Metadata probe: lets a confirmation be shown before a read-once paste is
     // consumed, and say that a password will be asked for: whoever does not have
     // it at hand would lose the secret.
+    // "burn" is what this reading would do, the last one allowed included.
+    $limited = $paste['reads_left'] !== null;
     if (isset($_GET['meta'])) {
-        json_out(200, ['burn' => (bool) $paste['burn'], 'pwd' => (bool) $paste['pwd']]);
+        json_out(200, ['burn' => $paste['burn'] || $paste['reads_left'] === 1, 'pwd' => (bool) $paste['pwd']]
+            + ($limited ? ['left' => $paste['reads_left']] : []));
     }
 
     // A page kept from before an update cannot read what newer ones write. It is
@@ -65,16 +68,20 @@ if ($method === 'GET') {
     // Claimed before it is served, never after: the payload below was read
     // before the claim wiped it, and only the reader whose claim succeeded may
     // hand it on. Whoever loses the race is told what a late arrival is told.
-    if ($paste['burn'] && !claim_burned($id)) {
-        record_read($id, 'gone');
-        json_error(404, 'not_found');
+    $left = null;
+    if ($paste['burn'] || $limited) {
+        $left = $limited ? claim_read($id) : (claim_burned($id) ? 0 : null);
+        if ($left === null) {
+            record_read($id, 'gone');
+            json_error(404, 'not_found');
+        }
     }
 
     record_read($id, 'served');
     json_out(200, [
         'payload' => $payload,
-        'burn' => (bool) $paste['burn'],
-    ]);
+        'burn' => $left === 0,
+    ] + ($limited ? ['left' => $left] : []));
 }
 
 // --- Creation (authenticated, unless configured otherwise) ------------------
@@ -178,6 +185,10 @@ if ($method === 'POST') {
     if (!is_bool($burn)) {
         json_error(400, 'bad_request');
     }
+    $reads = read_limit($burn, $body['max_reads'] ?? null);
+    if ($reads === false) {
+        json_error(400, 'bad_reads');
+    }
 
     // "custom" is not one of the configured lifetimes: it carries an instant of
     // the creator's own choosing, sent as a Unix timestamp.
@@ -198,7 +209,7 @@ if ($method === 'POST') {
 
     [$id, $deleteToken] = create_paste(
         $stored,
-        burn: $burn,
+        reads: $reads,
         password: (bool) $payload['pwd'],
         expires: $expires,
         // Recorded so that the creator's list can exist at all. It is the only

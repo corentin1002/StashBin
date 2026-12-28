@@ -146,6 +146,16 @@ test('the client prints a working link, and never sends the key', function () us
     ), 'the text, to the byte');
 });
 
+test('the client can allow a number of reads', function () use ($client, $http) {
+    [$code, $printed] = $client(['--reads=2'], 's3cret');
+    assert_eq(0, $code, $printed);
+    preg_match('/id=([\w-]+)/', $printed, $m);
+    assert_eq(2, $http->get("/api.php?id=$m[1]&meta=1")->json()['left'], 'as asked');
+    foreach (['--reads=0', '--reads=two', '--reads='] as $wrong) {
+        assert_true($client([$wrong], 's3cret')[0] !== 0, "refused: $wrong");
+    }
+});
+
 test('the client can encrypt without sending, for curl to send', function () use ($program, $user, $pass) {
     // No address: nothing can have been sent.
     $process = proc_open(

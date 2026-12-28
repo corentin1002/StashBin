@@ -67,7 +67,7 @@ export async function login(page) {
 }
 
 /** Fills the creation form and returns the two links produced. */
-export async function createSecret(page, { text, password = '', expire = '1h', burn = false, at = null, file = null }) {
+export async function createSecret(page, { text, password = '', expire = '1h', burn = false, reads = burn ? '1' : '', at = null, file = null }) {
   await page.goto(`${BASE}/index.php`);
   await page.fill('#secret', text);
   if (file) await page.setInputFiles('#file', file);
@@ -77,7 +77,7 @@ export async function createSecret(page, { text, password = '', expire = '1h', b
     await page.fill('#expire-date', dateValue(at));
     await page.fill('#expire-time', timeValue(at));
   }
-  if (burn) await page.check('#burn');
+  await page.selectOption('#reads', String(reads));
   await page.click('#submit-btn');
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
   return {

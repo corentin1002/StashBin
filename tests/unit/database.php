@@ -130,7 +130,7 @@ test('creates the expected schema', function () {
 
 test('the pastes table carries the expected columns', function () {
     $cols = array_column(db()->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
-    $expected = ['id', 'payload', 'burn', 'delete_hash', 'created', 'expires', 'owner_id', 'gone', 'gone_cause', 'pwd'];
+    $expected = ['id', 'payload', 'burn', 'delete_hash', 'created', 'expires', 'owner_id', 'gone', 'gone_cause', 'pwd', 'reads_left'];
     foreach ($expected as $col) {
         assert_true(in_array($col, $cols, true), "\"$col\" column");
     }

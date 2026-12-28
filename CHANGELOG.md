@@ -8,12 +8,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Attaching a file** to a secret, with or without a text. Its name and content are encrypted in the browser together with the text, so the server cannot tell that there is one, and nothing is ever written as a file on it. The reader gets a cleaned-up name, a download and nothing that opens by itself, and is told that nobody could check it for viruses. The limit is still `max_size`: just under 1.5 MiB by default.
+- **Attaching a file** to a secret, with or without a text. A secret needs one or the other, and the form says so. The file's name and content are encrypted in the browser together with the text, so the server cannot tell that there is one, and nothing is ever written as a file on it. The reader gets a cleaned-up name, a download and nothing that opens by itself, and is told that nobody could check it for viruses. The limit is still `max_size`: just under 1.5 MiB by default.
 
   What the pages encrypt now has a format of its own (`"v": 2`, described in the README). Existing secrets, clients and scripts that create secrets keep working. A program that reads secrets created from the pages has to ask for `v=2`. Going back to an earlier version makes the secrets created since unreadable.
 
+- **A number of reads** for a secret: one, a few, or no limit. It replaces the "destroy after first read" box, which is now "only 1". The last read destroys the secret, each one is confirmed first, the reader is told how many are left, and so is the creator, in their list. In the API, `max_reads`; in `clients/stash.php`, `--reads=3`; `burn` still works. The database gains a column by itself. An earlier version put back on that database would no longer count: such secrets would be readable without limit.
+
 ### Fixed
 
+- On PostgreSQL, one of the first requests after an update could fail with an error when several arrived together: those that had waited for the database to be updated updated it again, in the way of the ones being served.
 - After an update, a browser could keep using the previous scripts for hours or days. Each page now names its script and styles by an address that changes with them. For the modules those load, add the `Cache-Control` lines `DEPLOYMENT.md` now gives to your web server: this update works without them, a later one may not.
 
 ## [1.2.1] - 2026-12-28

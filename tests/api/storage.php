@@ -21,8 +21,8 @@ test('the schema is created on first use', function () {
             "\"$table\" table present"
         );
     }
-    assert_eq(10, db()->query('SELECT id, payload, burn, delete_hash, created, expires, owner_id,
-                                     gone, gone_cause, pwd FROM pastes LIMIT 1')->columnCount(),
+    assert_eq(11, db()->query('SELECT id, payload, burn, delete_hash, created, expires, owner_id,
+                                     gone, gone_cause, pwd, reads_left FROM pastes LIMIT 1')->columnCount(),
         'every column of a secret');
     assert_eq(6, db()->query('SELECT id, paste_id, at, outcome, ip, agent
                                 FROM paste_reads LIMIT 1')->columnCount(),
@@ -30,11 +30,12 @@ test('the schema is created on first use', function () {
 });
 
 test('a secret comes back with the types the code compares without casting', function () use ($http, $token) {
-    $id = $http->createSecret(['expire' => '1h'], $token)->json()['id'];
-    $stmt = db()->prepare('SELECT created, expires, burn FROM pastes WHERE id = ?');
+    $id = $http->createSecret(['expire' => '1h', 'max_reads' => 3], $token)->json()['id'];
+    $stmt = db()->prepare('SELECT created, expires, burn, reads_left FROM pastes WHERE id = ?');
     $stmt->execute([$id]);
     $row = $stmt->fetch();
     assert_true(is_int($row['created']), 'created is an integer');
+    assert_true(is_int($row['reads_left']), 'and so are the readings left');
     assert_true(is_int($row['expires']), 'expires is an integer, which api.php compares to time()');
 });
 

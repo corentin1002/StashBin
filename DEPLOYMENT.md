@@ -221,7 +221,7 @@ systemctl start apache2 cron
 
 On a new server, install up to step 3, restore, then carry on from step 5.
 
-> **Restoring also undoes what happened since the backup.** A single-use secret already read can be read again, a deleted one is back, and so are disabled accounts, revoked tokens and old passwords. Restore the most recent backup, and disable again whatever has to be. Expired secrets stay unreadable.
+> **Restoring also undoes what happened since the backup.** A single-use secret already read can be read again, a number of reads starts over from where it was, a deleted one is back, and so are disabled accounts, revoked tokens and old passwords. Restore the most recent backup, and disable again whatever has to be. Expired secrets stay unreadable.
 
 ## Other systems
 

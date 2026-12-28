@@ -201,6 +201,14 @@ test('read-once secrets still disappear after reading', function () use ($http, 
     // And they leave nothing behind: a headstone is only of use to an owner.
     $left = db()->query('SELECT COUNT(*) FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
     assert_eq(0, (int) $left, 'row gone for good');
+
+    $id = $http->createSecret(['max_reads' => 2], $token)->json()['id'];
+    $said = [];
+    for ($i = 0; $i < 3; $i++) {
+        $said[] = $http->get('/api.php?id=' . $id)->status;
+    }
+    assert_eq([200, 200, 404], $said, 'and so do those that allow two');
+    assert_eq(null, find_paste($id), 'without a trace either');
 });
 
 test('the hardening headers are still set', function () use ($base) {

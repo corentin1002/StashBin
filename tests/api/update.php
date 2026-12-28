@@ -20,6 +20,7 @@ test('the first requests after an update migrate the database once, together, an
     foreach (['pastes_by_owner', 'pastes_by_expiry', 'pastes_orphans'] as $index) {
         db()->exec("DROP INDEX $index$on");
     }
+    db()->exec('ALTER TABLE pastes DROP COLUMN reads_left');
     if ($engine !== 'pgsql') {
         db()->exec('ALTER TABLE pastes DROP COLUMN pwd');
     }
@@ -40,5 +41,7 @@ test('the first requests after an update migrate the database once, together, an
     assert_true(schema_ready(db()), 'the schema is up to date');
     $flag = db()->query('SELECT pwd FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
     assert_eq(1, (int) $flag, 'and the password flag was recovered from the payload');
+    $left = $http->createSecret(['max_reads' => 2], $token)->json()['id'];
+    assert_eq(1, $http->get('/api.php?id=' . $left)->json()['left'], 'readings are counted from now on');
     assert_eq(200, $http->get('/admin.php')->status, 'the only account can administer the instance');
 });

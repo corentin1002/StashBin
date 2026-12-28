@@ -53,7 +53,8 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
         gone INTEGER,
         gone_cause TEXT,
-        pwd INTEGER NOT NULL DEFAULT 0
+        pwd INTEGER NOT NULL DEFAULT 0,
+        reads_left INTEGER
     )');
     // One row per access to a secret's payload. Deleting the secret for
     // good takes its log with it.
@@ -78,6 +79,8 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         'owner_id'   => 'INTEGER REFERENCES users(id) ON DELETE SET NULL',
         'gone'       => 'INTEGER',
         'gone_cause' => 'TEXT',
+        // Null when reads are not counted, or for a single one: see claim_read().
+        'reads_left' => 'INTEGER',
     ];
     foreach ($added as $column => $definition) {
         if (!in_array($column, $existing, true)) {
@@ -99,9 +102,10 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
 
     // Everything the inventory lists, so that it never opens a row: the
     // ciphertext sits in the middle of it, and SQLite has to go through
-    // that to reach the columns behind.
-    $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_owner
-                    ON pastes (owner_id, created, id, burn, expires, gone, gone_cause, pwd)');
+    // that to reach the columns behind. Made anew, since an older one lists less.
+    $pdo->exec('DROP INDEX IF EXISTS pastes_by_owner');
+    $pdo->exec('CREATE INDEX pastes_by_owner
+                    ON pastes (owner_id, created, id, burn, expires, gone, gone_cause, pwd, reads_left)');
 
     // What an account needs to be managed from the interface.
     $existing = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_ASSOC), 'name');
@@ -193,7 +197,11 @@ return [
         // after an update arrive together, and each would add the same column.
         $pdo->exec('BEGIN IMMEDIATE');
         try {
-            $migrate($pdo);
+            // Whoever had to wait finds the work done: again, it would rebuild an
+            // index by reading every secret, with everyone else kept waiting.
+            if (!schema_ready($pdo)) {
+                $migrate($pdo);
+            }
             $pdo->exec('COMMIT');
         } catch (Throwable $e) {
             $pdo->exec('ROLLBACK');

@@ -83,7 +83,7 @@ ensure_db() {
         return 0
     fi
     podman network exists "$NET" >/dev/null 2>&1 || podman network create "$NET" >/dev/null
-    if podman ps --format '{{.Names}}' | grep -qx "$DB_NAME"; then
+    if running "$DB_NAME"; then
         return 0
     fi
 
@@ -207,7 +207,7 @@ cmd_up() {
     local version=${1:-$DEFAULT_VERSION} server=${2:-$DEFAULT_SERVER}
     check_args "$version" "$server"
 
-    if port_busy "$PORT" && ! podman ps --format '{{.Names}}' | grep -qx "$NAME"; then
+    if port_busy "$PORT" && ! running; then
         die "Port $PORT is already taken. Run again with: PORT=8082 $0 up $version $server"
     fi
 
@@ -228,7 +228,9 @@ cmd_up() {
     info "  Stop              : $0 down"
 }
 
-running() { podman ps --format '{{.Names}}' | grep -qx "$NAME"; }
+# Asked of the container itself: "podman ps | grep -q" closes the pipe at the first
+# match, and pipefail then reports a running container as missing.
+running() { [[ $(podman container inspect -f '{{.State.Running}}' "${1:-$NAME}" 2>/dev/null) == true ]]; }
 
 # Relays bin/user.php's subcommands into the running container.
 cmd_user() {
@@ -341,7 +343,7 @@ cmd_list() {
         done
     done
     info ""
-    if podman ps --format '{{.Names}}' | grep -qx "$NAME"; then
+    if running; then
         ok "Running: $(podman exec "$NAME" php -r 'echo PHP_VERSION;') on http://127.0.0.1:$PORT/"
     else
         info "No instance running."

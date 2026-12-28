@@ -133,7 +133,41 @@ test('an identifier that does not exist is claimed by nobody', function () {
 
 test('a spent secret cannot be claimed again once its owner is gone', function () {
     // What a second reader meets when the account is deleted between the two.
-    [$id] = create_paste('{"ct":"X"}', true, false, null, null);
+    [$id] = create_paste('{"ct":"X"}', 1, false, null, null);
     db()->prepare('UPDATE pastes SET gone = ? WHERE id = ?')->execute([time(), $id]);
     assert_true(!claim_burned($id), 'refused');
+});
+
+group('A number of reads — read_limit() / claim_read()');
+
+test('what a request asks for is a number, no limit, or a mistake', function () {
+    foreach ([[false, null, null], [true, null, 1], [true, 1, 1], [false, 1, 1], [false, 3, 3], [false, 100, 100]] as [$burn, $reads, $limit]) {
+        assert_eq($limit, read_limit($burn, $reads), json_encode([$burn, $reads]));
+    }
+    foreach ([[false, 0], [false, -1], [false, 101], [false, '3'], [false, 2.0], [false, true], [false, []], [true, 2]] as [$burn, $reads]) {
+        assert_eq(false, read_limit($burn, $reads), 'refused: ' . json_encode([$burn, $reads]));
+    }
+});
+
+test('each reading takes one, and the last destroys the secret', function () {
+    [$id] = create_paste('{"ct":"X"}', 3, false, null, 1);
+    $row = static fn () => db()->query('SELECT payload, burn, reads_left, gone_cause FROM pastes WHERE id = ' . db()->quote($id))->fetch();
+    assert_eq([2, 1], [claim_read($id), claim_read($id)], 'counted down');
+    assert_eq(['{"ct":"X"}', 0, null], [$row()['payload'], $row()['burn'], $row()['gone_cause']], 'still there');
+    assert_eq(0, claim_read($id), 'the last one');
+    assert_eq(['', 'burned'], [$row()['payload'], $row()['gone_cause']], 'destroyed by it');
+    assert_eq(null, claim_read($id), 'nothing after that');
+});
+
+test('a single reading is the single-use secret there has always been', function () {
+    [$id] = create_paste('{"ct":"X"}', 1, false, null, 1);
+    $row = db()->query('SELECT burn, reads_left FROM pastes WHERE id = ' . db()->quote($id))->fetch();
+    assert_eq([1, null], [$row['burn'], $row['reads_left']], 'kept as one');
+});
+
+test('a secret deleted or expired in the meantime has no reading left to take', function () {
+    [$id] = create_paste('{"ct":"X"}', 3, false, null, 1);
+    entomb($id, 'deleted');
+    assert_eq(null, claim_read($id), 'refused');
+    assert_eq(null, claim_read('claim-inexistant'), 'and so is one that never existed');
 });

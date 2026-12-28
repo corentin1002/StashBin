@@ -146,6 +146,52 @@ await test('a reload does not lose a secret that can no longer be read again', a
   await p.close();
 });
 
+await test('a secret with two reads says so before each, and is gone after the second', async () => {
+  const { share } = await createSecret(page, { text: 'for the two of you', reads: 2 });
+  const visit = async () => {
+    const p = await context.newPage();
+    await p.goto(share);
+    await p.waitForSelector('#burn-confirm:not(.hidden)');
+    return p;
+  };
+  const first = await visit();
+  assertTrue(await first.isHidden('#content'), 'nothing is read by opening the link');
+  assertTrue((await first.textContent('#limited-warning')).includes('encore être lu 2 fois'), 'how many are left');
+  assertTrue(await first.isHidden('#burn-warning'), 'without announcing a destruction yet');
+  await first.click('#reveal-btn');
+  await first.waitForSelector('#content:not(.hidden)');
+  assertEq('for the two of you', await first.textContent('#secret-text'), 'the first reader');
+  assertTrue((await first.textContent('#left-notice')).includes('encore être lu une fois'), 'told that one is left');
+  assertTrue(await first.isHidden('#burned-notice'), 'and that nothing is destroyed');
+  await first.close();
+
+  const second = await visit();
+  assertTrue(await second.isVisible('#burn-warning'), 'the last one is warned like for a single use');
+  assertTrue(await second.isHidden('#limited-warning'), 'and only like that');
+  await second.click('#reveal-btn');
+  await second.waitForSelector('#content:not(.hidden)');
+  assertTrue(await second.isVisible('#burned-notice') && await second.isHidden('#left-notice'), 'the only copy left');
+  await second.close({ runBeforeUnload: false });
+
+  const third = await context.newPage();
+  await third.goto(share);
+  await statusSays(third, 'n’existe pas ou plus');
+  await third.close();
+});
+
+await test('the number of reads explains itself, and does not follow into the next secret', async () => {
+  await page.goto(`${BASE}/index.php`);
+  assertTrue(await page.isHidden('#reads-help'), 'nothing to explain without a limit');
+  await page.fill('#secret', 'x');
+  await page.selectOption('#reads', '5');
+  assertTrue(await page.isVisible('#reads-help'), 'explained once there is one');
+  await page.click('#submit-btn');
+  await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  await page.click('#new-paste');
+  assertEq('', await page.inputValue('#reads'), 'no limit again');
+  assertTrue(await page.isHidden('#reads-help'), 'nor its explanation');
+});
+
 await test('the lifetime picked in the form is the one the secret gets', async () => {
   for (const [expire, hours] of [['1h', 1], ['1d', 24]]) {
     const { share } = await createSecret(page, { text: 'durée', expire });

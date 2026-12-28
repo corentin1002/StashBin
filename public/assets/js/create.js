@@ -10,6 +10,7 @@ import { offerLanguages } from './languages.js';
 const createForm = document.getElementById('create-form');
 const secret = document.getElementById('secret');
 const expire = document.getElementById('expire');
+const reads = document.getElementById('reads');
 const expireAtField = document.getElementById('expire-at-field');
 const expireDate = document.getElementById('expire-date');
 const expireTime = document.getElementById('expire-time');
@@ -57,6 +58,7 @@ function syncExpiry() {
 const fileInput = document.getElementById('file');
 const maxSize = Number(fileInput.dataset.max);
 show('file-field');
+show('either');
 
 const chosenFile = () => fileInput.files[0] ?? null;
 
@@ -64,6 +66,7 @@ const chosenFile = () => fileInput.files[0] ?? null;
 function syncFile() {
   const file = chosenFile();
   secret.required = file === null;
+  secret.setCustomValidity('');
   document.getElementById('file-remove').classList.toggle('hidden', file === null);
   let problem = '';
   if (file !== null && file.size === 0) problem = t('file_empty');
@@ -96,6 +99,9 @@ const untouched = () => secret.value === '' && chosenFile() === null;
 // Still hidden once the links are shown: the fields are only emptied later.
 const syncLanguages = () => offerLanguages(untouched());
 secret.addEventListener('input', syncLanguages);
+// The browser would only ask for the text, when a file does as well.
+secret.addEventListener('invalid', () => secret.setCustomValidity(t('need_one')));
+secret.addEventListener('input', () => secret.setCustomValidity(''));
 fileInput.addEventListener('change', () => {
   syncFile();
   syncLanguages();
@@ -117,6 +123,10 @@ window.addEventListener('beforeunload', (ev) => {
 
 expire.addEventListener('change', syncExpiry);
 syncExpiry();
+
+const syncReads = () => document.getElementById('reads-help').classList.toggle('hidden', reads.value === '');
+reads.addEventListener('change', syncReads);
+syncReads();
 
 createForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
@@ -160,7 +170,7 @@ createForm.addEventListener('submit', async (ev) => {
         payload,
         expire: expire.value,
         expires_at: expiresAt,
-        burn: document.getElementById('burn').checked,
+        max_reads: reads.value === '' ? null : Number(reads.value),
       }),
     });
 
@@ -197,7 +207,8 @@ document.getElementById('new-paste').addEventListener('click', () => {
   password.value = '';
   password.type = 'password';
   nameReveal(document.querySelector('button.reveal[data-reveal="password"]'), false);
-  document.getElementById('burn').checked = false;
+  reads.value = '';
+  syncReads();
   syncExpiry();
   hide('result');
   createForm.classList.remove('hidden');

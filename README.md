@@ -16,7 +16,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Read by link** — the decryption key travels in the URL's `#` fragment, which is never sent to the server.
 - **Optional password** — mixed into key derivation (PBKDF2-SHA256, 600,000 iterations); with it, the link alone is not enough.
 - **Expiry** — from 1 hour to never, or a date and time of your own choosing, with automatic purging.
-- **Burn after reading** — with a confirmation screen before the secret is consumed.
+- **A number of reads** — one, a few, or no limit; the last one destroys the secret. A confirmation screen comes before each, so that none is spent by mistake.
 - **Deletion link** — handed to the creator, usable only by a signed-in user.
 - **Multilingual interface** — English, French and German, chosen from the browser's language or from the menu at the top of any page; adding a language means dropping a file into `src/lang/`.
 - **Light or dark** — as the system says, or as chosen from the menu at the top of any page.
@@ -50,7 +50,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 | Encryption | AES-256-GCM, random 96-bit IV |
 | Key derivation | PBKDF2-SHA256, 600,000 iterations, 128-bit salt |
 | URL key | 256 random bits, base64url-encoded in the `#` fragment |
-| Storage | SQLite, MariaDB, MySQL or PostgreSQL: encrypted payload + metadata (expiry, burn) |
+| Storage | SQLite, MariaDB, MySQL or PostgreSQL: encrypted payload + metadata (expiry, reads left) |
 
 ## 🚀 Quick start
 
@@ -78,7 +78,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 620 tests, a few minutes
+./tests/run.sh              # 632 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -87,13 +87,13 @@ The runner starts a fresh instance, plays the seven suites and tears everything 
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 162 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 131 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Unit | 167 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| API | 135 | Business rules over HTTP: storage, authentication, validation, lifetimes, number of reads, deletion, error codes |
 | Security | 100 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Company directory | 42 | Signing in from OpenLDAP and Active Directory (Samba), leaving, breakdowns, namesakes |
 | Single sign-on | 24 | Signing in through Keycloak and a scripted provider, tampering, leaving, breakdowns |
-| Browser | 135 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 138 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
@@ -436,6 +436,7 @@ curl -X POST https://stash.example.com/api.php \
 | `secret` | The text to share, required |
 | `expire` | `1h`, `1d`, `1w`, `1m` or `never`, as set by `expirations`; `default_expiration` when left out |
 | `burn` | `true` to destroy it as soon as it is read, `false` when left out |
+| `max_reads` | How many times it can be read before it is destroyed, from 1 to 100; no limit when left out. `1` is the same as `burn` |
 | `password` | One the reader must type, none when left out |
 
 The answer is a `201`, and `link` is what to send. Creating is always a `POST`: `curl` does it by itself as soon as there is a `-d`, other tools have to be told. A `GET` reads a secret, and answers `invalid_id` without one.
@@ -474,7 +475,7 @@ This is what `secret.json` holds, and what a client in any language has to produ
 - `K` is 32 random bytes, `salt` 16, `iv` 12. All of them, and `ct`, are written in base64url without padding.
 - The AES key is PBKDF2-SHA256 of `K` followed by the password if there is one, over `salt`, `iter` times, for 32 bytes. `pwd` is `1` when there is a password.
 - `ct` is the UTF-8 text encrypted with AES-256-GCM, its 16-byte tag at the end.
-- `expire` is one of the values above, or `custom` with `expires_at`, a Unix timestamp. `expire` and `burn` may be left out.
+- `expire` is one of the values above, or `custom` with `expires_at`, a Unix timestamp. `expire`, `burn` and `max_reads` may be left out.
 - With `"v": 2`, which our own pages write, a file can come along. What is encrypted is then four bytes for the length of a header, big-endian, the header, `{"text": "…", "name": "report.pdf"}` in UTF-8 JSON, and the bytes of the file; without a file there is no `name`. `stashbin:2` is given to AES-GCM as additional data. The payload holds these six fields and no other, `iv` in exactly 16 characters and `salt` in 22.
 - A program that reads asks for `api.php?id=ID&v=2`. Without `v=2`, a secret of that format answers `409` and is left untouched, so that a program unable to read it does not use it up.
 - The answer is a `201` with `id` and `delete_token`. The link is `view.php?id=ID#K`: **`K` never goes to the server**.
@@ -484,6 +485,7 @@ This is what `secret.json` holds, and what a client in any language has to produ
 | Status | `code` | Meaning |
 |---|---|---|
 | 400 | `bad_request`, `bad_payload`, `incomplete_payload` | A field is missing or not of the right type |
+| 400 | `bad_reads` | `max_reads` is not a whole number from 1 to 100, or contradicts `burn` |
 | 400 | `unknown_expiration`, `bad_expiry` | `expire` is not on offer, or `expires_at` is past |
 | 401 | `bad_token` | Unknown, expired or revoked token |
 | 401 | `bad_credentials`, `unauthorized` | Wrong username or password; nothing sent at all |
@@ -569,7 +571,7 @@ data/               SQLite database (created automatically; unused on a server)
 - Those last two rules — and only those — fall away if the operator sets `'auth' => false`: an explicit choice, never the shipped default.
 - **What the server does know**, and it is worth knowing: which account created which secret, and for every access the date, the reader's IP address as the web server saw it and the browser it declared. Nothing describes the content — not even a label — and the log exists to answer "did they read it?". The entry stays as long as its creator keeps it, but the address and the browser are erased after `access_log_days` (90 by default), and the reading page tells the reader what is recorded. An instance without authentication records none of it: no owner, no log.
 - An administrator sees totals, never another account's secrets, nor who read them, and cannot change a setting from the interface: those stay in `config.php`. They can however issue a reset link for any account and use it themselves; its owner would notice, since their own password stops working. A link stops working when the administrator who issued it is demoted, disabled or deleted, and its target can cancel it.
-- A single-use secret is claimed by a conditional write before it is served, so that simultaneous readers cannot each walk away with a copy.
+- A single-use secret is claimed by a conditional write before it is served, so that simultaneous readers cannot each walk away with a copy. A secret that allows several reads counts them down in the same way: twenty people opening one that allows three are three to receive it.
 - JavaScript is required to create and to read a secret, since that is where the encryption happens, and to follow a deletion or invitation link, whose token is behind the `#`. The pages concerned say so when it is off. Signing in, the inventory and the administration work without it. One exception: a browser that predates `<dialog>` commands (2025) needs the script to promote or delete an account from the interface; `bin/user.php` does both.
 - An API token creates secrets and opens nothing else. It is shown once and stored hashed; only its owner can see that it exists, and disabling the account deletes it.
 - "Stay signed in" is off unless ticked. It leaves a cookie valid for 30 days from signing in, of which the server keeps only a digest. Signing out withdraws it; changing the password or disabling the account withdraws it from every browser.

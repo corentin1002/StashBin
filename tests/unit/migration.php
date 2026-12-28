@@ -33,7 +33,7 @@ test('adds the missing columns to an older database', function () use ($legacy) 
     $pdo = $legacy();
     migrate_schema($pdo);
     $cols = array_column($pdo->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
-    foreach (['owner_id', 'gone', 'gone_cause', 'pwd'] as $col) {
+    foreach (['owner_id', 'gone', 'gone_cause', 'pwd', 'reads_left'] as $col) {
         assert_true(in_array($col, $cols, true), "\"$col\" added");
     }
 });
@@ -48,6 +48,19 @@ test('an older database is recognised as such until every column is there', func
         migrate_schema($pdo);
         assert_true(schema_ready($pdo), "$column added");
     }
+});
+
+test('the version just before this one is recognised, and its index made complete', function () use ($legacy) {
+    $pdo = $legacy();
+    migrate_schema($pdo);
+    $pdo->exec('DROP INDEX pastes_by_owner');
+    $pdo->exec('ALTER TABLE pastes DROP COLUMN reads_left');
+    $pdo->exec('CREATE INDEX pastes_by_owner ON pastes (owner_id, created, id, burn, expires, gone, gone_cause, pwd)');
+    assert_true(!schema_ready($pdo), 'out of date');
+    migrate_schema($pdo);
+    assert_true(schema_ready($pdo), 'up to date');
+    $plan = $pdo->query('EXPLAIN QUERY PLAN SELECT id, burn, created, expires, gone, gone_cause, pwd, reads_left FROM pastes WHERE owner_id = 1')->fetch();
+    assert_contains('COVERING INDEX pastes_by_owner', $plan['detail'], 'the inventory still opens no row');
 });
 
 test('creates the access log an older database never had', function () use ($legacy) {
@@ -109,8 +122,11 @@ test('migrating a second time changes nothing', function () use ($legacy) {
     $pdo = $legacy();
     migrate_schema($pdo);
     $before = $pdo->query('PRAGMA table_info(pastes)')->fetchAll();
+    $pdo->exec('DROP INDEX pastes_by_owner');
     migrate_schema($pdo);
     assert_eq($before, $pdo->query('PRAGMA table_info(pastes)')->fetchAll(), 'schema unchanged');
+    $made = $pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE name = 'pastes_by_owner'")->fetchColumn();
+    assert_eq(0, (int) $made, 'and no index is built again, which reads every secret');
 });
 
 test('the only account of an older database becomes its administrator', function () use ($legacy) {

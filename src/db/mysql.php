@@ -142,6 +142,7 @@ return [
             gone BIGINT NULL,
             gone_cause VARCHAR(32) NULL,
             pwd TINYINT NOT NULL DEFAULT 0,
+            reads_left SMALLINT NULL,
             PRIMARY KEY (id),
             UNIQUE KEY pastes_seq (seq),
             CONSTRAINT pastes_owner FOREIGN KEY (owner_id) REFERENCES users (id) ON DELETE SET NULL
@@ -164,6 +165,7 @@ return [
         if ($column('pastes', 'pwd', 'TINYINT NOT NULL DEFAULT 0')) {
             $pdo->exec('UPDATE pastes SET pwd = 1 WHERE ' . $jsonBool('payload', '$.pwd') . ' = 1');
         }
+        $column('pastes', 'reads_left', 'SMALLINT NULL');
         $index('pastes', 'pastes_by_owner', 'owner_id, created');
         $index('paste_reads', 'paste_reads_by_reader', 'ip, at');
 

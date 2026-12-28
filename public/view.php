@@ -17,7 +17,8 @@ theme_headers();
   </noscript>
 
   <section id="burn-confirm" class="card stack hidden">
-    <p class="warn"><?= t_html('view.burn_warning', [
+    <p class="warn hidden" id="limited-warning"></p>
+    <p class="warn" id="burn-warning"><?= t_html('view.burn_warning', [
         '{emphasis}' => '<strong>' . e(t('view.burn_emphasis')) . '</strong>',
     ]) ?></p>
     <p class="hidden" id="password-ahead"><?= e(t('view.password_ahead')) ?></p>
@@ -41,6 +42,7 @@ theme_headers();
 
   <section id="content" class="stack hidden" tabindex="-1" aria-label="<?= e(t('view.heading')) ?>">
     <p class="warn hidden" id="burned-notice"><?= e(t('view.burned_notice')) ?></p>
+    <p class="muted hidden" id="left-notice"></p>
     <!-- Never hidden here: a script kept from an older version would not show
          it, over a secret it has just destroyed. -->
     <div id="text-content" class="stack">
