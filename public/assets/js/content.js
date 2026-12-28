@@ -133,8 +133,9 @@ export function safeName(name) {
   // Nobody reads further, and the patterns below take ages on a name of a million
   // characters, which somebody could write to freeze the page.
   const short = name.length > 2000 ? name.slice(0, 1000) + name.slice(-1000) : name;
-  let safe = short.normalize('NFC')
-    .replace(UNSEEN, '')
+  // In this order: Firefox shows half a character as \uFFFD once normalized.
+  let safe = short.replace(UNSEEN, '')
+    .normalize('NFC')
     .replace(/[/\\:*?"<>|]/g, '_')
     // A long gap pushes the extension out of sight.
     .replace(/\s+/gu, ' ')

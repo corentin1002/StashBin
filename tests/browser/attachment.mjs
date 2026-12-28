@@ -1,7 +1,8 @@
 // Attaching a file: what leaves the browser, and what a hostile one can do to
 // whoever opens the link.
 import { readFileSync } from 'node:fs';
-import { BASE, assertEq, assertTrue, browser, context, createSecret, group, lab, login, page, readSecret, statusSays, test } from './setup.mjs';
+import { connect, createServer } from 'node:net';
+import { BASE, ENGINE, assertEq, assertTrue, browser, context, createSecret, group, lab, login, page, readSecret, statusSays, test } from './setup.mjs';
 
 await lab.evaluate(async () => { globalThis.bundle = await import('/assets/js/content.js'); });
 
@@ -28,6 +29,9 @@ async function openLink(link, own = context) {
   await p.waitForSelector('#content:not(.hidden)', { timeout: 20000 });
   return p;
 }
+
+/** The name a file is saved under: WebKit, on Linux, writes spaces as underscores. */
+const saved = (name) => (ENGINE === 'webkit' ? name.replaceAll(' ', '_') : name);
 
 async function download(p, rank = 0) {
   const [file] = await Promise.all([p.waitForEvent('download'), p.locator('.file-save').nth(rank).click()]);
@@ -339,7 +343,7 @@ await test('what a program encrypted and sent opens in the browser, files includ
   assertEq(vector.text, await p.textContent('#secret-text'), 'the text');
   for (const [rank, { name, base64 }] of vector.files.entries()) {
     const got = await download(p, rank);
-    assertEq(`${name} ${base64}`, `${got.name} ${got.bytes.toString('base64')}`, name);
+    assertEq(`${saved(name)} ${base64}`, `${got.name} ${got.bytes.toString('base64')}`, name);
   }
   await p.close();
 });
@@ -373,7 +377,21 @@ await test('a page says how the sending goes, and gives the form back if it fail
   await page.waitForFunction(() => document.getElementById('create-error').textContent.includes('de cette taille'));
   await page.unroute('**/api.php');
 
-  // The real thing, slowed down enough to be seen moving.
+  // The real thing, through a line slow enough to be seen moving.
+  const line = createServer((from) => {
+    const to = connect(Number(new URL(BASE).port || 80), new URL(BASE).hostname);
+    from.on('data', (bytes) => {
+      to.write(bytes);
+      from.pause();
+      setTimeout(() => from.resume(), bytes.length / 4000);
+    });
+    to.pipe(from);
+    from.on('error', () => to.destroy()).on('end', () => to.end());
+    to.on('error', () => from.destroy());
+  });
+  await new Promise((resolve) => { line.listen(0, '127.0.0.1', resolve); });
+  await page.goto(`http://127.0.0.1:${line.address().port}/index.php`);
+  await page.setInputFiles('#file', { name: 'a.bin', mimeType: '', buffer: Buffer.alloc(8000000, 1) });
   const steps = await page.evaluate(() => {
     const seen = [];
     globalThis.steps = seen;
@@ -381,17 +399,14 @@ await test('a page says how the sending goes, and gives the form back if it fail
     return seen.length;
   });
   assertEq(0, steps, 'nothing yet');
-  const slow = await page.context().newCDPSession(page);
-  await slow.send('Network.enable');
-  await slow.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: 150000 });
   await page.click('#submit-btn');
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  await slow.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  await slow.detach();
   assertTrue(await page.isHidden('#sending'), 'gone once it is done');
   const said = await page.evaluate(() => globalThis.steps);
   assertTrue(said.some((s) => /^Envoi… \d+\u00a0%$/.test(s)), `a percentage (${said.join(' | ')})`);
   assertEq('Enregistrement…', said.at(-1), 'then the server puts it away');
+  await page.goto(`${BASE}/index.php`);
+  line.close();
 });
 
 await test('a file that changed since it was picked is not sent half-read', async () => {

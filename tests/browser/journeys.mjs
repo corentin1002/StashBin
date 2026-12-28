@@ -1,6 +1,7 @@
 // Creating, reading and deleting a secret, end to end.
 import {
   BASE,
+  ENGINE,
   assertEq,
   assertTrue,
   browser,
@@ -403,11 +404,22 @@ await test('a single-use secret with a password warns that this is the only chan
 group('Copying, and where the keyboard goes');
 
 await test('each copy button copies what it stands beside', async () => {
-  const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR', permissions: ['clipboard-read', 'clipboard-write'] });
+  // Without a screen, Chromium asks; the others do not know the word.
+  const permissions = ENGINE === 'chromium' ? ['clipboard-read', 'clipboard-write'] : [];
+  const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR', permissions });
   const p = await own.newPage();
   await login(p);
   const { share, remove } = await createSecret(p, { text: 'à copier' });
-  const copied = () => p.evaluate(() => navigator.clipboard.readText());
+  // Pasted, as somebody would: not every browser lets a script read it.
+  const desk = await own.newPage();
+  await desk.goto(`${BASE}/index.php`);
+  const copied = async () => {
+    await desk.fill('#secret', '');
+    await desk.focus('#secret');
+    await desk.keyboard.press('Control+V');
+    await desk.waitForFunction(() => document.getElementById('secret').value !== '', null, { timeout: 5000 });
+    return desk.inputValue('#secret');
+  };
   const button = p.locator('[data-copy="share-link"]');
   await button.click();
   await button.click();

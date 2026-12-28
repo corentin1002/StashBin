@@ -31,6 +31,8 @@ jobs:
           - { name: PHP 8.1, args: "--version 8.1 --no-browser" }
           - { name: PHP 8.3, args: "--version 8.3 --no-browser" }
           - { name: PHP 8.6, args: "--version 8.6 --no-browser" }
+          - { name: Firefox, args: "--browser firefox" }
+          - { name: WebKit, args: "--browser webkit" }
     steps:
       - uses: actions/checkout@v7
         with:

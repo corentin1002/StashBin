@@ -1,6 +1,7 @@
 // The creator's list, as they see it.
 import {
   BASE,
+  ENGINE,
   assertEq,
   assertTrue,
   browser,
@@ -107,7 +108,7 @@ await test('the access log names the browser that came for the secret', async ()
   await entry.locator('summary').click();
   const log = await entry.locator('table').textContent();
   assertTrue(log.includes('Secret remis'), 'the access is listed');
-  assertTrue(log.includes('HeadlessChrome') || log.includes('Chrome'), `the browser is named (got: ${log})`);
+  assertTrue(log.includes({ chromium: 'Chrome', firefox: 'Firefox', webkit: 'Safari' }[ENGINE]), `the browser is named (got: ${log})`);
 });
 
 await test('deleting from the list makes the link stop working', async () => {
