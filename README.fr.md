@@ -77,7 +77,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 596 tests, quelques minutes
+./tests/run.sh              # 598 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
@@ -86,9 +86,9 @@ Le lanceur démarre une instance neuve, joue les sept suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 160 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| Unitaire | 161 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
 | API | 129 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
-| Sécurité | 97 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
+| Sécurité | 98 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Annuaire d'entreprise | 42 | Connexion depuis OpenLDAP et Active Directory (Samba), départs, pannes, homonymes |
 | Connexion unique | 24 | Connexion par Keycloak et par un fournisseur scénarisé, falsifications, départs, pannes |
@@ -506,7 +506,7 @@ public/             document root : pages, API, assets
 ├── users.php       comptes (administrateurs)
 ├── invitations.php créer un utilisateur, et les liens en attente (administrateurs)
 ├── login.php       connexion ; logout.php, déconnexion
-├── about.php       but, licence, code source, installation sur téléphone
+├── about.php       but, version, licence, code source, installation sur téléphone
 ├── manifest.php    ce qu'il faut au navigateur pour l'installer comme application
 └── assets/         styles, et js/ : crypto.js, puis un module par page
 tests/              jeu de test complet (voir son README)

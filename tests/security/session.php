@@ -306,6 +306,12 @@ test('what was about to be shown to somebody is not shown to the next one on the
     delete_account($second);
 });
 
+test('the installed version is shown to people signed in, not to strangers', function () use ($http, $base) {
+    $release = '/releases/tag/' . STASHBIN_VERSION;
+    assert_contains($release, $http->get('/about.php')->body, 'signed in');
+    assert_not_contains(STASHBIN_VERSION, (new Http($base))->get('/about.php')->body, 'a stranger');
+});
+
 test('a page left open too long can be sent again', function () use ($http, $token, $base, $account) {
     [$id] = $account('sec-slow');
     $link = issue_invitation($id);

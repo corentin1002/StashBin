@@ -29,7 +29,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 596 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 598 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --version 8.1       # la plus ancienne version prise en charge
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB (ou mysql, postgresql)
@@ -55,7 +55,7 @@ DB=mariadb ./containers/stashbin.sh up  # avec un serveur MariaDB à côté (ou 
 - Un commentaire explique une contrainte que le code ne peut pas montrer. Pas de commentaire qui paraphrase la ligne suivante, ni qui s'adresse au relecteur d'une pull request.
 - `declare(strict_types=1);` en tête de tout fichier PHP contenant du code exécutable. `config.php`, qui ne fait que retourner un tableau, en est exempt.
 - Requêtes préparées systématiques. `db()->quote()` est toléré dans les tests, jamais dans `public/` ni `src/`.
-- Le CHANGELOG suit Keep a Changelog : rubriques `Added`, `Fixed`, `Security`.
+- Le CHANGELOG suit Keep a Changelog : rubriques `Added`, `Fixed`, `Security`. Dater une version, c'est aussi changer `STASHBIN_VERSION` (`src/html.php`) : un test compare les deux.
 
 ## Pièges vérifiés
 
@@ -114,7 +114,7 @@ public/             document root — pages, api.php, assets/
   secrets.php         inventaire du créateur : états, journal des accès
   admin.php           état et santé de l'instance ; users.php, les comptes ;
                       invitations.php, créer un utilisateur et gérer les liens en attente
-  about.php           but, licence, GitHub ; manifest.php, l'installation sur mobile
+  about.php           but, version, licence, GitHub ; manifest.php, l'installation sur mobile
   invite.php          choisir son mot de passe par un lien ; account.php, le changer
   tokens.php          créer et révoquer ses tokens d'API
   assets/style.css    couleurs, formulaires, boutons, messages ; app.css, la barre,

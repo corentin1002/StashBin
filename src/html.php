@@ -58,6 +58,9 @@ function language_menu(array $query): string
 // Where the source code is, for the about page.
 const PROJECT_URL = 'https://github.com/corentin1002/StashBin';
 
+// The latest release, as CHANGELOG.md dates it: a test holds the two together.
+const STASHBIN_VERSION = '1.2.1';
+
 // The bar at the top of every page. Somebody signed in gets the way to the other
 // pages, with the one named by $current marked; a visitor gets the
 // theme and the languages alone.

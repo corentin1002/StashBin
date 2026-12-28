@@ -147,6 +147,7 @@ return [
     'about.install_android'  => 'Android : dans le menu du navigateur, choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ».',
     'about.install_ios'      => 'iPhone et iPad : appuyez sur le bouton de partage, puis sur « Sur l’écran d’accueil ».',
     'about.source_heading'   => 'Un logiciel libre',
+    'about.version'          => 'Version installée : {version}',
     'about.licence'          => 'StashBin est distribué sous licence {licence}. Chacun peut l’utiliser, le modifier et l’installer sur son serveur.',
     'about.source'           => 'Le code source est sur {github}. C’est aussi là que se signalent les problèmes.',
     'about.inspired'         => 'Le concept s’inspire de {privatebin}, sans en reprendre le code.',

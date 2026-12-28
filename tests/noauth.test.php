@@ -160,6 +160,7 @@ test('a program creates a secret too, whatever account it names', function () us
 test('the about page and the installed application do not speak of accounts', function () use ($base) {
     $anon = new Http($base);
     assert_contains('tout visiteur peut créer un secret', $anon->get('/about.php')->body, 'who creates secrets here');
+    assert_contains(STASHBIN_VERSION, $anon->get('/about.php')->body, 'and the version, nobody having an account to see it with');
     assert_eq(['index.php'], array_column($anon->get('/manifest.php')->json()['shortcuts'], 'url'), 'no inventory offered');
 });
 

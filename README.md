@@ -77,7 +77,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 596 tests, a few minutes
+./tests/run.sh              # 598 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -86,9 +86,9 @@ The runner starts a fresh instance, plays the seven suites and tears everything 
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 160 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| Unit | 161 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
 | API | 129 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 97 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| Security | 98 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Company directory | 42 | Signing in from OpenLDAP and Active Directory (Samba), leaving, breakdowns, namesakes |
 | Single sign-on | 24 | Signing in through Keycloak and a scripted provider, tampering, leaving, breakdowns |
@@ -506,7 +506,7 @@ public/             document root: pages, API, assets
 ├── users.php       accounts (administrators)
 ├── invitations.php creating a user, and the pending links (administrators)
 ├── login.php       sign-in; logout.php, signing out
-├── about.php       purpose, licence, source code, how to install on a phone
+├── about.php       purpose, version, licence, source code, how to install on a phone
 ├── manifest.php    what a browser needs to install it as an application
 └── assets/         styles, and js/: crypto.js, then one module per page
 tests/              full test set (see its README)

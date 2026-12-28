@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-28
+
+### Added
+
+- The about page gives the installed version, with a link to its release notes. Only people signed in see it, or everyone on an open instance.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added

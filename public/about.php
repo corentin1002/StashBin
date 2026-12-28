@@ -36,6 +36,12 @@ $user = auth_enabled() ? current_user() : null;
 
   <section class="card stack">
     <h2><?= e(t('about.source_heading')) ?></h2>
+    <?php // Not told to strangers: a version says which known flaws to try.
+    if ($user !== null || !auth_enabled()): ?>
+    <p><?= t_html('about.version', [
+        '{version}' => '<a href="' . PROJECT_URL . '/releases/tag/' . STASHBIN_VERSION . '" rel="noopener">' . STASHBIN_VERSION . '</a>',
+    ]) ?></p>
+    <?php endif; ?>
     <p><?= t_html('about.licence', [
         '{licence}' => '<a href="' . PROJECT_URL . '/blob/main/LICENSE" rel="noopener">MIT</a>',
     ]) ?></p>

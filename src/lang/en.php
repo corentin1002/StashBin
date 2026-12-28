@@ -140,6 +140,7 @@ return [
     'about.install_android'  => 'Android: in the browser’s menu, choose “Install app” or “Add to Home screen”.',
     'about.install_ios'      => 'iPhone and iPad: tap the share button, then “Add to Home Screen”.',
     'about.source_heading'   => 'Free software',
+    'about.version'          => 'Installed version: {version}',
     'about.licence'          => 'StashBin is distributed under the {licence} licence: anyone may use it, change it and install it on their own server.',
     'about.source'           => 'The source code is on {github}, which is also where to report a problem.',
     'about.inspired'         => 'The concept is inspired by {privatebin}, without any of its code.',
