@@ -11,6 +11,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 ## ✨ Fonctionnalités
 
 - **Chiffrement de bout en bout** — le texte est chiffré dans le navigateur (AES-256-GCM) ; le serveur ne stocke que du chiffré et ne peut jamais lire les secrets.
+- **Un fichier joint** — un certificat, une clé, un document, avec ou sans texte. Son nom et son contenu sont chiffrés avec le texte : le serveur ne sait même pas qu'il y en a un. Un peu moins de 1,5 Mio par défaut.
 - **Création authentifiée** — comptes utilisateurs gérés depuis l'interface ou en CLI ; sans compte, impossible de créer un secret. Désactivable d'une ligne (`'auth' => false`) pour une instance ouverte, quand l'accès est déjà restreint autrement.
 - **Lecture par lien** — la clé de déchiffrement voyage dans le fragment `#` de l'URL, jamais envoyé au serveur.
 - **Mot de passe optionnel** — mélangé à la clé lors de la dérivation (PBKDF2-SHA256, 600 000 itérations) ; sans lui, le lien seul ne suffit pas.
@@ -77,7 +78,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 598 tests, quelques minutes
+./tests/run.sh              # 620 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
@@ -86,13 +87,13 @@ Le lanceur démarre une instance neuve, joue les sept suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 161 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 129 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
-| Sécurité | 98 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
+| Unitaire | 162 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| API | 131 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Sécurité | 100 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Annuaire d'entreprise | 42 | Connexion depuis OpenLDAP et Active Directory (Samba), départs, pannes, homonymes |
 | Connexion unique | 24 | Connexion par Keycloak et par un fournisseur scénarisé, falsifications, départs, pannes |
-| Navigateur | 118 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 135 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
@@ -139,6 +140,11 @@ Le dossier `data/` doit être accessible en écriture par l'utilisateur PHP (`ww
     <Directory /var/www/StashBin/public>
         Require all granted
     </Directory>
+    # Demande mod_headers. Sans cela, une page peut tourner avec les scripts
+    # d'hier après une mise à jour.
+    <Location /assets/>
+        Header set Cache-Control "no-cache"
+    </Location>
     # + configuration SSL
 </VirtualHost>
 ```
@@ -162,6 +168,12 @@ server {
 
     location / {
         try_files $uri $uri/ =404;
+    }
+
+    # Le navigateur demande avant de réutiliser un script : après une mise à
+    # jour, une page ne doit pas tourner avec celui d'hier.
+    location /assets/ {
+        add_header Cache-Control "no-cache";
     }
 
     location ~ \.php$ {
@@ -225,7 +237,7 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `db` | `data/stashbin.sqlite` | Où sont stockés les secrets : un chemin pour SQLite, un tableau pour un serveur de base de données (voir plus bas) |
 | `auth` | `true` | Authentification exigée pour créer et supprimer |
 | `server_encryption` | `false` | Un programme peut-il envoyer un secret en clair, que le serveur chiffre (voir [API](#-api)) |
-| `max_size` | 2 Mio | Taille maximale du payload chiffré |
+| `max_size` | 2 Mio | Taille maximale du payload chiffré, texte et fichier compris : un fichier peut en occuper les trois quarts environ. L'augmenter suppose d'augmenter aussi `post_max_size` dans `php.ini` et `client_max_body_size` dans nginx, ainsi que `max_allowed_packet` avec MariaDB ou MySQL |
 | `expirations` / `default_expiration` | 1 h → jamais, `1w` | Durées de vie proposées, à côté de la date et l'heure que le créateur peut choisir |
 | `trust_proxy` | `false` | Si `X-Forwarded-For` et `X-Forwarded-Proto` peuvent être crus. À activer **uniquement** derrière un proxy que vous contrôlez — et à activer là, sans quoi le cookie de session perd son drapeau `Secure` et chaque accès est journalisé comme venant du proxy |
 | `access_log_max` | `100` | Accès enregistrés par secret, au-delà desquels les suivants sont ignorés. Quiconque détient un lien peut faire écrire une ligne |
@@ -463,6 +475,8 @@ Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'imp
 - La clé AES est le PBKDF2-SHA256 de `K` suivi du mot de passe s'il y en a un, sur `salt`, `iter` fois, pour 32 octets. `pwd` vaut `1` quand il y a un mot de passe.
 - `ct` est le texte UTF-8 chiffré en AES-256-GCM, son étiquette de 16 octets à la fin.
 - `expire` est l'une des valeurs ci-dessus, ou `custom` avec `expires_at`, un horodatage Unix. `expire` et `burn` peuvent être omis.
+- Avec `"v": 2`, qu'écrivent nos propres pages, un fichier peut accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "name": "rapport.pdf"}` en JSON UTF-8, puis les octets du fichier ; sans fichier, il n'y a pas de `name`. `stashbin:2` est donné à AES-GCM comme donnée additionnelle. Le payload contient ces six champs et aucun autre, `iv` en exactement 16 caractères et `salt` en 22.
+- Un programme qui lit demande `api.php?id=ID&v=2`. Sans `v=2`, un secret à ce format répond `409` et reste intact, pour qu'un programme incapable de le lire ne le consomme pas.
 - La réponse est un `201` avec `id` et `delete_token`. Le lien est `view.php?id=ID#K` : **`K` ne va jamais au serveur**.
 
 [`tests/vector.json`](tests/vector.json) est un exemple complet pour vérifier un client. Une erreur est un objet JSON dont `error` s'adresse aux humains, et dont `code` ne change jamais :
@@ -475,6 +489,7 @@ Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'imp
 | 401 | `bad_credentials`, `unauthorized` | Mauvais identifiant ou mot de passe ; rien n'a été envoyé |
 | 403 | `encryption_disabled` | `secret` a été envoyé, et `server_encryption` est désactivé |
 | 403 | `https_required` | L'appel a été fait en HTTP simple |
+| 409 | `outdated_page` | En lecture seulement : ce secret se demande avec `v=2` |
 | 413 | `too_large` | Au-delà de `max_size`, ou de 8 Kio avec `secret` |
 | 415 | `json_expected` | Il manque `Content-Type: application/json` |
 | 429 | `throttled` | Trop d'échecs de connexion, ou plusieurs appels à la fois avec un identifiant et un mot de passe. Les tokens n'ont pas cette limite |
@@ -548,6 +563,7 @@ data/               base SQLite (créée automatiquement ; inutilisée sur serve
 ## 🛡 Modèle de sécurité
 
 - Le serveur ne voit **jamais** le contenu en clair, la clé, ni le mot de passe optionnel. Une exception, désactivée par défaut : avec `server_encryption`, un programme peut lui confier un secret à chiffrer. Il n'en garde rien, mais il le voit.
+- **Un fichier joint n'est jamais analysé contre les virus** : le serveur ne peut pas le lire, et la page le dit à qui ouvre le lien. Il est rangé en base comme tout secret, jamais sous forme de fichier : rien de lui ne peut s'exécuter sur le serveur. Côté lecteur, son nom est débarrassé des dossiers, des caractères invisibles et de tout ce qui déguiserait son extension, il n'est proposé qu'en téléchargement, et l'avertissement est plus ferme pour les programmes et les documents à macros.
 - Créer un secret exige un compte ; lire n'exige que le lien (+ mot de passe éventuel).
 - Supprimer exige d'être connecté **et**, soit de posséder le jeton remis au créateur, soit d'être le propriétaire du secret. L'un ne vaut jamais l'autre : un lien de suppression qui fuit est inutilisable par un inconnu, et un inconnu connecté ne peut pas supprimer ce qui ne lui appartient pas. Ouvrir le lien de suppression ne supprime rien : il mène à une page avec un bouton, et le jeton voyage derrière le `#`, si bien que ni un aperçu de lien ni un journal d'accès ne s'en emparent.
 - Ces deux dernières règles tombent — et seulement elles — si l'exploitant met `'auth' => false` : c'est un choix explicite, jamais le défaut livré.

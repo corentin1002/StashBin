@@ -62,6 +62,20 @@ test('a payload no browser could decrypt is refused (400)', function () use ($ht
     assert_eq(201, $http->createSecret(['payload' => $good], $token)->status, 'the sound one goes through');
 });
 
+test('what our own pages write is accepted to the letter, and nothing else', function () use ($http, $token) {
+    $good = ['v' => 2, 'iv' => str_repeat('A', 16), 'salt' => str_repeat('B', 22), 'iter' => 600000, 'pwd' => 0, 'ct' => str_repeat('C', 28)];
+    foreach ([
+        ['v' => 3], ['v' => 0], ['v' => -2], ['iv' => str_repeat('A', 15)], ['iv' => str_repeat('A', 16) . "\n"], ['iv' => str_repeat('+', 16)],
+        ['salt' => str_repeat('B', 21)], ['ct' => str_repeat('C', 27)], ['ct' => str_repeat('C', 28) . '='], ['ct' => str_repeat('C', 28) . '<'],
+        ['name' => 'report.pdf'],
+    ] as $bad) {
+        $res = $http->createSecret(['payload' => $bad + $good], $token);
+        assert_eq(400, $res->status, 'rejected: ' . json_encode($bad));
+        assert_eq('bad_payload', $res->json()['code'], 'stable code');
+    }
+    assert_eq(201, $http->createSecret(['payload' => $good], $token)->status, 'the sound one goes through');
+});
+
 test('a value that cannot be written back is refused, not stored as nothing', function () use ($http, $token) {
     // JSON reads 1e999 as infinity and cannot write it: this used to answer 201
     // and keep an empty payload.

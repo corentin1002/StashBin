@@ -106,6 +106,15 @@ function admin_tabs(string $current): string
     return $html . "</nav>\n";
 }
 
+// The address of a script or a stylesheet, which changes with the file: a page
+// is never kept by the browser, and so never runs with yesterday's script. What
+// that script imports has no such address: DEPLOYMENT.md has the web server ask
+// for those to be checked each time.
+function asset(string $file): string
+{
+    return "assets/$file?v=" . dechex((int) @filemtime(dirname(__DIR__) . "/public/assets/$file"));
+}
+
 // Everything before a page's own content, and everything after it. The title is
 // a dictionary key; $head goes into <head> as it is. $width is "", "reading" or
 // "narrow". $languages is false when loading the page again would lose what it
@@ -132,9 +141,9 @@ function page_start(
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="manifest" href="manifest.php?lang=' . e(locale()) . '">
-<link rel="stylesheet" href="assets/style.css">
-<link rel="stylesheet" href="assets/dark.css" ' . scheme_media('dark', theme()) . '>
-<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="' . asset('style.css') . '">
+<link rel="stylesheet" href="' . asset('dark.css') . '" ' . scheme_media('dark', theme()) . '>
+<link rel="stylesheet" href="' . asset('app.css') . '">
 ' . $head . '</head>
 <body data-i18n="' . e(client_strings()) . '">
 ' . topbar($user, $current, $languages) . '<main class="' . trim('stack ' . $width) . '">
@@ -147,7 +156,7 @@ function page_end(?string $script = null): string
 {
     return "</main>\n"
         . '<footer><a href="about.php' . e(lang_param()) . '" target="_blank" rel="noopener">' . e(t('nav.about')) . "</a></footer>\n"
-        . ($script === null ? '' : '<script type="module" src="assets/js/' . $script . '.js"></script>' . "\n")
+        . ($script === null ? '' : '<script type="module" src="' . asset("js/$script.js") . '"></script>' . "\n")
         . "</body>\n</html>\n";
 }
 

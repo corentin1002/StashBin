@@ -1,8 +1,10 @@
 // The reading page: fetches the ciphertext and decrypts it with the key the
 // address carries after its "#".
 import './common.js';
+import { isRisky, open } from './bundle.js';
 import { canDecrypt, decryptPayload, isLinkKey } from './crypto.js';
 import { hide, setText, show } from './dom.js';
+import { humanBytes, saveFile } from './files.js';
 import { request, t } from './i18n.js';
 import { offerLanguages } from './languages.js';
 
@@ -10,17 +12,36 @@ const params = new URLSearchParams(window.location.search);
 const id = params.get('id');
 const urlKey = window.location.hash.slice(1);
 
+// The first format held a text and nothing else. Programs still write it.
+async function openPayload(payload, password) {
+  if (payload.v === 2) return open(payload, urlKey, password);
+  return { text: await decryptPayload(payload, urlKey, password), file: null };
+}
+
+function showFile(file) {
+  setText('file-name', file.name);
+  setText('file-size', humanBytes(file.bytes.length));
+  document.getElementById('file-risky').classList.toggle('hidden', !isRisky(file.name));
+  document.getElementById('file-save').onclick = () => saveFile(file);
+  // One filled button a page: the file is what cannot be had by selecting it.
+  document.querySelector('[data-copy="secret-text"]').classList.add('quiet');
+  show('file-content');
+}
+
 async function fetchAndDecrypt() {
   setText('status', t('decrypting'));
   document.getElementById('status').className = '';
-  const data = await request('api.php?id=' + encodeURIComponent(id));
+  const data = await request('api.php?id=' + encodeURIComponent(id) + '&v=2');
   const payload = data.payload;
 
   const tryDecrypt = async (password) => {
-    const text = await decryptPayload(payload, urlKey, password);
+    const { text, file } = await openPayload(payload, password);
     hide('status');
     hide('password-prompt');
     setText('secret-text', text);
+    // A program may have encrypted nothing at all: an empty frame says so.
+    if (text === '' && file !== null) hide('text-content');
+    if (file !== null) showFile(file);
     if (data.burn) show('burned-notice');
     show('content');
     // The button that was pressed to get here is gone: see create.js.
@@ -37,11 +58,20 @@ async function fetchAndDecrypt() {
     document.getElementById('password-form').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       hide('decrypt-error');
+      const btn = ev.target.querySelector('button[type="submit"]');
+      btn.disabled = true;
       try {
         await tryDecrypt(document.getElementById('paste-password').value);
-      } catch {
+      } catch (err) {
+        // Another password would open the same thing.
+        if (err.code === 'damaged') {
+          showError(err);
+          return;
+        }
         setText('decrypt-error', t('bad_password'));
         show('decrypt-error');
+      } finally {
+        btn.disabled = false;
       }
     });
     if (data.burn) {
@@ -51,8 +81,8 @@ async function fetchAndDecrypt() {
   } else {
     try {
       await tryDecrypt('');
-    } catch {
-      throw Object.assign(new Error(), { code: 'wrong_key' });
+    } catch (err) {
+      throw Object.assign(new Error(), { code: err.code === 'damaged' ? 'damaged' : 'wrong_key' });
     }
   }
 }
@@ -101,7 +131,7 @@ async function fetchAndDecrypt() {
 })();
 
 // What is said in full; anything else is an "Error: ..." line.
-const SAID = { not_found: 'not_found', invalid_id: 'missing_key', wrong_key: 'wrong_key', network: 'network_error' };
+const SAID = { not_found: 'not_found', invalid_id: 'missing_key', wrong_key: 'wrong_key', damaged: 'damaged_content', network: 'network_error' };
 
 function showError(err) {
   hide('password-prompt');
@@ -111,4 +141,5 @@ function showError(err) {
 function fail(message) {
   setText('status', message);
   document.getElementById('status').className = 'error';
+  show('status');
 }

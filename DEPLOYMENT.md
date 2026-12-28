@@ -75,10 +75,16 @@ It is an administrator. The database is created at the same time, which is why t
         AllowOverride None
         Require all granted
     </Directory>
+    # Browsers ask before using a script again: after an update, a page must not
+    # run with yesterday's.
+    <Location /assets/>
+        Header set Cache-Control "no-cache"
+    </Location>
 </VirtualHost>
 ```
 
 ```bash
+a2enmod headers
 a2ensite stashbin
 apache2ctl configtest && systemctl reload apache2
 certbot --apache -d stash.example.com
@@ -100,6 +106,12 @@ server {
         try_files $uri $uri/ =404;
     }
 
+    # Browsers ask before using a script again: after an update, a page must
+    # not run with yesterday's.
+    location /assets/ {
+        add_header Cache-Control "no-cache";
+    }
+
     location ~ \.php$ {
         try_files $uri =404;
         include fastcgi_params;
@@ -116,6 +128,12 @@ certbot --nginx -d stash.example.com
 ```
 
 In both cases certbot obtains the certificate, adds the HTTPS half of the configuration and renews it from then on.
+
+StashBin never receives files the usual way: attached ones arrive encrypted, inside the request that creates the secret. PHP can therefore refuse all the others, which strangers would otherwise have it write to a temporary folder. In `php.ini`, unless another site on this server needs it:
+
+```ini
+file_uploads = Off
+```
 
 ### 6. The purge
 

@@ -11,6 +11,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 ## ✨ Features
 
 - **End-to-end encryption** — the text is encrypted in the browser (AES-256-GCM); the server stores ciphertext only and can never read secrets.
+- **An attached file** — a certificate, a key, a document, with or without a text. Its name and content are encrypted together with the text: the server cannot tell that there is one. Just under 1.5 MiB by default.
 - **Authenticated creation** — accounts are managed from the interface or the CLI; without one, no secret can be created. Disabled by a single line (`'auth' => false`) for an open instance, when access is already restricted some other way.
 - **Read by link** — the decryption key travels in the URL's `#` fragment, which is never sent to the server.
 - **Optional password** — mixed into key derivation (PBKDF2-SHA256, 600,000 iterations); with it, the link alone is not enough.
@@ -77,7 +78,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 598 tests, a few minutes
+./tests/run.sh              # 620 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -86,13 +87,13 @@ The runner starts a fresh instance, plays the seven suites and tears everything 
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 161 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 129 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 98 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| Unit | 162 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| API | 131 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Security | 100 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Company directory | 42 | Signing in from OpenLDAP and Active Directory (Samba), leaving, breakdowns, namesakes |
 | Single sign-on | 24 | Signing in through Keycloak and a scripted provider, tampering, leaving, breakdowns |
-| Browser | 118 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 135 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
@@ -139,6 +140,11 @@ The `data/` directory must be writable by the PHP user (`www-data`, `apache`…)
     <Directory /var/www/StashBin/public>
         Require all granted
     </Directory>
+    # Needs mod_headers. Without it, a page may run with yesterday's scripts
+    # after an update.
+    <Location /assets/>
+        Header set Cache-Control "no-cache"
+    </Location>
     # + SSL configuration
 </VirtualHost>
 ```
@@ -162,6 +168,12 @@ server {
 
     location / {
         try_files $uri $uri/ =404;
+    }
+
+    # Browsers ask before using a script again: after an update, a page must
+    # not run with yesterday's.
+    location /assets/ {
+        add_header Cache-Control "no-cache";
     }
 
     location ~ \.php$ {
@@ -225,7 +237,7 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `db` | `data/stashbin.sqlite` | Where the secrets are stored: a path for SQLite, an array for a database server (see below) |
 | `auth` | `true` | Authentication required to create and delete |
 | `server_encryption` | `false` | Whether a program may send a secret in the clear for the server to encrypt (see [API](#-api)) |
-| `max_size` | 2 MiB | Maximum size of the encrypted payload |
+| `max_size` | 2 MiB | Maximum size of the encrypted payload, text and file together: a file may take about three quarters of it. Raising it means raising `post_max_size` in `php.ini` and `client_max_body_size` in nginx too, and `max_allowed_packet` on MariaDB or MySQL |
 | `expirations` / `default_expiration` | 1 h → never, `1w` | Lifetimes on offer, beside the date and time a creator may pick |
 | `trust_proxy` | `false` | Whether `X-Forwarded-For` and `X-Forwarded-Proto` may be believed. Turn it on **only** behind a proxy you control — and do turn it on there, or the session cookie loses its `Secure` flag and every access is logged as the proxy's |
 | `access_log_max` | `100` | Accesses recorded per secret, after which later ones are dropped. Anyone holding a link can cause a row to be written |
@@ -463,6 +475,8 @@ This is what `secret.json` holds, and what a client in any language has to produ
 - The AES key is PBKDF2-SHA256 of `K` followed by the password if there is one, over `salt`, `iter` times, for 32 bytes. `pwd` is `1` when there is a password.
 - `ct` is the UTF-8 text encrypted with AES-256-GCM, its 16-byte tag at the end.
 - `expire` is one of the values above, or `custom` with `expires_at`, a Unix timestamp. `expire` and `burn` may be left out.
+- With `"v": 2`, which our own pages write, a file can come along. What is encrypted is then four bytes for the length of a header, big-endian, the header, `{"text": "…", "name": "report.pdf"}` in UTF-8 JSON, and the bytes of the file; without a file there is no `name`. `stashbin:2` is given to AES-GCM as additional data. The payload holds these six fields and no other, `iv` in exactly 16 characters and `salt` in 22.
+- A program that reads asks for `api.php?id=ID&v=2`. Without `v=2`, a secret of that format answers `409` and is left untouched, so that a program unable to read it does not use it up.
 - The answer is a `201` with `id` and `delete_token`. The link is `view.php?id=ID#K`: **`K` never goes to the server**.
 
 [`tests/vector.json`](tests/vector.json) is a worked example to check a client against. An error is a JSON object whose `error` is meant for people, and whose `code` never changes:
@@ -475,6 +489,7 @@ This is what `secret.json` holds, and what a client in any language has to produ
 | 401 | `bad_credentials`, `unauthorized` | Wrong username or password; nothing sent at all |
 | 403 | `encryption_disabled` | `secret` was sent, and `server_encryption` is off |
 | 403 | `https_required` | The call was made over plain HTTP |
+| 409 | `outdated_page` | Reading only: this secret has to be asked for with `v=2` |
 | 413 | `too_large` | Over `max_size`, or over 8 KiB with `secret` |
 | 415 | `json_expected` | `Content-Type: application/json` is missing |
 | 429 | `throttled` | Too many failed sign-ins, or several calls at once with a username and password. Tokens have no such limit |
@@ -548,6 +563,7 @@ data/               SQLite database (created automatically; unused on a server)
 ## 🛡 Security model
 
 - The server **never** sees the plaintext, the key, or the optional password. One exception, off by default: with `server_encryption`, a program may hand it a secret to encrypt. It keeps nothing of it, but it does see it.
+- **An attached file is never checked for viruses**: the server cannot read it, and says so to whoever opens the link. It is stored in the database like any secret and never as a file, so nothing of it can run on the server. On the reader's side, its name is stripped of folders, invisible characters and anything that would disguise its extension, it is only ever offered as a download, and the warning is firmer for programs and documents with macros.
 - Creating a secret requires an account; reading one only requires the link (plus the password, if any).
 - Deleting requires being signed in **and** either holding the token handed to the creator, or being the owner of the secret. Neither credential grants the other: a leaked deletion link is unusable by a stranger, and a signed-in stranger cannot delete what is not theirs. Opening the deletion link deletes nothing: it leads to a page with a button, and the token travels behind the `#`, so neither a link preview nor an access log gets hold of it.
 - Those last two rules — and only those — fall away if the operator sets `'auth' => false`: an explicit choice, never the shipped default.

@@ -17,6 +17,9 @@ RUN apt-get update -qq && apt-get install -y -qq libpq-dev libldap2-dev > /dev/n
     && docker-php-ext-configure ldap --with-libdir="lib/$(gcc -dumpmachine)" > /dev/null \
     && docker-php-ext-install -j"$(nproc)" pdo_mysql pdo_pgsql ldap > /dev/null
 
+# As DEPLOYMENT.md advises: attached files do not travel that way.
+RUN echo 'file_uploads = Off' > /usr/local/etc/php/conf.d/stashbin.ini
+
 # Web root on public/: the rest of the repository (src/, bin/, config.php) is
 # never exposed.
 RUN sed -i 's#/var/www/html#/var/www/stashbin/public#g' \
@@ -31,8 +34,11 @@ RUN printf '%s\n' \
         '    Require all granted' \
         '    DirectoryIndex index.php' \
         '</Directory>' \
+        '<Location /assets/>' \
+        '    Header set Cache-Control "no-cache"' \
+        '</Location>' \
         > /etc/apache2/conf-available/stashbin.conf \
-    && a2enconf stashbin
+    && a2enmod -q headers && a2enconf stashbin
 
 # The database lives outside the code, in a volume writable by PHP.
 RUN mkdir -p /var/lib/stashbin && chown www-data:www-data /var/lib/stashbin

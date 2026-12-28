@@ -1,7 +1,9 @@
 // The creation page: encrypts, sends the ciphertext, shows the two links.
 import { nameReveal } from './common.js';
-import { canDecrypt, encryptText } from './crypto.js';
+import { contentLimit, requestSize, seal } from './bundle.js';
+import { canDecrypt } from './crypto.js';
 import { hide, setText, show } from './dom.js';
+import { humanBytes } from './files.js';
 import { request, t } from './i18n.js';
 import { offerLanguages } from './languages.js';
 
@@ -50,14 +52,67 @@ function syncExpiry() {
   expireDate.min = dateValue(soon);
 }
 
-// Still hidden once the links are shown: the field keeps its text until then.
-const syncLanguages = () => offerLanguages(secret.value === '');
+// Offered by the script, so that a page served with an older one never shows a
+// field whose file would be left out without a word.
+const fileInput = document.getElementById('file');
+const maxSize = Number(fileInput.dataset.max);
+show('file-field');
+
+const chosenFile = () => fileInput.files[0] ?? null;
+
+// Told as soon as it is picked, not once the rest is filled in.
+function syncFile() {
+  const file = chosenFile();
+  secret.required = file === null;
+  document.getElementById('file-remove').classList.toggle('hidden', file === null);
+  let problem = '';
+  if (file !== null && file.size === 0) problem = t('file_empty');
+  // Before reading it: a file of several gigabytes would freeze the page.
+  else if (file !== null && requestSize({ text: '', file }) > maxSize) problem = tooLarge();
+  setText('file-error', problem);
+  document.getElementById('file-error').classList.toggle('hidden', problem === '');
+  return problem;
+}
+
+const tooLarge = () => t('file_too_large', { max: humanBytes(contentLimit(maxSize)) });
+
+async function readFile() {
+  const file = chosenFile();
+  if (file === null) return null;
+  let bytes;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    // Moved, changed or deleted since it was picked, or a folder.
+    throw new Error(t('file_unreadable'));
+  }
+  // Some browsers read what the file holds now, not when it was picked.
+  if (bytes.length === 0) throw new Error(t('file_empty'));
+  return { name: file.name, bytes, size: bytes.length };
+}
+
+const untouched = () => secret.value === '' && chosenFile() === null;
+
+// Still hidden once the links are shown: the fields are only emptied later.
+const syncLanguages = () => offerLanguages(untouched());
 secret.addEventListener('input', syncLanguages);
+fileInput.addEventListener('change', () => {
+  syncFile();
+  syncLanguages();
+});
+document.getElementById('file-remove').addEventListener('click', () => {
+  fileInput.value = '';
+  syncFile();
+  syncLanguages();
+  fileInput.focus();
+});
+// Some browsers put a file back in place when the page is reloaded.
+syncFile();
 syncLanguages();
 
 // A reload empties the form, and a pull of the finger is enough on a phone.
 window.addEventListener('beforeunload', (ev) => {
-  if (secret.value !== '' && !createForm.classList.contains('hidden')) ev.preventDefault();
+  if (!untouched() && !createForm.classList.contains('hidden')) ev.preventDefault();
 });
 
 expire.addEventListener('change', syncExpiry);
@@ -66,6 +121,10 @@ syncExpiry();
 createForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   hide('create-error');
+  if (syncFile() !== '') {
+    fileInput.focus();
+    return;
+  }
   const btn = document.getElementById('submit-btn');
   const label = btn.textContent;
   btn.disabled = true;
@@ -86,9 +145,10 @@ createForm.addEventListener('submit', async (ev) => {
 
     if (!canDecrypt()) throw new Error(t('insecure_context'));
 
-    const text = secret.value;
+    const content = { text: secret.value, file: await readFile() };
+    if (requestSize(content) > maxSize) throw new Error(tooLarge());
     const password = document.getElementById('password').value;
-    const { urlKey, payload } = await encryptText(text, password);
+    const { urlKey, payload } = await seal(content, password);
 
     const data = await request('api.php', {
       method: 'POST',
@@ -128,6 +188,8 @@ createForm.addEventListener('submit', async (ev) => {
 
 document.getElementById('new-paste').addEventListener('click', () => {
   secret.value = '';
+  fileInput.value = '';
+  syncFile();
   syncLanguages();
   // Emptied and hidden again: the next password starts under the same
   // protection as the first, whatever the previous one was revealed as.

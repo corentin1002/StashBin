@@ -41,9 +41,24 @@ theme_headers();
 
   <section id="content" class="stack hidden" tabindex="-1" aria-label="<?= e(t('view.heading')) ?>">
     <p class="warn hidden" id="burned-notice"><?= e(t('view.burned_notice')) ?></p>
-    <pre id="secret-text"></pre>
-    <div class="actions">
-      <button type="button" class="copy wide" data-copy="secret-text"><?= e(t('view.copy_content')) ?></button>
+    <!-- Never hidden here: a script kept from an older version would not show
+         it, over a secret it has just destroyed. -->
+    <div id="text-content" class="stack">
+      <pre id="secret-text"></pre>
+      <div class="actions">
+        <button type="button" class="copy wide" data-copy="secret-text"><?= e(t('view.copy_content')) ?></button>
+      </div>
+    </div>
+    <div id="file-content" class="card stack hidden">
+      <div>
+        <h2><?= e(t('view.file_heading')) ?></h2>
+        <p><strong id="file-name" dir="ltr"></strong> <span class="muted" id="file-size"></span></p>
+      </div>
+      <p class="muted"><?= e(t('view.file_unchecked')) ?></p>
+      <p class="error hidden" id="file-risky"><?= e(t('view.file_risky')) ?></p>
+      <div class="actions">
+        <button type="button" id="file-save" class="wide"><?= e(t('view.file_save')) ?></button>
+      </div>
     </div>
   </section>
 

@@ -15,6 +15,21 @@ test('nothing of the project outside public/ can be requested', function () use 
     }
 });
 
+test('a file sent the usual way is taken nowhere', function () use ($http) {
+    // Ours leave encrypted, by the script: the browser itself must have nothing
+    // to send, and the server nothing that would pick up what a stranger sends.
+    preg_match('/<input type="file"[^>]*>/', $http->get('/index.php')->body, $field);
+    assert_not_contains(' name=', $field[0], 'the field has no name to be sent under');
+    $body = "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"shell.php\"\r\nContent-Type: application/x-php\r\n\r\n<?php echo 1;\r\n--x--\r\n";
+    $before = (int) db()->query('SELECT COUNT(*) FROM pastes')->fetchColumn();
+    foreach (['/api.php', '/index.php', '/login.php'] as $page) {
+        $http->post($page, $body, ['Content-Type' => 'multipart/form-data; boundary=x', 'X-CSRF-Token' => $http->csrfToken()]);
+    }
+    assert_eq($before, (int) db()->query('SELECT COUNT(*) FROM pastes')->fetchColumn(), 'nothing was created');
+    $code = implode('', array_map('file_get_contents', [...glob(ROOT . '/public/*.php'), ...glob(ROOT . '/src/*.php')]));
+    assert_true(!str_contains($code, '$_FI' . 'LES') && !str_contains($code, 'move_uploaded_file'), 'no page receives files');
+});
+
 // ---------------------------------------------------------------------------
 group('Security headers');
 
@@ -30,6 +45,13 @@ test('the other hardening headers are present', function () use ($http) {
     $res = $http->get('/login.php');
     assert_eq('nosniff', $res->header('X-Content-Type-Options'), 'no type sniffing');
     assert_eq('no-referrer', $res->header('Referrer-Policy'), 'no referrer sent');
+});
+
+test('a script is never used again without asking', function () use ($http) {
+    foreach (['js/view.js', 'js/bundle.js', 'style.css'] as $asset) {
+        $res = $http->get("/assets/$asset");
+        assert_eq([200, 'no-cache'], [$res->status, $res->header('Cache-Control')], $asset);
+    }
 });
 
 test('nothing PHP serves may be kept in a cache', function () use ($http) {

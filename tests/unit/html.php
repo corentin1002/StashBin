@@ -59,3 +59,12 @@ test('time_tag() renders a missing date as a dash, not as an empty element', fun
 test('renders a missing date as a dash rather than as 1970', function () {
     assert_eq(t('secrets.unknown'), utc_stamp(null), 'no date invented');
 });
+
+test('a page names its script and styles by an address that follows them', function () {
+    $page = page_start('about.page_title') . page_end('view');
+    preg_match_all('/(?:src|href)="(assets\/[^"?]+\.(?:js|css))(\?v=[0-9a-f]+)?"/', $page, $m, PREG_SET_ORDER);
+    assert_eq(4, count($m), 'three stylesheets and a script');
+    foreach ($m as [, $file, $version]) {
+        assert_eq('?v=' . dechex(filemtime(ROOT . "/public/$file")), $version, $file);
+    }
+});
