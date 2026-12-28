@@ -16,7 +16,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **Lecture par lien** — la clé de déchiffrement voyage dans le fragment `#` de l'URL, jamais envoyé au serveur.
 - **Mot de passe optionnel** — mélangé à la clé lors de la dérivation (PBKDF2-SHA256, 600 000 itérations) ; sans lui, le lien seul ne suffit pas.
 - **Expiration** — de 1 heure à jamais, ou une date et une heure précises, purge automatique.
-- **Destruction après lecture** — avec écran de confirmation avant de consommer le secret.
+- **Un nombre de lectures** — une, quelques-unes, ou sans limite ; la dernière détruit le secret. Un écran de confirmation précède chacune, pour qu'aucune ne se perde par erreur.
 - **Lien de suppression** — remis au créateur, utilisable uniquement par un utilisateur connecté.
 - **Interface multilingue** — français, anglais et allemand, choisis d'après la langue du navigateur ou par le menu en haut de chaque page ; ajouter une langue, c'est déposer un fichier dans `src/lang/`.
 - **Clair ou sombre** — selon le système, ou selon le choix fait par le menu en haut de chaque page.
@@ -50,7 +50,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 | Chiffrement | AES-256-GCM, IV 96 bits aléatoire |
 | Dérivation de clé | PBKDF2-SHA256, 600 000 itérations, sel 128 bits |
 | Clé d'URL | 256 bits aléatoires, encodés base64url dans le fragment `#` |
-| Stockage | SQLite, MariaDB, MySQL ou PostgreSQL : payload chiffré + métadonnées (expiration, burn) |
+| Stockage | SQLite, MariaDB, MySQL ou PostgreSQL : payload chiffré + métadonnées (expiration, lectures restantes) |
 
 ## 🚀 Démarrage rapide
 
@@ -78,7 +78,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 620 tests, quelques minutes
+./tests/run.sh              # 632 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
@@ -87,13 +87,13 @@ Le lanceur démarre une instance neuve, joue les sept suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 162 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 131 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
+| Unitaire | 167 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| API | 135 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, nombre de lectures, suppression, codes d'erreur |
 | Sécurité | 100 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Annuaire d'entreprise | 42 | Connexion depuis OpenLDAP et Active Directory (Samba), départs, pannes, homonymes |
 | Connexion unique | 24 | Connexion par Keycloak et par un fournisseur scénarisé, falsifications, départs, pannes |
-| Navigateur | 135 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 138 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
@@ -436,6 +436,7 @@ curl -X POST https://stash.example.com/api.php \
 | `secret` | Le texte à partager, obligatoire |
 | `expire` | `1h`, `1d`, `1w`, `1m` ou `never`, selon `expirations` ; `default_expiration` s'il est omis |
 | `burn` | `true` pour le détruire dès sa lecture, `false` s'il est omis |
+| `max_reads` | Combien de fois il peut être lu avant d'être détruit, de 1 à 100 ; sans limite s'il est omis. `1` équivaut à `burn` |
 | `password` | Celui que le lecteur devra saisir, aucun s'il est omis |
 
 La réponse est un `201`, et `link` est le lien à envoyer. Créer se fait toujours en `POST` : `curl` s'en charge dès qu'il y a un `-d`, les autres outils doivent le préciser. Un `GET` lit un secret, et répond `invalid_id` si aucun n'est indiqué.
@@ -474,7 +475,7 @@ Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'imp
 - `K` fait 32 octets aléatoires, `salt` 16, `iv` 12. Tous, ainsi que `ct`, s'écrivent en base64url sans remplissage.
 - La clé AES est le PBKDF2-SHA256 de `K` suivi du mot de passe s'il y en a un, sur `salt`, `iter` fois, pour 32 octets. `pwd` vaut `1` quand il y a un mot de passe.
 - `ct` est le texte UTF-8 chiffré en AES-256-GCM, son étiquette de 16 octets à la fin.
-- `expire` est l'une des valeurs ci-dessus, ou `custom` avec `expires_at`, un horodatage Unix. `expire` et `burn` peuvent être omis.
+- `expire` est l'une des valeurs ci-dessus, ou `custom` avec `expires_at`, un horodatage Unix. `expire`, `burn` et `max_reads` peuvent être omis.
 - Avec `"v": 2`, qu'écrivent nos propres pages, un fichier peut accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "name": "rapport.pdf"}` en JSON UTF-8, puis les octets du fichier ; sans fichier, il n'y a pas de `name`. `stashbin:2` est donné à AES-GCM comme donnée additionnelle. Le payload contient ces six champs et aucun autre, `iv` en exactement 16 caractères et `salt` en 22.
 - Un programme qui lit demande `api.php?id=ID&v=2`. Sans `v=2`, un secret à ce format répond `409` et reste intact, pour qu'un programme incapable de le lire ne le consomme pas.
 - La réponse est un `201` avec `id` et `delete_token`. Le lien est `view.php?id=ID#K` : **`K` ne va jamais au serveur**.
@@ -484,6 +485,7 @@ Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'imp
 | Statut | `code` | Signification |
 |---|---|---|
 | 400 | `bad_request`, `bad_payload`, `incomplete_payload` | Un champ manque ou n'est pas du bon type |
+| 400 | `bad_reads` | `max_reads` n'est pas un entier de 1 à 100, ou contredit `burn` |
 | 400 | `unknown_expiration`, `bad_expiry` | `expire` n'est pas proposé, ou `expires_at` est passé |
 | 401 | `bad_token` | Token inconnu, expiré ou révoqué |
 | 401 | `bad_credentials`, `unauthorized` | Mauvais identifiant ou mot de passe ; rien n'a été envoyé |
@@ -569,7 +571,7 @@ data/               base SQLite (créée automatiquement ; inutilisée sur serve
 - Ces deux dernières règles tombent — et seulement elles — si l'exploitant met `'auth' => false` : c'est un choix explicite, jamais le défaut livré.
 - **Ce que le serveur sait**, et il vaut mieux le savoir : quel compte a créé quel secret, et pour chaque accès la date, l'adresse IP du lecteur telle que vue par le serveur web, et le navigateur qu'il déclare. Rien ne décrit le contenu — pas même une étiquette — et ce journal existe pour répondre à « est-ce qu'il l'a lu ? ». L'entrée vit tant que son créateur la garde, mais l'adresse et le navigateur sont effacés après `access_log_days` (90 par défaut), et la page de lecture dit au lecteur ce qui est enregistré. Une instance sans authentification n'enregistre rien de tout ça : ni propriétaire, ni journal.
 - Un administrateur voit des totaux, jamais les secrets d'un autre compte ni qui les a lus, et ne peut modifier aucun réglage depuis l'interface : ils restent dans `config.php`. Il peut en revanche créer un lien de réinitialisation pour n'importe quel compte et s'en servir lui-même ; le propriétaire s'en apercevrait, son mot de passe cessant de fonctionner. Un lien cesse de fonctionner quand l'administrateur qui l'a émis est rétrogradé, désactivé ou supprimé, et la personne visée peut l'annuler.
-- Un secret à usage unique est revendiqué par une écriture conditionnelle avant d'être servi, pour que des lecteurs simultanés ne puissent pas en repartir chacun avec une copie.
+- Un secret à usage unique est revendiqué par une écriture conditionnelle avant d'être servi, pour que des lecteurs simultanés ne puissent pas en repartir chacun avec une copie. Un secret qui autorise plusieurs lectures les décompte de la même façon : si vingt personnes en ouvrent un qui en permet trois, trois le reçoivent.
 - JavaScript est nécessaire pour créer et pour lire un secret, puisque c'est là que le chiffrement a lieu, et pour suivre un lien de suppression ou d'invitation, dont le jeton est derrière le `#`. Les pages concernées le disent quand il est désactivé. La connexion, l'inventaire et l'administration fonctionnent sans. Une exception : un navigateur antérieur aux commandes de `<dialog>` (2025) a besoin du script pour promouvoir ou supprimer un compte depuis l'interface ; `bin/user.php` fait les deux.
 - Un token d'API crée des secrets et n'ouvre rien d'autre. Il s'affiche une seule fois et est stocké haché ; seul son propriétaire sait qu'il existe, et désactiver le compte le supprime.
 - « Rester connecté » n'agit que si on le coche. Il laisse un cookie valable 30 jours à partir de la connexion, dont le serveur ne garde qu'une empreinte. Se déconnecter l'annule ; changer le mot de passe ou désactiver le compte l'annule sur tous les navigateurs.

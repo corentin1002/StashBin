@@ -47,6 +47,10 @@ test('a page that cannot read a secret is told so before it is destroyed', funct
     assert_eq(0, $reads(), 'which is not a reading');
     assert_eq($payload, $http->get("/api.php?id=$id&v=2")->json()['payload'], 'it is still there for one that can');
     assert_eq(1, $reads(), 'recorded this time');
+
+    $counted = $http->createSecret(['payload' => $payload, 'max_reads' => 2], $token)->json()['id'];
+    assert_eq(409, $http->get("/api.php?id=$counted")->status, 'refused as well with a number of reads');
+    assert_eq(1, $http->get("/api.php?id=$counted&v=2")->json()['left'], 'none of which was spent on it');
     assert_eq(404, $http->get("/api.php?id=$id&v=2")->status, 'once');
 });
 
@@ -124,6 +128,48 @@ test('an ordinary secret survives several reads', function () use ($http, $token
     for ($i = 0; $i < 3; $i++) {
         assert_eq(200, $http->get('/api.php?id=' . $id)->status, 'read ' . ($i + 1));
     }
+});
+
+test('a secret with a number of reads counts them down, then disappears', function () use ($http, $token, $base) {
+    $id = $http->createSecret(['max_reads' => 3], $token)->json()['id'];
+    $reader = new Http($base);
+    $meta = static fn (): array => $reader->get("/api.php?id=$id&meta=1")->json();
+    assert_eq(['burn' => false, 'pwd' => false, 'left' => 3], $meta(), 'announced');
+    assert_eq(['burn' => false, 'pwd' => false, 'left' => 3], $meta(), 'and asking takes none');
+    foreach ([2, 1] as $left) {
+        $read = $reader->get("/api.php?id=$id")->json();
+        assert_eq([false, $left], [$read['burn'], $read['left']], "$left left");
+    }
+    assert_eq(['burn' => true, 'pwd' => false, 'left' => 1], $meta(), 'the last one is announced as such');
+    $read = $reader->get("/api.php?id=$id")->json();
+    assert_eq([true, 0], [$read['burn'], $read['left']], 'and destroys it');
+    assert_true(isset($read['payload']['ct']), 'in exchange for the secret');
+    assert_eq(404, $reader->get("/api.php?id=$id")->status, 'nothing after that');
+    $row = db()->query('SELECT payload, gone_cause FROM pastes WHERE id = ' . db()->quote($id))->fetch();
+    assert_eq(['', 'burned'], [$row['payload'], $row['gone_cause']], 'the ciphertext is wiped');
+});
+
+test('a secret with three reads is served to exactly three of twenty simultaneous readers', function () use ($http, $token) {
+    $marker = 'VFJPSVNMRUNURVVSUw';
+    foreach (range(1, 3) as $round) {
+        $id = $http->createSecret(['max_reads' => 3, 'payload' => [
+            'v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => $marker,
+        ]], $token)->json()['id'];
+        $responses = $http->parallelGet('/api.php?id=' . $id, 20);
+        $served = array_filter($responses, static fn (array $r): bool => str_contains($r['body'], $marker));
+        $left = array_map(static fn (array $r): int => json_decode($r['body'], true)['left'], $served);
+        sort($left);
+        assert_eq([0, 1, 2], $left, "three readers, each told what is left, round $round");
+        assert_eq(17, count(array_filter($responses, static fn (array $r): bool => $r['status'] === 404)), 'the others find nothing');
+    }
+});
+
+test('a number of reads that makes no sense is refused (400)', function () use ($http, $token) {
+    foreach ([0, -1, 101, '3', 1.5, true, [], PHP_INT_MAX] as $value) {
+        $res = $http->createSecret(['max_reads' => $value], $token);
+        assert_eq([400, 'bad_reads'], [$res->status, $res->json()['code']], json_encode($value));
+    }
+    assert_eq(400, $http->createSecret(['burn' => true, 'max_reads' => 2], $token)->status, 'nor two answers at once');
 });
 
 test('a browser with an unreadable name does not cost the secret', function () use ($http, $token) {

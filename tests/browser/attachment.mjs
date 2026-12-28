@@ -289,7 +289,7 @@ await test('leaving with a file picked and nothing typed asks first', async () =
   const p = await context.newPage();
   await p.goto(`${BASE}/index.php`);
   await p.setInputFiles('#file', { name: 'a.txt', mimeType: '', buffer: Buffer.from('1') });
-  await p.click('#burn');
+  await p.click('h1');
   let asked = 0;
   p.on('dialog', (d) => { asked += 1; d.dismiss(); });
   await p.evaluate(() => setTimeout(() => location.reload(), 0));
@@ -346,8 +346,13 @@ await test('a file can be taken back, and does not follow into the next secret',
   const one = { name: 'one.txt', mimeType: '', buffer: Buffer.from('1') };
   const required = () => page.evaluate(() => document.getElementById('secret').required);
   assertEq(true, await required(), 'a text is needed');
+  assertTrue(await page.isVisible('#either'), 'or a file, says the form');
+  await page.click('#submit-btn');
+  const complaint = () => page.evaluate(() => document.getElementById('secret').validationMessage);
+  assertEq('Ajoutez un texte ou un fichier.', await complaint(), 'neither: both are offered');
   await page.setInputFiles('#file', one);
   assertEq(false, await required(), 'not with a file');
+  assertEq('', await complaint(), 'nothing left to complain about');
   assertTrue(await page.isHidden('#languages'), 'changing language would lose it');
   await page.click('#file-remove');
   assertEq(true, await required(), 'needed again once it is taken back');

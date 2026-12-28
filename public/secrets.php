@@ -134,6 +134,11 @@ $here = $pageLink($page);
           <?php if ((int) $secret['burn'] === 1): ?>
           <span class="badge"><?= e(t('secrets.burn_badge')) ?></span>
           <?php endif; ?>
+          <?php if (!$gone && $secret['reads_left'] !== null): ?>
+          <span class="badge"><?= e((int) $secret['reads_left'] === 1
+              ? t('secrets.left_one')
+              : t('secrets.left_many', ['count' => $secret['reads_left']])) ?></span>
+          <?php endif; ?>
           <?php if ((int) $secret['pwd'] === 1): ?>
           <span class="badge"><?= e(t('secrets.password_badge')) ?></span>
           <?php endif; ?>

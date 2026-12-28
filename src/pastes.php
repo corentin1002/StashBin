@@ -72,25 +72,40 @@ function find_paste(string $id): ?array
     return $paste === false ? null : $paste;
 }
 
-// Stores a payload as it was received, already encoded.
+// How many times a secret may be read, from what the request asks: null for no
+// limit, false for what makes no sense. "burn" is the older way to ask for one.
+function read_limit(bool $burn, mixed $reads): int|false|null
+{
+    if ($reads !== null && (!is_int($reads) || $reads < 1 || $reads > 100)) {
+        return false;
+    }
+    if ($burn) {
+        return $reads === null || $reads === 1 ? 1 : false;
+    }
+    return $reads;
+}
+
+// Stores a payload as it was received, already encoded. $reads is how many times
+// it may be read, null for no limit.
 //
 // @return array{string,string} its identifier, and the token that deletes it
-function create_paste(string $payload, bool $burn, bool $password, ?int $expires, ?int $owner): array
+function create_paste(string $payload, ?int $reads, bool $password, ?int $expires, ?int $owner): array
 {
     $id = random_token(12);
     $deleteToken = random_token(18);
     db()->prepare(
-        'INSERT INTO pastes (id, payload, burn, delete_hash, created, expires, owner_id, pwd)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO pastes (id, payload, burn, delete_hash, created, expires, owner_id, pwd, reads_left)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )->execute([
         $id,
         $payload,
-        $burn ? 1 : 0,
+        $reads === 1 ? 1 : 0,
         hash('sha256', $deleteToken),
         time(),
         $expires,
         $owner,
         $password ? 1 : 0,
+        $reads === 1 ? null : $reads,
     ]);
     return [$id, $deleteToken];
 }
@@ -120,6 +135,28 @@ function claim_burned(string $id): bool
         $orphan = db()->prepare('DELETE FROM pastes WHERE id = ? AND gone IS NULL AND owner_id IS NULL');
         $orphan->execute([$id]);
         return $orphan->rowCount() === 1;
+    });
+}
+
+// Claims one reading of a secret that only allows so many, for the same reason
+// and in the same way: twenty simultaneous readers of a secret with three left
+// must be three to receive it. The last one destroys it.
+//
+// Returns how many are left afterwards, or null when there was none to take.
+function claim_read(string $id): ?int
+{
+    return atomically(static function () use ($id): ?int {
+        $one = db()->prepare('UPDATE pastes SET reads_left = reads_left - 1 WHERE id = ? AND gone IS NULL AND reads_left > 1');
+        $one->execute([$id]);
+        if ($one->rowCount() === 0) {
+            return claim_burned($id) ? 0 : null;
+        }
+        // Ours: the row stays locked until the transaction ends.
+        $left = db()->prepare('SELECT reads_left FROM pastes WHERE id = ?');
+        $left->execute([$id]);
+        $count = (int) $left->fetchColumn();
+        $left->closeCursor();
+        return $count;
     });
 }
 

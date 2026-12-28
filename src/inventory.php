@@ -70,7 +70,7 @@ function count_owned(int $owner): array
 function list_owned(int $owner, int $page, int $perPage): array
 {
     $stmt = db()->prepare(
-        'SELECT id, burn, created, expires, gone, gone_cause, pwd FROM pastes
+        'SELECT id, burn, created, expires, gone, gone_cause, pwd, reads_left FROM pastes
           WHERE owner_id = ?
           ORDER BY created DESC, ' . sql('sequence') . ' DESC
           LIMIT ? OFFSET ?'

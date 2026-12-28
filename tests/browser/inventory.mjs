@@ -134,6 +134,21 @@ await test('deleting from the list makes the link stop working', async () => {
   await reader.close();
 });
 
+await test('the list says how many reads a secret has left', async () => {
+  const { share } = await createSecret(page, { text: 'compté', reads: 3 });
+  const badges = async () => {
+    await page.goto(`${BASE}/secrets.php`);
+    return page.locator('article.secret').filter({ hasText: idOf(share) }).first().locator('.badges').innerText();
+  };
+  assertTrue((await badges()).includes('Encore 3 lectures'), 'three');
+  await readSecret(context, share, { confirmBurn: true });
+  await readSecret(context, share, { confirmBurn: true });
+  assertTrue((await badges()).includes('Encore 1 lecture'), 'then one');
+  await readSecret(context, share, { confirmBurn: true });
+  const last = await badges();
+  assertTrue(last.includes('Détruit après lecture') && !last.includes('Encore'), `then none (${last})`);
+});
+
 await test('a burned secret is reported as destroyed, and the replay is logged', async () => {
   const { share } = await createSecret(page, { text: 'usage unique', burn: true });
   await readSecret(context, share, { confirmBurn: true });

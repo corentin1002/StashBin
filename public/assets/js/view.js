@@ -43,6 +43,10 @@ async function fetchAndDecrypt() {
     if (text === '' && file !== null) hide('text-content');
     if (file !== null) showFile(file);
     if (data.burn) show('burned-notice');
+    if (data.left > 0) {
+      setText('left-notice', data.left === 1 ? t('left_one') : t('left_many', { count: data.left }));
+      show('left-notice');
+    }
     show('content');
     // The button that was pressed to get here is gone: see create.js.
     document.getElementById('content').focus();
@@ -108,7 +112,13 @@ async function fetchAndDecrypt() {
   try {
     const meta = await request('api.php?id=' + encodeURIComponent(id) + '&meta=1');
 
-    if (meta.burn) {
+    if (meta.burn || meta.left > 1) {
+      // Every reading counts, and one opened by mistake is one less.
+      if (!meta.burn) {
+        setText('limited-warning', t('limited', { count: meta.left }));
+        show('limited-warning');
+        hide('burn-warning');
+      }
       hide('status');
       show('burn-confirm');
       if (meta.pwd) show('password-ahead');

@@ -3,11 +3,12 @@
 // Creates a secret from a script, and prints the link that reads it.
 //
 //   export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_…
-//   printf %s "$secret" | php stash.php [--expire=1d] [--burn] [--json]
-//   printf %s "$secret" | php stash.php --encrypt [--expire=1d] [--burn] > secret.json
+//   printf %s "$secret" | php stash.php [--expire=1d] [--burn] [--reads=3] [--json]
+//   printf %s "$secret" | php stash.php --encrypt [--expire=1d] [--burn] [--reads=3] > secret.json
 //
 //   --expire=KEY   1h, 1d, 1w, 1m or never (the instance decides otherwise)
 //   --burn         destroyed as soon as it is read
+//   --reads=N      destroyed at the Nth reading, from 1 to 100
 //   --json         prints {"link", "delete_link"} rather than the link alone
 //   --encrypt      sends nothing: prints the request for curl to send, and on
 //                  the error output the key, which goes after the # of the link
@@ -78,6 +79,8 @@ function main(array $arguments): int
     foreach ($arguments as $argument) {
         if ($argument === '--burn') {
             $body['burn'] = true;
+        } elseif (preg_match('/^--reads=(\d{1,3})$/D', $argument, $m) === 1) {
+            $body['max_reads'] = (int) $m[1];
         } elseif ($argument === '--json') {
             $json = true;
         } elseif ($argument === '--encrypt') {
