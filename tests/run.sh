@@ -8,6 +8,7 @@
 #   ./tests/run.sh --db mysql         against MySQL
 #   ./tests/run.sh --db postgresql    against PostgreSQL
 #   ./tests/run.sh --no-browser       without the browser tests (faster)
+#   ./tests/run.sh --browser firefox  the browser tests alone, on Firefox (or webkit)
 #   ./tests/run.sh --matrix           PHP suites on all eight combinations
 #   ./tests/run.sh --keep             leaves the instance alive for inspection
 #
@@ -22,6 +23,8 @@ VERSIONS=(8.3 8.4 8.5 8.6)
 OLDER_VERSIONS=(8.1 8.2)
 SERVERS=(apache nginx)
 DATABASES=(sqlite mariadb mysql postgresql)
+# WebKit is the engine of Safari, and of every browser on an iPhone.
+ENGINES=(chromium firefox webkit)
 REF_VERSION=8.4
 REF_SERVER=apache
 REF_DB=sqlite
@@ -73,6 +76,8 @@ die() { printf '%s%s%s\n' "$RED" "$*" "$OFF" >&2; exit 2; }
 usage() { awk '/^#!/ {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "$0"; }
 
 version=$REF_VERSION
+engine=chromium
+php=1
 server=$REF_SERVER
 database=$REF_DB
 browser=1
@@ -84,6 +89,7 @@ while (( $# )); do
         --server)  server=${2:?missing server}; shift 2 ;;
         --db)      database=${2:?missing database}; shift 2 ;;
         --no-browser) browser=0; shift ;;
+        --browser) engine=${2:?missing browser}; php=0; shift 2 ;;
         --matrix)  matrix=1; shift ;;
         --keep)    keep=1; shift ;;
         -h|--help) usage; exit 0 ;;
@@ -94,6 +100,9 @@ done
 contains() { local n=$1; shift; for x in "$@"; do [[ $x == "$n" ]] && return 0; done; return 1; }
 contains "$version" "${OLDER_VERSIONS[@]}" "${VERSIONS[@]}" || die "Unknown version: \"$version\". Expected: ${OLDER_VERSIONS[*]} ${VERSIONS[*]}"
 contains "$server" "${SERVERS[@]}"   || die "Unknown server: \"$server\". Expected: ${SERVERS[*]}"
+contains "$engine" "${ENGINES[@]}"   || die "Unknown browser: \"$engine\". Expected: ${ENGINES[*]}"
+(( php || browser )) || die "--browser and --no-browser leave nothing to run."
+(( php || ! matrix )) || die "--browser and --matrix do not go together."
 contains "$database" "${DATABASES[@]}" || die "Unknown database: \"$database\". Expected: ${DATABASES[*]}"
 
 # Told to the application through the environment, config.php being mounted
@@ -346,6 +355,7 @@ run_browser_suite() {
         -e "STASHBIN_URL=http://127.0.0.1" \
         -e "STASHBIN_USER=$USER_NAME" \
         -e "STASHBIN_PASS=$USER_PASS" \
+        -e "STASHBIN_BROWSER=$engine" \
         "$BROWSER_IMAGE" \
         sh -c 'cp -r /app/tests/browser.test.mjs /app/tests/browser /opt/harness/ && node /opt/harness/browser.test.mjs'
 }
@@ -378,13 +388,13 @@ if (( matrix )); then
         if run_browser_suite; then record "browser" OK; else record "browser" FAILED; fi
     fi
 else
-    info "PHP $version / $server / $database$( (( browser )) || echo ' — without the browser tests')"
-    run_php_suites "$version" "$server"
+    info "PHP $version / $server / $database$( (( php )) || echo " — the browser tests alone, on $engine")$( (( browser )) || echo ' — without the browser tests')"
+    (( php )) && run_php_suites "$version" "$server"
     if (( browser )); then
         # The "noauth" suite left an open instance behind: the browser, for its
         # part, plays the authenticated journey and needs an ordinary one.
         start_app "$version" "$server"
-        if run_browser_suite; then record "browser" OK; else record "browser" FAILED; fi
+        if run_browser_suite; then record "$engine" OK; else record "$engine" FAILED; fi
     elif (( keep )); then
         start_app "$version" "$server"
     fi

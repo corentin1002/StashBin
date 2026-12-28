@@ -149,15 +149,18 @@ await test('every page fits a 360px screen without touching its edges', async ()
 });
 
 await test('held sideways, the bar still shows the language and the name in full', async () => {
-  const p = await phone.newPage();
   for (const width of [641, 700, 780]) {
-    await p.setViewportSize({ width, height: 375 });
+    // Opened that wide: Playwright hangs on resizing a phone in Firefox.
+    const held = await browser.newContext({
+      ignoreHTTPSErrors: true, locale: 'fr-FR', viewport: { width, height: 375 }, isMobile: true, hasTouch: true, storageState: await phone.storageState(),
+    });
+    const p = await held.newPage();
     await p.goto(`${BASE}/admin.php`);
     const cut = await p.evaluate(() => [...document.querySelectorAll('.menu summary span')]
       .filter((s) => s.scrollWidth > s.clientWidth && getComputedStyle(s).display !== 'inline').map((s) => s.textContent.trim()));
     assertEq('', cut.join(', '), `cut short at ${width}px`);
+    await held.close();
   }
-  await p.close();
 });
 
 await test('the menus stay beside the name, and open within the screen', async () => {

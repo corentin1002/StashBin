@@ -4,6 +4,7 @@ import {
   assertEq,
   assertTrue,
   browser,
+  chromiumTest,
   group,
   page,
   test,
@@ -27,7 +28,7 @@ await test('any visitor finds the purpose, the licence and the source code from 
   await p.close();
 });
 
-await test('the browser itself finds nothing that prevents installing', async () => {
+await chromiumTest('the browser itself finds nothing that prevents installing', async () => {
   const p = await visitor.newPage();
   await p.goto(`${BASE}/login.php`);
   const devtools = await visitor.newCDPSession(p);

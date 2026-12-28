@@ -132,6 +132,8 @@ await test('the link shown is the address this browser uses, whatever the server
   await desk.goto(`${BASE}/invitations.php`);
   await desk.locator('.invitation', { hasText: 'browser-chief' }).locator('button[value="invite"]').click();
   await desk.waitForSelector('#invitation');
+  // The script writes it, once the page is there.
+  await desk.waitForLoadState();
   const [written, shown] = [await desk.getAttribute('#invitation-link', 'value'), await desk.inputValue('#invitation-link')];
   await desk.unroute('**/invitations.php*');
   assertTrue(written.startsWith('http://internal.example/'), 'what the server wrote');

@@ -1,13 +1,16 @@
 // Assertions, journeys that several files replay, and the signed-in browser they
 // share.
 import { existsSync, readFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import * as playwright from 'playwright';
 
 export const BASE = process.env.STASHBIN_URL || 'http://127.0.0.1';
 export const USER = process.env.STASHBIN_USER || 'tester';
 export const PASS = process.env.STASHBIN_PASS || 'testpassword';
+// "chromium", "firefox" or "webkit", the engine of Safari.
+export const ENGINE = process.env.STASHBIN_BROWSER || 'chromium';
 
 let passed = 0;
+let skipped = 0;
 const failures = [];
 let currentGroup = '';
 
@@ -16,6 +19,13 @@ const c = (code, s) => `[${code}m${s}[0m`;
 export function group(title) {
   currentGroup = title;
   console.log(`\n  ${c(1, title)}`);
+}
+
+/** What only Chromium's own tools can tell. Named in the report elsewhere. */
+export async function chromiumTest(name, fn) {
+  if (ENGINE === 'chromium') return test(name, fn);
+  skipped++;
+  console.log(`    - ${name} (Chromium only)`);
 }
 
 export async function test(name, fn) {
@@ -118,8 +128,8 @@ export function summary() {
   // The count announced in tests/README.md, as in tests/lib.php.
   const readme = '/app/tests/README.md';
   const announced = existsSync(readme) && readFileSync(readme, 'utf8').match(/`browser\.test\.mjs` \| (\d+) \|/)?.[1];
-  if (announced && Number(announced) !== total) {
-    failures.push(['tests/README.md', `announces ${announced} browser tests, not ${total}`]);
+  if (announced && Number(announced) !== total + skipped) {
+    failures.push(['tests/README.md', `announces ${announced} browser tests, not ${total + skipped}`]);
   }
   console.log('');
   if (failures.length === 0) {
@@ -139,7 +149,7 @@ export function summary() {
 // than a mere piece of advice. The runner therefore makes the browser share the
 // application container's network namespace, so the address is 127.0.0.1: a
 // secure context, with no certificate to make and no bypass flag.
-export const browser = await chromium.launch();
+export const browser = await playwright[ENGINE].launch();
 // Language set explicitly: the interface now follows Accept-Language, and
 // Chromium's default language varies from one image to the next. The labels
 // expected below are the French ones.

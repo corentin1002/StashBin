@@ -93,7 +93,7 @@ The runner starts a fresh instance, plays the seven suites and tears everything 
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Company directory | 42 | Signing in from OpenLDAP and Active Directory (Samba), leaving, breakdowns, namesakes |
 | Single sign-on | 24 | Signing in through Keycloak and a scripted provider, tampering, leaving, breakdowns |
-| Browser | 144 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 144 | Real Chromium, then Firefox and WebKit, the engine of Safari: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
@@ -540,7 +540,7 @@ tests/              full test set (see its README)
 ├── noauth.test.php    behaviour of the open instance
 ├── directory.test.php  signing in with a company directory
 ├── sso.test.php        signing in through an OpenID Connect provider
-├── browser.test.mjs   cryptography and journeys, in Chromium
+├── browser.test.mjs   cryptography and journeys, in a real browser
 ├── unit/, api/, security/, browser/   the tests of each suite, by subject
 └── lib.php         assertions and HTTP client, dependency-free
 src/                shared code, one file per domain, loaded by bootstrap.php

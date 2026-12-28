@@ -93,7 +93,7 @@ Le lanceur démarre une instance neuve, joue les sept suites et détruit tout : 
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Annuaire d'entreprise | 42 | Connexion depuis OpenLDAP et Active Directory (Samba), départs, pannes, homonymes |
 | Connexion unique | 24 | Connexion par Keycloak et par un fournisseur scénarisé, falsifications, départs, pannes |
-| Navigateur | 144 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 144 | Chromium réel, puis Firefox et WebKit, le moteur de Safari : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
@@ -540,7 +540,7 @@ tests/              jeu de test complet (voir son README)
 ├── noauth.test.php    comportement de l'instance ouverte
 ├── directory.test.php  connexion avec un annuaire d'entreprise
 ├── sso.test.php        connexion par un fournisseur OpenID Connect
-├── browser.test.mjs   cryptographie et parcours, dans Chromium
+├── browser.test.mjs   cryptographie et parcours, dans un vrai navigateur
 ├── unit/, api/, security/, browser/   les tests de chaque suite, par sujet
 └── lib.php         assertions et client HTTP, sans dépendance
 src/                code partagé, un fichier par domaine, chargé par bootstrap.php
