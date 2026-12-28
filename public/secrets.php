@@ -19,8 +19,10 @@ $owner = (int) $user['id'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // The page of the list it was asked from, past the first.
     $page = (int) field($_GET, 'page');
-    $say = static fn (string $message, array $vars = [], bool $refused = false): never
-        => leave_notice('secrets', $message, $vars, $refused, query: $page > 1 ? ['page' => $page] : []);
+    // A closure in full: PHP 8.1 refuses "never" on an arrow function.
+    $say = static function (string $message, array $vars = [], bool $refused = false) use ($page): never {
+        leave_notice('secrets', $message, $vars, $refused, query: $page > 1 ? ['page' => $page] : []);
+    };
     if (!check_csrf(field($_POST, 'csrf'))) {
         $say('users.expired', refused: true);
     }

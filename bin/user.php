@@ -88,7 +88,7 @@ switch ($command) {
     case 'passwd':
         $id = account_id($username);
         if (!is_local_account($id)) {
-            fwrite(STDERR, "\"$username\" signs in with the password of the directory. See \"unlink\".\n");
+            fwrite(STDERR, "\"$username\" does not sign in with a password of ours. See \"unlink\".\n");
             exit(1);
         }
         set_password($id, prompt_password("New password for \"$username\""));
@@ -100,7 +100,12 @@ switch ($command) {
     case 'demote':
     case 'disable':
     case 'enable':
-        change_account(account_id($username), $command === 'del' ? 'delete' : $command);
+        $id = account_id($username);
+        if (in_array($command, ['promote', 'demote'], true) && company_names_admins(account_source($id))) {
+            fwrite(STDERR, "The administrators among these accounts are the members of \"admin_group\": change it there.\n");
+            exit(1);
+        }
+        change_account($id, $command === 'del' ? 'delete' : $command);
         $done = [
             'del'     => 'is deleted',
             'promote' => 'is now an administrator',
@@ -135,7 +140,7 @@ switch ($command) {
                 date('Y-m-d', (int) $row['created']),
                 (int) $row['is_admin'] === 1 ? ', administrator' : '',
                 (int) $row['disabled'] === 1 ? ', disabled' : '',
-                $row['source'] === 'local' ? '' : ', from the directory'
+                ['ldap' => ', from the directory', 'sso' => ', from single sign-on'][$row['source']] ?? ''
             );
         }
         break;

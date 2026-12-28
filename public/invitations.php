@@ -27,7 +27,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($id === null) {
             leave_notice('invitations', 'users.name_taken', ['user' => $name], refused: true);
         }
-        leave_notice('invitations', 'users.created', ['user' => $name], token: invite_account($self, $id));
+        $token = invite_account($self, $id);
+        if ($token === null) {
+            // No longer an administrator, since a moment ago.
+            delete_account($id);
+            leave_notice('invitations', 'users.nothing_done', refused: true);
+        }
+        leave_notice('invitations', 'users.created', ['user' => $name], token: $token);
     }
 
     if ($action === 'send') {

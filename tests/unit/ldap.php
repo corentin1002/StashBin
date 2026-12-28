@@ -22,8 +22,9 @@ test('each kind of directory comes with its own names, which can be replaced', f
 test('a connection in the clear, or half described, is refused', function () use ($completed) {
     $problem = static fn (array $given): ?string => ldap_problem($completed($given));
     assert_eq(null, $problem([]), 'ldaps://');
-    assert_eq(null, $problem(['uri' => 'ldap://a ldaps://b', 'starttls' => true]), 'STARTTLS');
-    foreach ([['uri' => 'ldap://a'], ['uri' => 'ldaps://a ldap://b'], ['uri' => 'dc.example.org'], ['uri' => 'ldap://a', 'starttls' => 1]] as $given) {
+    assert_eq(null, $problem(['uri' => 'ldap://a ldap://b', 'starttls' => true]), 'STARTTLS');
+    foreach ([['uri' => 'ldap://a'], ['uri' => 'ldaps://a ldap://b'], ['uri' => 'dc.example.org'],
+        ['uri' => 'ldaps://a ldap://b', 'starttls' => true], ['uri' => 'ldap://a ldaps://b', 'starttls' => true], ['uri' => 'ldap://a', 'starttls' => 1]] as $given) {
         assert_eq('cleartext', $problem($given), json_encode($given));
     }
     assert_eq('incomplete', $problem(['type' => 'novell']), 'unknown kind');

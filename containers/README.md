@@ -45,6 +45,7 @@ A `stashbin-db` container (`stashbin-pg` for PostgreSQL) is started on a network
 | `up [version] [server]` | Builds and starts. Default: `8.4 apache` (`DB=mariadb` or `DB=postgresql` for a database server) |
 | `user add\|passwd\|del <name>` | Manages the accounts of the running instance |
 | `user promote\|demote\|disable\|enable <name>` | The same, for its rights |
+| `user link\|unlink <name>` | Hands an account over to the company directory, or takes it back |
 | `user list` | Lists the accounts |
 | `logs [-f]` | Container logs |
 | `down` | Stops the instance |
@@ -82,7 +83,7 @@ The journey matches the API's **error codes**, never its messages: those are tra
 ./containers/stashbin.sh clean --all  # + the php:* base images downloaded
 ```
 
-`clean` only touches what the test bench made: the `stashbin-test`, `stashbin-selftest` and `stashbin-db` containers, their volumes, the `stashbin-net` network, and the `stashbin:<version>-<server>` images. A volume or an image you created elsewhere is never affected. The command announces every real removal and answers "Nothing to clean up" when there is nothing to do, so it can be run again safely.
+`clean` only touches what the test bench made: the `stashbin-test`, `stashbin-selftest`, `stashbin-db` and `stashbin-pg` containers, their volumes, the `stashbin-net` network, and the `stashbin:<version>-<server>` images. A volume or an image you created elsewhere is never affected. The command announces every real removal and answers "Nothing to clean up" when there is nothing to do, so it can be run again safely.
 
 `--all` adds the official `php:<version>-apache` and `php:<version>-fpm` tags the bench downloads itself. This is not an expensive thing to undo: podman keeps the shared layers, and a subsequent `up` rebuilds in seconds.
 

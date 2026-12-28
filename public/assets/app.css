@@ -240,9 +240,11 @@ td.agent { min-width: 16rem; white-space: normal; color: var(--muted); }
 @media (max-width: 40rem) {
   .log, .log tbody { display: block; }
   .log thead { display: none; }
-  .log tr { display: grid; grid-template-columns: 1fr auto; gap: 0 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
+  .log tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
   .log tr:last-child { border-bottom: none; }
   .log td { padding: 0; border: none; white-space: normal; overflow-wrap: anywhere; }
+  .log td:first-child { white-space: nowrap; }
+  .log td:nth-child(2) { text-align: right; }
   .log td:nth-child(n + 3) { grid-column: 1 / -1; min-width: 0; color: var(--muted); }
 }
 

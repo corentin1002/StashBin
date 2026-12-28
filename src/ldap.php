@@ -71,8 +71,11 @@ function ldap_problem(array $settings): ?string
     if (!isset(LDAP_KINDS[$settings['type']]) || trim((string) $settings['base']) === '') {
         return 'incomplete';
     }
+    // All of one kind: STARTTLS is asked for once, for whichever server answers,
+    // and one that is encrypted from the start refuses it.
+    $scheme = $settings['starttls'] === true && preg_match('#^\s*ldap://#i', $settings['uri']) ? 'ldap' : 'ldaps';
     foreach (preg_split('/\s+/', trim($settings['uri'])) as $uri) {
-        if (!preg_match('#^ldaps://#i', $uri) && !($settings['starttls'] === true && preg_match('#^ldap://#i', $uri))) {
+        if (!preg_match("#^$scheme://#i", $uri)) {
             return 'cleartext';
         }
     }

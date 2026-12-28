@@ -192,7 +192,7 @@ function still_welcome(array $user): ?array
     try {
         $person = $user['source'] === 'ldap'
             ? ldap_person(ldap_reader($settings), $settings, ldap_by_id($settings, $user['external_id']))
-            : sso_again($user, $settings);
+            : sso_again($user, $settings, $trusted === null);
     } catch (DirectoryUnavailable $e) {
         error_log("StashBin: {$user['source']}: " . $e->getMessage());
         milestone($breakdown);
@@ -254,6 +254,7 @@ function unlink_account(int $id, string $password): void
 {
     atomically(static function () use ($id, $password): void {
         set_password($id, $password);
+        db()->prepare('DELETE FROM sso_grants WHERE user_id = ?')->execute([$id]);
         db()->prepare("UPDATE users SET source = 'local', external_id = NULL, verified = NULL WHERE id = ?")->execute([$id]);
     });
 }

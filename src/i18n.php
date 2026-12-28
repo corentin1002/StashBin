@@ -36,8 +36,14 @@ function reference_locale(): string
 // language, which is always present.
 function fallback_locale(): string
 {
-    $configured = config()['default_locale'];
-    return in_array($configured, available_locales(), true) ? $configured : reference_locale();
+    $configured = strtolower(strtr((string) config()['default_locale'], '_', '-'));
+    // "en-US" is served as "en", as it is for a visitor who asks for it.
+    foreach ([$configured, explode('-', $configured)[0]] as $locale) {
+        if (in_array($locale, available_locales(), true)) {
+            return $locale;
+        }
+    }
+    return reference_locale();
 }
 
 // Breaks an Accept-Language header down into tags sorted by decreasing

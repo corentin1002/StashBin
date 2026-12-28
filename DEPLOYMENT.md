@@ -8,7 +8,7 @@ What each setting does is in the [README](README.md#️-configuration); this fil
 
 - A domain name that already points at the server.
 - Ports 80 and 443 open. HTTPS is not optional: without it, browsers refuse to encrypt and StashBin does nothing at all.
-- PHP 8.3 or later (Debian 13, Ubuntu 24.04). 8.1 and 8.2 are expected to work, but are not tested.
+- PHP 8.3 or later (Debian 13, Ubuntu 24.04). 8.1 is tested too, and 8.2 is expected to work.
 
 ## Installing
 

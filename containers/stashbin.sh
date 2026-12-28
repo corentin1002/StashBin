@@ -236,8 +236,8 @@ cmd_user() {
 
     case "${1:-}" in
         "")
-            die "Usage: $0 user <add|passwd|del|promote|demote|disable|enable|list> [name]" ;;
-        add|passwd|del|promote|demote|disable|enable)
+            die "Usage: $0 user <add|passwd|del|promote|demote|disable|enable|link|unlink|list> [name]" ;;
+        add|passwd|del|promote|demote|disable|enable|link|unlink)
             [[ -n ${2:-} ]] || die "Usage: $0 user $1 <name>" ;;
         list)
             ;;
@@ -261,7 +261,8 @@ cmd_down() {
     # The database, if there is one, goes with the instance it serves; its
     # volume stays, exactly as the SQLite one does.
     podman rm -f "${DB_NAMES[@]}" >/dev/null 2>&1 || true
-    if podman rm -f "$NAME" >/dev/null 2>&1; then
+    if podman container exists "$NAME"; then
+        podman rm -f "$NAME" >/dev/null || die "Could not stop the instance."
         ok "Instance stopped."
         info "To remove everything (volumes and images): $0 clean"
     else
@@ -474,6 +475,7 @@ ${BOLD}StashBin — multi-version test bench${OFF}
   $0 user del <name>          revoke the account
   $0 user promote <name>      make it an administrator (also: demote,
                               disable, enable)
+  $0 user link <name>         hand it over to the company directory (back: unlink)
   $0 user list                list the accounts
   $0 logs [-f]                container logs
   $0 down                     stop the instance

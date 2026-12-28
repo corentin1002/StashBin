@@ -67,7 +67,7 @@ return [
     'delete.deleted'    => 'Geheimnis gelöscht: Der verschlüsselte Inhalt wurde entfernt.',
     'delete.not_found'  => 'Dieses Geheimnis existiert nicht mehr.',
     'delete.bad_token'  => 'Dieser Link zum Löschen ist ungültig: Das Geheimnis wurde nicht verändert.',
-    'delete.bad_csrf'   => 'Sitzung abgelaufen: Öffnen Sie den Link zum Löschen erneut.',
+    'delete.bad_csrf'   => 'Sitzung abgelaufen: Drücken Sie die Schaltfläche erneut.',
     'delete.sign_in_first'   => 'Melden Sie sich an und öffnen Sie dann den Löschlink erneut.',
 
     // --- Inventory page -----------------------------------------------------

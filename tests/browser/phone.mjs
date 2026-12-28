@@ -121,6 +121,21 @@ const phonePages = [
   ['secrets.php', inventory],
 ];
 
+await test('the longest labels stay inside: a replayed access, a wordy provider', async () => {
+  for (const outcome of ['Lien rejoué, secret déjà disparu', 'Link erneut aufgerufen, Geheimnis bereits weg']) {
+    const lines = await inventory.evaluate((text) => {
+      const row = document.querySelector('.log tbody tr');
+      row.cells[1].textContent = text;
+      return row.querySelector('time').getClientRects().length;
+    }, outcome);
+    assertEq(1, lines, 'the date holds on one line');
+  }
+  await signin.evaluate(() => document.querySelector('form').insertAdjacentHTML('beforebegin',
+    '<a class="btn wide" id="sso">Se connecter avec Contoso Corporate Identity Platform (Europe)</a>'));
+  assertEq(0, (await sideways(signin)).extra, 'the sign-in button');
+  await signin.evaluate(() => document.getElementById('sso').remove());
+});
+
 await test('every page fits a 360px screen without touching its edges', async () => {
   for (const [name, p] of phonePages) {
     const { extra, culprits } = await sideways(p);

@@ -68,7 +68,7 @@ return [
     'delete.deleted'       => 'Secret deleted: the ciphertext has been wiped.',
     'delete.not_found'     => 'This secret does not exist any more.',
     'delete.bad_token'     => 'This deletion link is not valid: the secret has not been touched.',
-    'delete.bad_csrf'      => 'Session expired: open the deletion link again.',
+    'delete.bad_csrf'      => 'Session expired: press the button again.',
     'delete.sign_in_first'   => 'Sign in, then open the deletion link again.',
 
     // --- Inventory page -----------------------------------------------------

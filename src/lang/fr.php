@@ -75,7 +75,7 @@ return [
     'delete.deleted'       => 'Secret supprimé : le contenu chiffré a été effacé.',
     'delete.not_found'     => 'Ce secret n’existe pas ou plus.',
     'delete.bad_token'     => 'Ce lien de suppression n’est pas valide : le secret n’a pas été touché.',
-    'delete.bad_csrf'      => 'Session expirée : rouvrez le lien de suppression.',
+    'delete.bad_csrf'      => 'Session expirée : appuyez de nouveau sur le bouton.',
     'delete.sign_in_first'   => 'Connectez-vous, puis rouvrez le lien de suppression.',
 
     // --- Inventory page -----------------------------------------------------

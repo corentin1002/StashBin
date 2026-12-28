@@ -92,7 +92,7 @@ $csrf = csrf_token();
               : t_html('tokens.used_on', ['{date}' => time_tag($token['last_used'])]) ?></span>
           <span><?= $token['expires'] === null
               ? e(t('tokens.no_expiry'))
-              : t_html($token['expired'] ? 'tokens.expired_on' : 'tokens.expires_on', ['{date}' => time_tag($token['expires'])]) ?></span>
+              : t_html($token['expired'] ? 'tokens.expired_on' : 'tokens.expires_on', ['{date}' => e(utc_stamp($token['expires']))]) ?></span>
         </span>
       </div>
       <button type="button" command="show-modal" commandfor="revoke-<?= $token['id'] ?>" class="danger"><?= e(t('tokens.revoke')) ?></button>

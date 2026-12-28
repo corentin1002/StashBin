@@ -77,20 +77,22 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 582 tests, a few minutes
+./tests/run.sh              # 596 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
 
-The runner starts a fresh instance, plays the five suites and tears everything down: nothing to set up, nothing to clean. The exit code is `0` if and only if everything passes.
+The runner starts a fresh instance, plays the seven suites and tears everything down: nothing to set up, nothing to clean. The exit code is `0` if and only if everything passes.
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 146 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 126 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 94 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| Unit | 160 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| API | 129 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
+| Security | 97 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
-| Browser | 116 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Company directory | 42 | Signing in from OpenLDAP and Active Directory (Samba), leaving, breakdowns, namesakes |
+| Single sign-on | 24 | Signing in through Keycloak and a scripted provider, tampering, leaving, breakdowns |
+| Browser | 118 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
@@ -111,7 +113,7 @@ Verified by running the full application journey, with no deprecation and no war
 |---|:-:|:-:|:-:|:-:|
 | Compatible | ✅ | ✅ | ✅ | ✅ |
 
-Under **Apache + mod_php** as well as **nginx + PHP-FPM** (tested from 8.3 to 8.6 on both servers). Versions 8.1 and 8.2 are expected to work, but are no longer tested.
+Under **Apache + mod_php** as well as **nginx + PHP-FPM** (tested from 8.3 to 8.6 on both servers). The tests also run on 8.1; 8.2 is expected to work.
 
 **8.5 and 8.6 are the recommended choices**: 8.3 only receives security fixes (until 31 December 2027), and so does 8.4 from 2027 on (until 31 December 2028).
 
@@ -236,7 +238,7 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `default_locale` | `en` | Language served when the browser's is not translated |
 | `session_name` | `stashbin` | Name of the session cookie, and the start of the others' (`stashbin_lang`, `stashbin_theme`…) |
 
-Some of them also accept an environment variable, which is indispensable in a container where the file is mounted read-only: `STASHBIN_DB` for the database path, `STASHBIN_AUTH` for authentication, `STASHBIN_SERVER_ENCRYPTION` for encryption by the server, `STASHBIN_TRUST_PROXY` for the proxy, `STASHBIN_LOCALE` for the fallback language, and `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` and `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP` for the connections below. The variable wins over the file when it is set and non-empty; absent, it changes nothing.
+Some of them also accept an environment variable, which is indispensable in a container where the file is mounted read-only: `STASHBIN_DB` for the database path, `STASHBIN_AUTH` for authentication, `STASHBIN_SERVER_ENCRYPTION` for encryption by the server, `STASHBIN_TRUST_PROXY` for the proxy, `STASHBIN_LOCALE` for the fallback language, and `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` and `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP`, and `STASHBIN_SSO_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_LABEL`, `_GROUP`, `_ADMIN_GROUP`, `_GROUPS_CLAIM`, `_NAME`, `_CA` for the connections below. The variable wins over the file when it is set and non-empty; absent, it changes nothing.
 
 ### Database
 
@@ -325,12 +327,15 @@ People can also sign in on the company's own page, with whatever it asks of them
 At the provider, declare StashBin as a **web application** with the return address `https://<your site>/sso.php`.
 
 - **Accounts open by themselves** at the first sign-in, for the members of `group` — or for everybody the provider lets through without it. StashBin sees no password.
-- **Groups have to be in the ID token**, in the claim named by `groups_claim` (`groups`). Entra ID gives object IDs rather than names, and stops listing them past 200: declare *app roles* there and set `'groups_claim' => 'roles'`. Google gives no groups: leave both settings out and choose who has access at Google.
+- **Groups have to be in the ID token**, in the claim named by `groups_claim` (`groups`). Entra ID gives object IDs rather than names, and stops listing them past 200: declare *app roles* there and set `'groups_claim' => 'roles'`. Okta may need `'scope' => 'openid profile email groups'`.
+- **Google gives no groups, and its `issuer` is shared by every Google account.** To let your company in and nobody else, set `'groups_claim' => 'hd', 'group' => 'example.com'`, with your Workspace domain.
 - **Leaving closes everything.** The provider is asked again every 15 minutes (`recheck`) about whoever is using a session or an API token. Taken out of the group, they lose both. When the provider only says that the access has ended, sessions close and API tokens stop until the next sign-in. If it does not answer, its last answer holds for a day (`grace`).
 - **This relies on offline access** (`offline_access`), requested when the provider lists it. Without it, or with `'offline' => false`, people may have to sign in again every day, and an API token stops a day after its owner's last sign-in.
 - **`issuer` has to be your company's own address.** One shared by all, such as Entra ID's `common`, is refused: it would let anybody in.
 - **Keep an administrator created here**: they get in when the provider is down.
 - **Existing accounts are not taken over.** Whoever has the same name as an account already here gets a new one, with a mark after the name. Programs use an [API token](#from-a-script), not a password.
+
+People are named after `preferred_username`, or their email address without it; `'name'` picks another claim. A link issued by an administrator from the provider stops working when they leave.
 
 `php bin/sso.php` says whether the setting works and why not. Signing out of StashBin does not sign out of the provider.
 

@@ -46,7 +46,8 @@ function open_session(array $user): void
 {
     start_session();
     session_regenerate_id(true);
-    unset($_SESSION['csrf']);
+    // Nothing of whoever was here before: a notice may hold their new API token.
+    $_SESSION = [];
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['fingerprint'] = session_fingerprint($user);
 }

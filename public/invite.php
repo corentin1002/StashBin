@@ -30,9 +30,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         http_response_code($outcome === 'bad_invitation' || $outcome === 'expired' ? 403 : 400);
     }
 }
-// A password that will not do is worth another try, a spent link is not. The
+// A password that will not do, or a page left open too long, is worth another
+// try; a spent link is not. The
 // token comes back with the form: this address no longer carries it.
-$retry = in_array($outcome, ['password_mismatch', 'password_short', 'password_long'], true);
+$retry = in_array($outcome, ['expired', 'password_mismatch', 'password_short', 'password_long'], true);
 $token = $retry ? field($_POST, 'token') : '';
 ?>
 <?= page_start('invite.page_title', width: 'narrow', languages: $outcome === null) ?>

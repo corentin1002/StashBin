@@ -27,6 +27,9 @@ async function fetchAndDecrypt() {
     document.getElementById('content').focus();
   };
 
+  // This page is now the only place where the secret exists.
+  if (data.burn) window.addEventListener('beforeunload', (ev) => ev.preventDefault());
+
   if (payload.pwd) {
     hide('status');
     show('password-prompt');

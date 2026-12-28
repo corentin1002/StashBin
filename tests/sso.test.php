@@ -338,4 +338,6 @@ test('the administration page reports on it, without its secret', function () us
     });
 });
 
+require __DIR__ . '/sso/answers.php';
+
 exit(summary('Single sign-on'));

@@ -95,8 +95,8 @@ function sso_provider(array $settings): array
     }
     // Entra ID's "common" address lets every company in the world sign in, and
     // gives itself away here: it does not name one.
-    if (rtrim((string) ($provider['issuer'] ?? ''), '/') !== rtrim($settings['issuer'], '/')) {
-        throw new DirectoryUnavailable('the provider calls itself "' . ($provider['issuer'] ?? '') . '", not what "issuer" says');
+    if (rtrim(field($provider, 'issuer'), '/') !== rtrim($settings['issuer'], '/')) {
+        throw new DirectoryUnavailable('the provider calls itself "' . field($provider, 'issuer') . '", not what "issuer" says');
     }
     foreach (['authorization_endpoint', 'token_endpoint'] as $address) {
         if (!is_https_address($provider[$address] ?? null)) {
@@ -145,7 +145,8 @@ function sso_tokens(array $settings, array $provider, array $grant): ?array
     }
     // This one is about the person. The others are about us, such as a client
     // secret that ran out, and would otherwise sign the whole company out.
-    if (($answer['error'] ?? '') === 'invalid_grant') {
+    // The last three want to see the person again, for a second factor maybe.
+    if (in_array($answer['error'] ?? '', ['invalid_grant', 'interaction_required', 'login_required', 'consent_required'], true)) {
         return null;
     }
     throw new DirectoryUnavailable('the provider refused the exchange: ' . json_encode([$answer['error'] ?? $status, $answer['error_description'] ?? '']));
@@ -165,8 +166,8 @@ function sso_claims(string $token, array $settings, ?string $nonce, int $now): ?
         return null;
     }
     $audience = (array) ($claims['aud'] ?? []);
-    $leeway = 120;
-    $valid = rtrim((string) ($claims['iss'] ?? ''), '/') === rtrim($settings['issuer'], '/')
+    $leeway = 300;
+    $valid = rtrim(field($claims, 'iss'), '/') === rtrim($settings['issuer'], '/')
         && in_array($settings['client_id'], $audience, true)
         && (count($audience) === 1 || ($claims['azp'] ?? null) === $settings['client_id'])
         && (!isset($claims['azp']) || $claims['azp'] === $settings['client_id'])
@@ -185,6 +186,11 @@ function sso_claims(string $token, array $settings, ?string $nonce, int $now): ?
 function sso_person(array $claims, array $settings): array
 {
     $name = $claims[$settings['name']] ?? '';
+    // Google does not give the usual one. A claim that was asked for by name is
+    // not replaced: a typing mistake would rename everybody.
+    if ($name === '' && $settings['name'] === 'preferred_username') {
+        $name = $claims['email'] ?? '';
+    }
     if (!is_string($name) || $name === '') {
         throw new DirectoryUnavailable("the provider does not give \"{$settings['name']}\"");
     }

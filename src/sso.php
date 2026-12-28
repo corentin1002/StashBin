@@ -8,6 +8,8 @@ class AccessSuspended extends RuntimeException
 {
 }
 
+const SSO_BAD_TOKEN = 'the ID token is not valid for us: check "client_id", and the clock of this server';
+
 // How long somebody may take on the provider's pages.
 const SSO_ATTEMPT = 900;
 
@@ -55,10 +57,12 @@ function sso_finish(array $settings, array $answer): array|string
         'redirect_uri' => $attempt['redirect'],
         'code_verifier' => $attempt['verifier'],
     ]);
-    $claims = $tokens === null ? null
-        : sso_claims((string) ($tokens['id_token'] ?? ''), $settings, $attempt['nonce'], time());
-    if ($claims === null) {
+    if ($tokens === null) {
         return 'refused';
+    }
+    $claims = sso_claims(field($tokens, 'id_token'), $settings, $attempt['nonce'], time());
+    if ($claims === null) {
+        throw new DirectoryUnavailable(SSO_BAD_TOKEN);
     }
     $person = sso_person($claims, $settings);
     if (!$person['member'] || !valid_username($person['name'])) {
@@ -76,14 +80,17 @@ function sso_finish(array $settings, array $answer): array|string
 // Asks the provider about somebody who is not there, with the refresh token of
 // their last visit. Returns the person, whose "member" is false when they are out,
 // or false when nothing can be said.
-function sso_again(array $user, array $settings): array|false
+//
+// $wait: nothing else vouches for them, so if another request is already asking,
+// its answer is worth waiting for.
+function sso_again(array $user, array $settings, bool $wait): array|false
 {
     // One request asks, the others make do with the last answer: some providers
     // take a refresh token used twice for a stolen one, and cancel everything.
     $stmt = db()->prepare('UPDATE sso_grants SET asked = ? WHERE user_id = ? AND (asked < ? OR asked > ?)');
     $stmt->execute([time(), $user['id'], time() - 30, time()]);
     if ($stmt->rowCount() !== 1) {
-        return false;
+        return $wait && sso_confirmed_meanwhile($user) ? sso_unchanged($user) : false;
     }
     $stmt = db()->prepare('SELECT refresh FROM sso_grants WHERE user_id = ?');
     $stmt->execute([$user['id']]);
@@ -102,20 +109,21 @@ function sso_again(array $user, array $settings): array|false
     }
     if (!isset($tokens['id_token'])) {
         // Still there, says a provider that repeats nothing else.
-        return [
-            'source' => 'sso', 'id' => $user['external_id'], 'name' => $user['username'], 'stamp' => '',
-            'member' => true, 'admin' => (int) $user['is_admin'] === 1,
-        ];
+        return sso_unchanged($user);
     }
     try {
-        $claims = sso_claims((string) $tokens['id_token'], $settings, null, time());
+        $claims = sso_claims(field($tokens, 'id_token'), $settings, null, time());
         $person = $claims === null ? null : sso_person($claims, $settings);
     } catch (DirectoryUnavailable $e) {
         // About this person alone: the others need not wait for a minute.
         error_log('StashBin: sso: ' . $e->getMessage());
         return false;
     }
-    if ($person === null || $person['id'] !== $user['external_id']) {
+    if ($person === null) {
+        error_log('StashBin: sso: ' . SSO_BAD_TOKEN . '.');
+        return false;
+    }
+    if ($person['id'] !== $user['external_id']) {
         error_log('StashBin: sso: the provider answered about somebody else.');
         return false;
     }
@@ -124,6 +132,33 @@ function sso_again(array $user, array $settings): array|false
     }
     // A name that cannot be used here is no reason to leave.
     return valid_username($person['name']) ? $person : ['name' => $user['username']] + $person;
+}
+
+function sso_unchanged(array $user): array
+{
+    $user = account_of_person($user['external_id'], 'sso') ?? $user;
+    return [
+        'source' => 'sso', 'id' => $user['external_id'], 'name' => $user['username'], 'stamp' => '',
+        'member' => true, 'admin' => (int) $user['is_admin'] === 1,
+    ];
+}
+
+// Whether the request that is asking about this person gets a good answer.
+function sso_confirmed_meanwhile(array $user): bool
+{
+    for ($i = 0; $i < 50; $i++) {
+        $stmt = db()->prepare(
+            'SELECT u.verified FROM users u JOIN sso_grants g ON g.user_id = u.id WHERE u.id = ? AND u.session_epoch = ?'
+        );
+        $stmt->execute([$user['id'], $user['session_epoch']]);
+        $verified = $stmt->fetchColumn();
+        $stmt->closeCursor();
+        if ($verified === false || (int) $verified !== (int) $user['verified']) {
+            return $verified !== false;
+        }
+        usleep(200_000);
+    }
+    return false;
 }
 
 // Encrypted with the client secret, without which it is of no use anyway: a copy
@@ -166,6 +201,7 @@ function suspend_access(int $id): void
     atomically(static function () use ($id): void {
         db()->prepare('UPDATE users SET verified = 0, session_epoch = session_epoch + 1 WHERE id = ?')->execute([$id]);
         db()->prepare('DELETE FROM sso_grants WHERE user_id = ?')->execute([$id]);
+        withdraw_invitations_of($id);
     });
 }
 

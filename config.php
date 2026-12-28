@@ -113,7 +113,8 @@ return [
     // Entra ID's "common", would let anybody in, and is refused.
     //
     // "group" and "admin_group" are what the provider puts in its "groups"
-    // claim: with Entra ID the object ID of a group, not its name.
+    // claim: with Entra ID the object ID of a group, not its name. Google has no
+    // groups and lets every Google account in: see the README.
     //
     // 'recheck' and 'grace' mean what they do above. To ask again without the
     // person being there, StashBin requests "offline access"; add

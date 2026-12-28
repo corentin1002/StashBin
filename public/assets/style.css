@@ -182,7 +182,9 @@ pre {
 
 @media (max-width: 30rem) {
   .wide { width: 100%; }
+  button, .btn { white-space: normal; }
 }
+#sso { white-space: normal; text-align: center; }
 
 /* Focused by the script so that the page is read on from there, not to be used. */
 [tabindex="-1"]:focus { outline: none; }

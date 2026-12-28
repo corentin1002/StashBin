@@ -57,6 +57,9 @@ test('both READMEs announce the same test count', function () {
     $root = ROOT;
     $count = static function (string $file): array {
         preg_match_all('/(\d+)\s+tests/', file_get_contents($file), $m);
+        // And the table under it adds up to the same.
+        preg_match_all('/^\| [^|]+ \| (\d+) \| /m', file_get_contents($file), $rows);
+        assert_eq((int) $m[1][0], array_sum($rows[1]), basename($file) . ': the suites add up to the total');
         return array_unique($m[1]);
     };
     assert_eq($count("$root/README.fr.md"), $count("$root/README.md"), 'same counts announced');
