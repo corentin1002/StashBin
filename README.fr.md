@@ -78,7 +78,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 639 tests, quelques minutes
+./tests/run.sh              # 641 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
@@ -88,12 +88,12 @@ Le lanceur démarre une instance neuve, joue les sept suites et détruit tout : 
 | Suite | Tests | Portée |
 |---|--:|---|
 | Unitaire | 168 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
-| API | 137 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, nombre de lectures, suppression, codes d'erreur |
+| API | 138 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, nombre de lectures, suppression, codes d'erreur |
 | Sécurité | 100 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Annuaire d'entreprise | 42 | Connexion depuis OpenLDAP et Active Directory (Samba), départs, pannes, homonymes |
 | Connexion unique | 24 | Connexion par Keycloak et par un fournisseur scénarisé, falsifications, départs, pannes |
-| Navigateur | 142 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 143 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
@@ -417,6 +417,12 @@ printf %s "$password" | php stash.php --expire=1d --burn
 # https://stash.example.com/view.php?id=…#…
 ```
 
+Les fichiers se joignent avec `--file`, répété pour chacun ; il peut alors n'y avoir aucun texte. Ils sont chiffrés sur votre machine, noms compris :
+
+```bash
+php stash.php --file=certificat.p12 --file=notes.pdf --reads=3 < /dev/null
+```
+
 `--json` affiche aussi le lien de suppression, et la variable `STASHBIN_SECRET_PASS` pose un mot de passe que le lecteur devra saisir.
 
 ### Avec curl seul
@@ -441,7 +447,7 @@ curl -X POST https://stash.example.com/api.php \
 
 La réponse est un `201`, et `link` est le lien à envoyer. Créer se fait toujours en `POST` : `curl` s'en charge dès qu'il y a un `-d`, les autres outils doivent le préciser. Un `GET` lit un secret, et répond `invalid_id` si aucun n'est indiqué.
 
-Il faut d'abord l'autoriser, par `'server_encryption' => true` dans `config.php`, parce que **le serveur voit alors passer le secret**. Il le chiffre aussitôt et n'en garde aucune trace : ni le texte ni la clé ne s'écrivent dans la base, un journal ou un fichier. Mais qui contrôle le serveur pourrait le lire au passage, ce qui n'est vrai d'aucun autre secret. La requête est limitée à 8 Kio : plus grosse, elle est refusée, mais PHP a pu la mettre dans un fichier temporaire, effacé aussitôt. Derrière un proxy, `link` n'est juste que si le proxy transmet l'en-tête `Host`. Pour envoyer un fichier, ou garder le secret hors de la liste des commandes en cours : `jq -Rs '{secret: .}' fichier | curl … -d @-`.
+Il faut d'abord l'autoriser, par `'server_encryption' => true` dans `config.php`, parce que **le serveur voit alors passer le secret**. Il le chiffre aussitôt et n'en garde aucune trace : ni le texte ni la clé ne s'écrivent dans la base, un journal ou un fichier. Mais qui contrôle le serveur pourrait le lire au passage, ce qui n'est vrai d'aucun autre secret. La requête est limitée à 8 Kio : plus grosse, elle est refusée, mais PHP a pu la mettre dans un fichier temporaire, effacé aussitôt. Derrière un proxy, `link` n'est juste que si le proxy transmet l'en-tête `Host`. Les fichiers joints ne passent pas par là : utilisez `stash.php`. Pour envoyer le texte contenu dans un fichier, ou garder le secret hors de la liste des commandes en cours : `jq -Rs '{secret: .}' fichier | curl … -d @-`.
 
 ### En chiffrant soi-même
 
@@ -462,7 +468,7 @@ curl -X POST https://stash.example.com/api.php \
 echo "https://stash.example.com/view.php?id=ID#$(cat key.txt)"
 ```
 
-Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'importe quel langage :
+Voici la requête la plus simple que puisse produire un client, dans n'importe quel langage. `stash.php` écrit le format qui peut porter des fichiers, décrit plus bas (`"v": 3`), qu'il y en ait ou non, pour que le serveur ne puisse pas le savoir :
 
 ```json
 {
@@ -476,11 +482,11 @@ Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'imp
 - La clé AES est le PBKDF2-SHA256 de `K` suivi du mot de passe s'il y en a un, sur `salt`, `iter` fois, pour 32 octets. `pwd` vaut `1` quand il y a un mot de passe.
 - `ct` est le texte UTF-8 chiffré en AES-256-GCM, son étiquette de 16 octets à la fin.
 - `expire` est l'une des valeurs ci-dessus, ou `custom` avec `expires_at`, un horodatage Unix. `expire`, `burn` et `max_reads` peuvent être omis.
-- Avec `"v": 3`, qu'écrivent nos propres pages, des fichiers peuvent accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "files": [{"name": "rapport.pdf", "size": 1234}]}` en JSON UTF-8, puis les octets des fichiers à la suite ; sans fichier, `files` est vide. `stashbin:3` est donné à AES-GCM comme donnée additionnelle. Le payload contient ces six champs et aucun autre, `iv` en exactement 16 caractères et `salt` en 22. Les secrets créés auparavant peuvent avoir `"v": 2` : un fichier au plus, un en-tête `{"text": "…", "name": "rapport.pdf"}` sans `name` s'il n'y en a pas, et `stashbin:2`.
+- Avec `"v": 3`, qu'écrivent nos propres pages et `stash.php`, des fichiers peuvent accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "files": [{"name": "rapport.pdf", "size": 1234}]}` en JSON UTF-8, puis les octets des fichiers à la suite ; sans fichier, `files` est vide. `stashbin:3` est donné à AES-GCM comme donnée additionnelle. Le payload contient ces six champs et aucun autre, `iv` en exactement 16 caractères et `salt` en 22. Les secrets créés auparavant peuvent avoir `"v": 2` : un fichier au plus, un en-tête `{"text": "…", "name": "rapport.pdf"}` sans `name` s'il n'y en a pas, et `stashbin:2`.
 - Un programme qui lit demande `api.php?id=ID&v=3`. Sans lui, un secret à ce format répond `409` et reste intact, pour qu'un programme incapable de le lire ne le consomme pas.
 - La réponse est un `201` avec `id` et `delete_token`. Le lien est `view.php?id=ID#K` : **`K` ne va jamais au serveur**.
 
-[`tests/vector.json`](tests/vector.json) est un exemple complet pour vérifier un client. Une erreur est un objet JSON dont `error` s'adresse aux humains, et dont `code` ne change jamais :
+[`tests/vector.json`](tests/vector.json) est un exemple complet pour vérifier un client, et [`tests/vector-files.json`](tests/vector-files.json) un autre avec des fichiers. Une erreur est un objet JSON dont `error` s'adresse aux humains, et dont `code` ne change jamais :
 
 | Statut | `code` | Signification |
 |---|---|---|

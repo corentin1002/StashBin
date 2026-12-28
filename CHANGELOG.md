@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
   What the pages encrypt now has a format of its own (`"v": 3`, described in the README). Existing secrets, clients and scripts that create secrets keep working. A program that reads secrets created from the pages has to ask for `v=3`. Going back to an earlier version makes the secrets created since unreadable.
 
+- **Files from a script**: `clients/stash.php --file=report.pdf`, repeated for each one. They are encrypted on the machine that sends them. The script now writes the same format as the pages, so it needs an instance of this version; copies of the previous one keep working.
 - **A larger limit, easier to set**: `max_size` goes from 2 MiB to 14 MiB, a little over 10 MiB of files. It can be written `'14M'`, or set with `STASHBIN_MAX_SIZE`. PHP's own `post_max_size` applies when it is lower. With nginx, raise `client_max_body_size` to `16m`: at the `8m` advised until now, the largest secrets are refused.
 - **A number of reads** for a secret: one, a few, or no limit. It replaces the "destroy after first read" box, which is now "only 1". The last read destroys the secret, each one is confirmed first, the reader is told how many are left, and so is the creator, in their list. In the API, `max_reads`; in `clients/stash.php`, `--reads=3`; `burn` still works. The database gains a column by itself. An earlier version put back on that database would no longer count: such secrets would be readable without limit.
 

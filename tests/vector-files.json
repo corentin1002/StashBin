@@ -1,0 +1,23 @@
+{
+  "text": "été 🔐 / \"notes\"\n",
+  "files": [
+    {
+      "name": "clé privée.pem",
+      "base64": "AP8NCgDvu7+AAQ=="
+    },
+    {
+      "name": "b.txt",
+      "base64": "c2Vjb25k"
+    }
+  ],
+  "password": "clé partagée",
+  "urlKey": "LjHXmyYXrDEYK1aoL4GzuJMFr9uxODmyAxtQUGJEa8I",
+  "payload": {
+    "v": 3,
+    "iv": "UVz6URM4AZZjUpzD",
+    "salt": "-Sbr2hoVDHKAdDG8A62vYg",
+    "iter": 600000,
+    "pwd": 1,
+    "ct": "Jm3ddqdsjUmfESlcThrgbOAxZbopKxSkFqU5tT0Y4jgOy1L3YiopMeVIaMUMl6hSnk6HrkHUtHmTGI4r5yFtCO6dO9emgWY6kTld1QtGLaaRmE4Ndc0ESaY1ygEIaE-_3BmAlae6UIN-Ah4up1jJIb6BbyjmDrhLK0LhiRdNVBBj1OuYaP5g-m2jEna6S7xnzA"
+  }
+}
