@@ -11,7 +11,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 ## ✨ Fonctionnalités
 
 - **Chiffrement de bout en bout** — le texte est chiffré dans le navigateur (AES-256-GCM) ; le serveur ne stocke que du chiffré et ne peut jamais lire les secrets.
-- **Un fichier joint** — un certificat, une clé, un document, avec ou sans texte. Son nom et son contenu sont chiffrés avec le texte : le serveur ne sait même pas qu'il y en a un. Environ 1,5 Mio par défaut.
+- **Un fichier joint** — un certificat, une clé, un document, avec ou sans texte. Son nom et son contenu sont chiffrés avec le texte : le serveur ne sait même pas qu'il y en a un. Un peu moins de 1,5 Mio par défaut.
 - **Création authentifiée** — comptes utilisateurs gérés depuis l'interface ou en CLI ; sans compte, impossible de créer un secret. Désactivable d'une ligne (`'auth' => false`) pour une instance ouverte, quand l'accès est déjà restreint autrement.
 - **Lecture par lien** — la clé de déchiffrement voyage dans le fragment `#` de l'URL, jamais envoyé au serveur.
 - **Mot de passe optionnel** — mélangé à la clé lors de la dérivation (PBKDF2-SHA256, 600 000 itérations) ; sans lui, le lien seul ne suffit pas.
@@ -78,7 +78,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 613 tests, quelques minutes
+./tests/run.sh              # 620 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```
@@ -87,13 +87,13 @@ Le lanceur démarre une instance neuve, joue les sept suites et détruit tout : 
 
 | Suite | Tests | Portée |
 |---|--:|---|
-| Unitaire | 161 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
+| Unitaire | 162 | Fonctions de `src/` : échappement, configuration, surcharges d'environnement, choix du moteur, schéma, purge, CSRF, langue |
 | API | 131 | Règles métier via HTTP : stockage, authentification, validation, durées de vie, destruction après lecture, suppression, codes d'erreur |
-| Sécurité | 99 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
+| Sécurité | 100 | Rien hors de `public/`, en-têtes, fixation de session, stockage haché, injections, choix de la langue |
 | Instance ouverte | 26 | Second conteneur sans authentification : création libre, CSRF toujours exigée, garanties inchangées |
 | Annuaire d'entreprise | 42 | Connexion depuis OpenLDAP et Active Directory (Samba), départs, pannes, homonymes |
 | Connexion unique | 24 | Connexion par Keycloak et par un fournisseur scénarisé, falsifications, départs, pannes |
-| Navigateur | 130 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
+| Navigateur | 135 | Chromium réel : cryptographie de bout en bout, parcours d'interface, langue servie |
 
 Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
@@ -140,6 +140,11 @@ Le dossier `data/` doit être accessible en écriture par l'utilisateur PHP (`ww
     <Directory /var/www/StashBin/public>
         Require all granted
     </Directory>
+    # Demande mod_headers. Sans cela, une page peut tourner avec les scripts
+    # d'hier après une mise à jour.
+    <Location /assets/>
+        Header set Cache-Control "no-cache"
+    </Location>
     # + configuration SSL
 </VirtualHost>
 ```
@@ -163,6 +168,12 @@ server {
 
     location / {
         try_files $uri $uri/ =404;
+    }
+
+    # Le navigateur demande avant de réutiliser un script : après une mise à
+    # jour, une page ne doit pas tourner avec celui d'hier.
+    location /assets/ {
+        add_header Cache-Control "no-cache";
     }
 
     location ~ \.php$ {
@@ -464,7 +475,7 @@ Voici ce que contient `secret.json`, et ce qu'un client doit produire dans n'imp
 - La clé AES est le PBKDF2-SHA256 de `K` suivi du mot de passe s'il y en a un, sur `salt`, `iter` fois, pour 32 octets. `pwd` vaut `1` quand il y a un mot de passe.
 - `ct` est le texte UTF-8 chiffré en AES-256-GCM, son étiquette de 16 octets à la fin.
 - `expire` est l'une des valeurs ci-dessus, ou `custom` avec `expires_at`, un horodatage Unix. `expire` et `burn` peuvent être omis.
-- Avec `"v": 2`, qu'écrivent nos propres pages, un fichier peut accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "name": "rapport.pdf"}` en JSON UTF-8, puis les octets du fichier ; sans fichier, il n'y a pas de `name`. `stashbin:2` est donné à AES-GCM comme donnée additionnelle. Le payload contient ces six champs et aucun autre.
+- Avec `"v": 2`, qu'écrivent nos propres pages, un fichier peut accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "name": "rapport.pdf"}` en JSON UTF-8, puis les octets du fichier ; sans fichier, il n'y a pas de `name`. `stashbin:2` est donné à AES-GCM comme donnée additionnelle. Le payload contient ces six champs et aucun autre, `iv` en exactement 16 caractères et `salt` en 22.
 - Un programme qui lit demande `api.php?id=ID&v=2`. Sans `v=2`, un secret à ce format répond `409` et reste intact, pour qu'un programme incapable de le lire ne le consomme pas.
 - La réponse est un `201` avec `id` et `delete_token`. Le lien est `view.php?id=ID#K` : **`K` ne va jamais au serveur**.
 

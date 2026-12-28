@@ -11,7 +11,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 ## ✨ Features
 
 - **End-to-end encryption** — the text is encrypted in the browser (AES-256-GCM); the server stores ciphertext only and can never read secrets.
-- **An attached file** — a certificate, a key, a document, with or without a text. Its name and content are encrypted together with the text: the server cannot tell that there is one. About 1.5 MiB by default.
+- **An attached file** — a certificate, a key, a document, with or without a text. Its name and content are encrypted together with the text: the server cannot tell that there is one. Just under 1.5 MiB by default.
 - **Authenticated creation** — accounts are managed from the interface or the CLI; without one, no secret can be created. Disabled by a single line (`'auth' => false`) for an open instance, when access is already restricted some other way.
 - **Read by link** — the decryption key travels in the URL's `#` fragment, which is never sent to the server.
 - **Optional password** — mixed into key derivation (PBKDF2-SHA256, 600,000 iterations); with it, the link alone is not enough.
@@ -78,7 +78,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 613 tests, a few minutes
+./tests/run.sh              # 620 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -87,13 +87,13 @@ The runner starts a fresh instance, plays the seven suites and tears everything 
 
 | Suite | Tests | Scope |
 |---|--:|---|
-| Unit | 161 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
+| Unit | 162 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
 | API | 131 | Business rules over HTTP: storage, authentication, validation, lifetimes, burn after reading, deletion, error codes |
-| Security | 99 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
+| Security | 100 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Company directory | 42 | Signing in from OpenLDAP and Active Directory (Samba), leaving, breakdowns, namesakes |
 | Single sign-on | 24 | Signing in through Keycloak and a scripted provider, tampering, leaving, breakdowns |
-| Browser | 130 | Real Chromium: end-to-end cryptography, interface journeys, language served |
+| Browser | 135 | Real Chromium: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
@@ -140,6 +140,11 @@ The `data/` directory must be writable by the PHP user (`www-data`, `apache`…)
     <Directory /var/www/StashBin/public>
         Require all granted
     </Directory>
+    # Needs mod_headers. Without it, a page may run with yesterday's scripts
+    # after an update.
+    <Location /assets/>
+        Header set Cache-Control "no-cache"
+    </Location>
     # + SSL configuration
 </VirtualHost>
 ```
@@ -163,6 +168,12 @@ server {
 
     location / {
         try_files $uri $uri/ =404;
+    }
+
+    # Browsers ask before using a script again: after an update, a page must
+    # not run with yesterday's.
+    location /assets/ {
+        add_header Cache-Control "no-cache";
     }
 
     location ~ \.php$ {
@@ -464,7 +475,7 @@ This is what `secret.json` holds, and what a client in any language has to produ
 - The AES key is PBKDF2-SHA256 of `K` followed by the password if there is one, over `salt`, `iter` times, for 32 bytes. `pwd` is `1` when there is a password.
 - `ct` is the UTF-8 text encrypted with AES-256-GCM, its 16-byte tag at the end.
 - `expire` is one of the values above, or `custom` with `expires_at`, a Unix timestamp. `expire` and `burn` may be left out.
-- With `"v": 2`, which our own pages write, a file can come along. What is encrypted is then four bytes for the length of a header, big-endian, the header, `{"text": "…", "name": "report.pdf"}` in UTF-8 JSON, and the bytes of the file; without a file there is no `name`. `stashbin:2` is given to AES-GCM as additional data. The payload holds these six fields and no other.
+- With `"v": 2`, which our own pages write, a file can come along. What is encrypted is then four bytes for the length of a header, big-endian, the header, `{"text": "…", "name": "report.pdf"}` in UTF-8 JSON, and the bytes of the file; without a file there is no `name`. `stashbin:2` is given to AES-GCM as additional data. The payload holds these six fields and no other, `iv` in exactly 16 characters and `salt` in 22.
 - A program that reads asks for `api.php?id=ID&v=2`. Without `v=2`, a secret of that format answers `409` and is left untouched, so that a program unable to read it does not use it up.
 - The answer is a `201` with `id` and `delete_token`. The link is `view.php?id=ID#K`: **`K` never goes to the server**.
 

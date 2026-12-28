@@ -102,6 +102,7 @@ await test('a name cannot lead elsewhere, hide its extension or read backwards',
     [`facture.pdf${'\u3164\u2800'.repeat(50)}.exe`]: 'facture.pdf.exe',
     'setup.exe. . ': 'setup.exe',
     'setup.exe\u200B.': 'setup.exe',
+    'a.exe\u{E0100}': 'a.exe',
     'CON.txt': '_CON.txt',
     'com1': '_com1',
     'contract.txt': 'contract.txt',
@@ -184,7 +185,8 @@ await test('a page disguised as a file is saved, never opened', async () => {
   const link = await plant({ text: '<img src=x onerror=alert(1)>', name: '../<b>x</b>\u202Elmth.html', bytes: [...html] });
   const p = await openLink(link);
   const opened = [];
-  context.on('page', (other) => opened.push(other.url()));
+  const note = (other) => opened.push(other.url());
+  context.on('page', note);
   assertEq('.._<b>x<_b>lmth.html'.replace(/[<>]/g, '_'), await p.textContent('#file-name'), 'a harmless name');
   assertEq(0, await p.locator('#content b, #content img').count(), 'no markup of theirs in the page');
   assertTrue(await p.isVisible('#file-risky'), 'the firm warning');
@@ -201,6 +203,7 @@ await test('a page disguised as a file is saved, never opened', async () => {
   assertTrue(html.equals(got.bytes), 'its bytes are handed over as they are');
   assertEq('application/octet-stream', (await p.evaluate(() => globalThis.seenTypes)).join(), 'as no type a browser would display');
   assertEq(address, p.url(), 'the page did not move');
+  context.off('page', note);
   assertEq(0, opened.length, 'and no other opened');
   await p.close();
 });
@@ -211,6 +214,88 @@ await test('a page older than the file format does not use up a single-use secre
   const answer = await page.evaluate(async (i) => { const r = await fetch(`api.php?id=${i}`); return [r.status, (await r.json()).code]; }, id);
   assertEq('409,outdated_page', answer.join(), 'told to reload');
   assertEq('still there', await readSecret(context, link, { confirmBurn: true }), 'and the secret waited');
+});
+
+await test('a script that knows nothing of files still shows the text it fetched', async () => {
+  // What the previous view.js did once it had the text: a single-use secret is
+  // already destroyed by then.
+  const p = await context.newPage();
+  await p.route('**/assets/js/view.js*', (route) => route.fulfill({ contentType: 'text/javascript', body: `
+    document.getElementById('secret-text').textContent = 'the only copy';
+    document.getElementById('content').classList.remove('hidden');` }));
+  await p.goto(`${BASE}/view.php?id=AAAAAAAAAAAAAAAA#x`);
+  await p.waitForSelector('#content:not(.hidden)');
+  assertTrue(await p.isVisible('#secret-text'), 'the text');
+  assertTrue(await p.isVisible('[data-copy="secret-text"]'), 'and its button');
+  assertTrue(await p.isHidden('#file-content'), 'without a file that is not there');
+  await p.close();
+});
+
+await test('pressing Enter twice on the password still saves the file once', async () => {
+  const { share } = await createSecret(page, { text: '', file: { name: 'a.txt', mimeType: '', buffer: ODD_BYTES }, password: 'phrase' });
+  const p = await context.newPage();
+  await p.goto(share);
+  await p.waitForSelector('#password-prompt:not(.hidden)');
+  await p.fill('#paste-password', 'phrase');
+  await p.evaluate(() => { for (let i = 0; i < 2; i += 1) document.querySelector('#password-form button').click(); });
+  await p.waitForSelector('#content:not(.hidden)');
+  await p.waitForTimeout(1500);
+  let saved = 0;
+  p.on('download', () => { saved += 1; });
+  await p.click('#file-save');
+  await p.waitForTimeout(500);
+  assertEq(1, saved, 'files saved');
+  await p.close();
+});
+
+await test('a secret that opens on nonsense is said to be damaged, password or not', async () => {
+  for (const password of ['', 'phrase']) {
+    await page.goto(`${BASE}/index.php`);
+    const link = await page.evaluate(async (pass) => {
+      const { seal } = await import('/assets/js/bundle.js');
+      const { urlKey, payload } = await seal({ text: 42, file: null }, pass);
+      const res = await fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
+        body: JSON.stringify({ payload, expire: '1h' }),
+      });
+      return `${new URL('view.php', location.href).href}?id=${(await res.json()).id}#${urlKey}`;
+    }, password);
+    const p = await context.newPage();
+    await p.goto(link);
+    if (password) {
+      await p.waitForSelector('#password-prompt:not(.hidden)');
+      await p.fill('#paste-password', password);
+      await p.click('#password-form button[type="submit"]');
+    }
+    await statusSays(p, 'abîmé');
+    assertTrue(await p.isVisible('#status') && await p.isHidden('#content') && await p.isHidden('#password-prompt'), 'and nothing else is offered');
+    await p.close();
+  }
+});
+
+await test('a file that changed since it was picked is not sent half-read', async () => {
+  await page.goto(`${BASE}/index.php`);
+  await page.setInputFiles('#file', { name: 'a.txt', mimeType: '', buffer: Buffer.from('1') });
+  for (const [how, words] of [['throw new DOMException("gone", "NotReadableError")', 'plus lisible'], ['return new ArrayBuffer(0)', 'vide']]) {
+    await page.evaluate((body) => { File.prototype.arrayBuffer = new Function(`return (async () => { ${body} })()`); }, how);
+    await page.click('#submit-btn');
+    await page.waitForFunction((w) => document.getElementById('create-error').textContent.includes(w), words);
+    assertTrue(await page.isVisible('#create-form'), 'the form is still there');
+  }
+});
+
+await test('leaving with a file picked and nothing typed asks first', async () => {
+  const p = await context.newPage();
+  await p.goto(`${BASE}/index.php`);
+  await p.setInputFiles('#file', { name: 'a.txt', mimeType: '', buffer: Buffer.from('1') });
+  await p.click('#burn');
+  let asked = 0;
+  p.on('dialog', (d) => { asked += 1; d.dismiss(); });
+  await p.evaluate(() => setTimeout(() => location.reload(), 0));
+  await p.waitForTimeout(500);
+  assertEq(1, asked, 'the browser asks');
+  await p.close({ runBeforeUnload: false });
 });
 
 await test('an empty file, or one too large, is refused before anything is sent', async () => {
@@ -228,13 +313,20 @@ await test('an empty file, or one too large, is refused before anything is sent'
   await pick(0);
   await says('vide');
   await pick(max);
-  await says('1,5 Mio au plus');
+  await says('1,4 Mio au plus');
   assertEq(0, sent, 'nothing left');
 
-  // The two together are what counts.
-  await pick(Math.floor(max * 3 / 4) - 3000);
+  // To the byte: what is accepted when picked is accepted when sent.
+  const largest = await page.evaluate(async (m) => {
+    const { contentLimit } = await import('/assets/js/bundle.js');
+    return contentLimit(m) - JSON.stringify({ text: '', name: 'f.bin' }).length;
+  }, max);
+  await pick(largest + 1);
+  await says('trop volumineux');
+  await pick(largest);
   assertTrue(await page.isHidden('#file-error'), 'just small enough by itself');
-  await page.fill('#secret', 'x'.repeat(5000));
+  // The two together are what counts.
+  await page.fill('#secret', 'x');
   await page.click('#submit-btn');
   await page.waitForSelector('#create-error:not(.hidden)');
   assertTrue((await page.textContent('#create-error')).includes('trop volumineux'), 'too much with this text');
@@ -245,7 +337,7 @@ await test('an empty file, or one too large, is refused before anything is sent'
   assertEq(1, sent, 'the largest one allowed goes through');
   page.off('request', count);
   const p = await openLink(await page.inputValue('#share-link'));
-  assertEq(Math.floor(max * 3 / 4) - 3000, (await download(p)).bytes.length, 'and is read back whole');
+  assertEq(largest, (await download(p)).bytes.length, 'and is read back whole');
   await p.close();
 });
 

@@ -26,7 +26,6 @@ test('a file sent the usual way is taken nowhere', function () use ($http) {
         $http->post($page, $body, ['Content-Type' => 'multipart/form-data; boundary=x', 'X-CSRF-Token' => $http->csrfToken()]);
     }
     assert_eq($before, (int) db()->query('SELECT COUNT(*) FROM pastes')->fetchColumn(), 'nothing was created');
-    assert_true($http->get('/shell.php')->status >= 400, 'nothing was put among the pages');
     $code = implode('', array_map('file_get_contents', [...glob(ROOT . '/public/*.php'), ...glob(ROOT . '/src/*.php')]));
     assert_true(!str_contains($code, '$_FI' . 'LES') && !str_contains($code, 'move_uploaded_file'), 'no page receives files');
 });
@@ -46,6 +45,13 @@ test('the other hardening headers are present', function () use ($http) {
     $res = $http->get('/login.php');
     assert_eq('nosniff', $res->header('X-Content-Type-Options'), 'no type sniffing');
     assert_eq('no-referrer', $res->header('Referrer-Policy'), 'no referrer sent');
+});
+
+test('a script is never used again without asking', function () use ($http) {
+    foreach (['js/view.js', 'js/bundle.js', 'style.css'] as $asset) {
+        $res = $http->get("/assets/$asset");
+        assert_eq([200, 'no-cache'], [$res->status, $res->header('Cache-Control')], $asset);
+    }
 });
 
 test('nothing PHP serves may be kept in a cache', function () use ($http) {

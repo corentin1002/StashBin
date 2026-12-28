@@ -73,7 +73,7 @@ test('a language picked once is served from then on, in this browser alone', fun
 
 test('a theme picked once is served from then on, in this browser alone', function () use ($base) {
     $dark = static fn (Http $browser, string $page = '/login.php'): string
-        => preg_match('/dark\.css" data-scheme="dark" media="([^"]+)"/', $browser->get($page)->body, $m) ? $m[1] : '';
+        => preg_match('/dark\.css[^"]*" data-scheme="dark" media="([^"]+)"/', $browser->get($page)->body, $m) ? $m[1] : '';
     $system = '(prefers-color-scheme: dark)';
     $browser = new Http($base);
     assert_eq($system, $dark($browser), 'the system decides first');

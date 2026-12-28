@@ -75,10 +75,16 @@ It is an administrator. The database is created at the same time, which is why t
         AllowOverride None
         Require all granted
     </Directory>
+    # Browsers ask before using a script again: after an update, a page must not
+    # run with yesterday's.
+    <Location /assets/>
+        Header set Cache-Control "no-cache"
+    </Location>
 </VirtualHost>
 ```
 
 ```bash
+a2enmod headers
 a2ensite stashbin
 apache2ctl configtest && systemctl reload apache2
 certbot --apache -d stash.example.com
@@ -98,6 +104,12 @@ server {
 
     location / {
         try_files $uri $uri/ =404;
+    }
+
+    # Browsers ask before using a script again: after an update, a page must
+    # not run with yesterday's.
+    location /assets/ {
+        add_header Cache-Control "no-cache";
     }
 
     location ~ \.php$ {

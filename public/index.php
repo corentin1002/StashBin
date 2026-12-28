@@ -41,10 +41,10 @@ $expirations = config()['expirations'];
     <!-- Shown by the script. Without a name, the browser itself never sends it:
          a file only leaves encrypted, by the script. -->
     <div id="file-field" class="hidden">
-      <label for="file"><?= e(t('create.file_label')) ?></label>
+      <label for="file" id="file-label"><?= e(t('create.file_label')) ?></label>
       <div class="field-row">
         <input type="file" id="file" data-max="<?= (int) config()['max_size'] ?>" aria-describedby="file-error">
-        <button type="button" id="file-remove" class="quiet hidden"><?= e(t('create.file_remove')) ?></button>
+        <button type="button" id="file-remove" class="quiet hidden" aria-labelledby="file-remove file-label"><?= e(t('create.file_remove')) ?></button>
       </div>
       <p class="error hidden" id="file-error" role="alert"></p>
     </div>

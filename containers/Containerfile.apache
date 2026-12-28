@@ -34,8 +34,11 @@ RUN printf '%s\n' \
         '    Require all granted' \
         '    DirectoryIndex index.php' \
         '</Directory>' \
+        '<Location /assets/>' \
+        '    Header set Cache-Control "no-cache"' \
+        '</Location>' \
         > /etc/apache2/conf-available/stashbin.conf \
-    && a2enconf stashbin
+    && a2enmod -q headers && a2enconf stashbin
 
 # The database lives outside the code, in a volume writable by PHP.
 RUN mkdir -p /var/lib/stashbin && chown www-data:www-data /var/lib/stashbin

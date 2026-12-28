@@ -8,9 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Attaching a file** to a secret, with or without a text. Its name and content are encrypted in the browser together with the text, so the server cannot tell that there is one, and nothing is ever written as a file on it. The reader gets a cleaned-up name, a download and nothing that opens by itself, and is told that nobody could check it for viruses. The limit is still `max_size`: about 1.5 MiB by default.
+- **Attaching a file** to a secret, with or without a text. Its name and content are encrypted in the browser together with the text, so the server cannot tell that there is one, and nothing is ever written as a file on it. The reader gets a cleaned-up name, a download and nothing that opens by itself, and is told that nobody could check it for viruses. The limit is still `max_size`: just under 1.5 MiB by default.
 
   What the pages encrypt now has a format of its own (`"v": 2`, described in the README). Existing secrets, clients and scripts that create secrets keep working. A program that reads secrets created from the pages has to ask for `v=2`. Going back to an earlier version makes the secrets created since unreadable.
+
+### Fixed
+
+- After an update, a browser could keep using the previous scripts for hours or days. Each page now names its script and styles by an address that changes with them. For the modules those load, `public/assets/` has a `.htaccess`; with nginx, or where Apache ignores such files, add the lines given in `DEPLOYMENT.md`.
 
 ## [1.2.1] - 2026-12-28
 

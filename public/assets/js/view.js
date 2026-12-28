@@ -22,7 +22,7 @@ function showFile(file) {
   setText('file-name', file.name);
   setText('file-size', humanBytes(file.bytes.length));
   document.getElementById('file-risky').classList.toggle('hidden', !isRisky(file.name));
-  document.getElementById('file-save').addEventListener('click', () => saveFile(file));
+  document.getElementById('file-save').onclick = () => saveFile(file);
   // One filled button a page: the file is what cannot be had by selecting it.
   document.querySelector('[data-copy="secret-text"]').classList.add('quiet');
   show('file-content');
@@ -40,7 +40,7 @@ async function fetchAndDecrypt() {
     hide('password-prompt');
     setText('secret-text', text);
     // A program may have encrypted nothing at all: an empty frame says so.
-    if (text !== '' || file === null) show('text-content');
+    if (text === '' && file !== null) hide('text-content');
     if (file !== null) showFile(file);
     if (data.burn) show('burned-notice');
     show('content');
@@ -58,11 +58,20 @@ async function fetchAndDecrypt() {
     document.getElementById('password-form').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       hide('decrypt-error');
+      const btn = ev.target.querySelector('button[type="submit"]');
+      btn.disabled = true;
       try {
         await tryDecrypt(document.getElementById('paste-password').value);
       } catch (err) {
-        setText('decrypt-error', t(err.code === 'damaged' ? 'damaged_content' : 'bad_password'));
+        // Another password would open the same thing.
+        if (err.code === 'damaged') {
+          showError(err);
+          return;
+        }
+        setText('decrypt-error', t('bad_password'));
         show('decrypt-error');
+      } finally {
+        btn.disabled = false;
       }
     });
     if (data.burn) {
@@ -132,4 +141,5 @@ function showError(err) {
 function fail(message) {
   setText('status', message);
   document.getElementById('status').className = 'error';
+  show('status');
 }

@@ -41,7 +41,9 @@ theme_headers();
 
   <section id="content" class="stack hidden" tabindex="-1" aria-label="<?= e(t('view.heading')) ?>">
     <p class="warn hidden" id="burned-notice"><?= e(t('view.burned_notice')) ?></p>
-    <div id="text-content" class="stack hidden">
+    <!-- Never hidden here: a script kept from an older version would not show
+         it, over a secret it has just destroyed. -->
+    <div id="text-content" class="stack">
       <pre id="secret-text"></pre>
       <div class="actions">
         <button type="button" class="copy wide" data-copy="secret-text"><?= e(t('view.copy_content')) ?></button>

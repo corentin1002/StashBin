@@ -1,6 +1,6 @@
 // The creation page: encrypts, sends the ciphertext, shows the two links.
 import { nameReveal } from './common.js';
-import { requestSize, safeName, seal } from './bundle.js';
+import { contentLimit, requestSize, seal } from './bundle.js';
 import { canDecrypt } from './crypto.js';
 import { hide, setText, show } from './dom.js';
 import { humanBytes } from './files.js';
@@ -68,23 +68,27 @@ function syncFile() {
   let problem = '';
   if (file !== null && file.size === 0) problem = t('file_empty');
   // Before reading it: a file of several gigabytes would freeze the page.
-  else if (file !== null && file.size * 4 / 3 > maxSize) problem = tooLarge();
+  else if (file !== null && requestSize({ text: '', file }) > maxSize) problem = tooLarge();
   setText('file-error', problem);
   document.getElementById('file-error').classList.toggle('hidden', problem === '');
   return problem;
 }
 
-const tooLarge = () => t('file_too_large', { max: humanBytes(Math.max(0, maxSize - 4096) * 3 / 4) });
+const tooLarge = () => t('file_too_large', { max: humanBytes(contentLimit(maxSize)) });
 
 async function readFile() {
   const file = chosenFile();
   if (file === null) return null;
+  let bytes;
   try {
-    return { name: safeName(file.name), bytes: new Uint8Array(await file.arrayBuffer()) };
+    bytes = new Uint8Array(await file.arrayBuffer());
   } catch {
     // Moved, changed or deleted since it was picked, or a folder.
     throw new Error(t('file_unreadable'));
   }
+  // Some browsers read what the file holds now, not when it was picked.
+  if (bytes.length === 0) throw new Error(t('file_empty'));
+  return { name: file.name, bytes, size: bytes.length };
 }
 
 const untouched = () => secret.value === '' && chosenFile() === null;

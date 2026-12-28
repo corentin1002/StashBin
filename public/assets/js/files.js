@@ -9,8 +9,9 @@ export function humanBytes(bytes) {
     size /= 1024;
     rank += 1;
   }
-  const digits = rank === 0 || size >= 100 ? 0 : 1;
-  return `${size.toLocaleString(document.documentElement.lang, { maximumFractionDigits: digits })} ${units[rank]}`;
+  // Rounded down: a limit must not announce more than it lets through.
+  const shown = Math.floor(size * 10) / 10;
+  return `${shown.toLocaleString(document.documentElement.lang)} ${units[rank]}`;
 }
 
 // Always as bytes of no particular type, under a name: opened in place, a page

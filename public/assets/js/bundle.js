@@ -17,8 +17,10 @@ const VERSION = 2;
 // read as the other.
 const CONTEXT = new TextEncoder().encode('stashbin:2');
 
+const headerOf = ({ text, file }) => new TextEncoder().encode(JSON.stringify(file ? { text, name: file.name } : { text }));
+
 function pack({ text, file }) {
-  const header = new TextEncoder().encode(JSON.stringify(file ? { text, name: file.name } : { text }));
+  const header = headerOf({ text, file });
   const body = file ? file.bytes : new Uint8Array(0);
   const packed = new Uint8Array(4 + header.length + body.length);
   new DataView(packed.buffer).setUint32(0, header.length);
@@ -42,10 +44,20 @@ function unpack(packed) {
   return { text: header.text, file: { name: safeName(header.name), bytes } };
 }
 
+// What the length of the header and the tag of AES-GCM add, then what the rest
+// of the request takes at most.
+const ADDED = 4 + 16;
+const AROUND = 1024;
+
 // How long the request will be, for a page to refuse what is too large before
-// spending time on it. The rest of the request takes less than 1 KiB.
-export function requestSize(content) {
-  return Math.ceil((pack(content).length + 16) * 4 / 3) + 1024;
+// reading it. A file is only asked for its name and its size.
+export function requestSize({ text, file }) {
+  return Math.ceil((headerOf({ text, file }).length + (file?.size ?? 0) + ADDED) * 4 / 3) + AROUND;
+}
+
+// The largest content such a request can hold.
+export function contentLimit(requestMax) {
+  return Math.max(0, Math.floor((requestMax - AROUND) * 3 / 4) - ADDED);
 }
 
 // @param content {text, file}, file being {name, bytes} or null
@@ -87,9 +99,9 @@ export async function open(payload, urlKeyStr, password) {
 // --- Names --------------------------------------------------------------------
 
 // Characters that show nothing, or reverse the ones that follow: with one of
-// them, "invoice" + reversed "fdp.exe" reads as "invoiceexe.pdf". The last ones
-// are letters that look like a space.
-const UNSEEN = /[\p{C}\p{Zl}\p{Zp}\u034F\u115F\u1160\u17B4\u17B5\u2800\u3164\uFE00-\uFE0F\uFFA0]/gu;
+// them, "invoice" + reversed "fdp.exe" reads as "invoiceexe.pdf". The last one
+// is a letter that looks like a space.
+const UNSEEN = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu;
 
 // Names Windows gives to devices, whatever follows the first dot.
 const DEVICE = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])\s*(\.|$)/i;
@@ -116,15 +128,15 @@ export function safeName(name) {
 // What runs, installs or configures something once opened, or holds macros. Not
 // a filter, since an archive hides anything: it decides how firm the warning is.
 const RISKY = new Set((
-  'exe com scr pif cpl msi msp mst msix msixbundle appx appxbundle appinstaller application appref-ms gadget dll ocx sys drv '
-  + 'bat cmd ps1 ps1xml psm1 psd1 vb vbs vbe js jse mjs ws wsf wsh wsc sct hta msc inf reg rgs scf lnk url website '
+  'exe com scr pif cpl msi msp mst msix msixbundle appx appxbundle appinstaller application appref-ms gadget dll ocx sys drv msu cab wsb '
+  + 'bat cmd ps1 ps1xml ps2 psc1 psm1 psd1 vb vbs vbe js jse mjs ws wsf wsh wsc sct hta msc inf reg rgs scf lnk url website '
   + 'library-ms search-ms searchconnector-ms settingcontent-ms theme themepack diagcab chm hlp rdp job '
-  + 'jar jnlp class py pyw pyz rb pl php sh bash zsh fish csh ksh run bin out elf desktop appimage deb rpm flatpakref snap '
-  + 'app dmg pkg mpkg command tool terminal scpt scptd applescript osx workflow action webloc inetloc fileloc mobileconfig apk aab ipa '
+  + 'jar jnlp war class py pyc pyo pyw pyz pyzw ipynb rb pl php sh bash zsh fish csh ksh run bin out elf so dylib desktop appimage deb rpm flatpakref snap '
+  + 'app dmg pkg mpkg command tool terminal scpt scptd applescript osx workflow action webloc inetloc fileloc mobileconfig shortcut prefpane kext saver apk aab ipa xpi crx '
   + 'iso img vhd vhdx udf '
-  + 'htm html xhtml xht mht mhtml shtml svg svgz xml xsl '
-  + 'doc docm dot dotm xls xlsm xlsb xlt xltm xla xlam xll xlw slk iqy ppt pptm pot potm pps ppsm ppa ppam sldm one onepkg '
-  + 'mdb accdb accde ade adp mde odm rtf pub'
+  + 'htm html xhtml xht mht mhtml shtml shtm svg svgz xml xsl xslt '
+  + 'doc docb docm dot dotm wbk xls xlsm xlsb xlt xltm xla xlam xll xlw slk iqy ppt pptm pot potm pps ppsm ppa ppam sldm one onepkg '
+  + 'mdb accdb accde ade adp mde odm rtf pub vsdm vssm vstm sln csproj code-workspace'
 ).split(' '));
 
 export function isRisky(name) {
