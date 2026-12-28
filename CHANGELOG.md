@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-28
+
 ### Added
 
 - **Attaching files** to a secret, with or without a text, up to 50 at once. A secret needs one or the other, and the form says so. Names and content are encrypted in the browser together with the text, so the server cannot tell that there are any, and nothing is ever written as a file on it. The reader gets cleaned-up names, downloads and nothing that opens by itself, and is told that nobody could check them for viruses. One limit covers everything together, and the form says which. While files are being sent, a page shows how far it has got.
