@@ -127,7 +127,9 @@ db_admin() {
 # tables are never created here: making them on an empty database is exactly
 # what the application is expected to do on its own.
 start_db() {
-    podman ps --format '{{.Names}}' | grep -qx "$DB" && return 0
+    # Asked of the container itself: "podman ps | grep -q" closes the pipe at the
+    # first match, and pipefail then reports a running database as missing.
+    [[ $(podman container inspect -f '{{.State.Running}}' "$DB" 2>/dev/null) == true ]] && return 0
     podman rm -f "$DB" >/dev/null 2>&1
     podman run -d --name "$DB" --network "$NET" \
         -e "MARIADB_ROOT_PASSWORD=$DB_ROOT" \
