@@ -130,12 +130,16 @@ test('the limit is set by a variable, and never above what PHP accepts', functio
     @mkdir($ini);
     file_put_contents("$ini/quiet.ini", 'display_errors = Off');
     foreach (['1M' => 1024 ** 2, '999M' => $post] as $set => $max) {
-        with_instance(['STASHBIN_MAX_SIZE' => $set, 'PHP_INI_SCAN_DIR' => ":$ini"], static function (string $address) use ($user, $pass, $max): void {
+        with_instance(['STASHBIN_MAX_SIZE' => $set, 'PHP_INI_SCAN_DIR' => ":$ini"], static function (string $address) use ($user, $pass, $max, $post): void {
             $http = new Http($address);
             $token = $http->login($user, $pass);
             assert_contains("data-max=\"$max\"", $http->get('/index.php')->body, 'what the form goes by');
             $res = $http->createSecret(['raw' => str_repeat(' ', $max + 1)], $token);
-            assert_eq([413, 'too_large'], [$res->status, $res->json()['code'] ?? $res->body], 'one byte more is refused, and said to be too large');
+            assert_eq(413, $res->status, 'one byte more is refused');
+            // Past its own limit, PHP answers by itself since 8.6.
+            if ($max < $post) {
+                assert_eq('too_large', $res->json()['code'], 'and said to be too large');
+            }
         });
     }
 });
