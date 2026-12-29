@@ -439,17 +439,19 @@ $env:STASHBIN_URL = 'https://stash.example.com'; $env:STASHBIN_TOKEN = 'stash_�
 $password | .\stash.ps1 -Expire 1d -Burn
 ```
 
-**PHP** ≥ 8.1 with `openssl`: `php stash.php`, with the same options as `stash.py`.
+**PHP** ≥ 8.1 with `openssl`: `php stash.php`, with the same options as `stash.py`. Without a pipe it asks for the secret too, but what you type shows.
 
 | `stash.py`, `stash.php` | `stash.ps1` | |
 |---|---|---|
 | `--expire=1d` | `-Expire 1d` | `1h`, `1d`, `1w`, `1m`, `never`, or a date with its time and zone: `2027-01-31T18:00+01:00` |
 | `--burn` | `-Burn` | Destroyed as soon as it is read |
 | `--reads=3` | `-Reads 3` | Destroyed at the third reading, up to 100 |
-| `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Attaches files; there may then be no text (`< /dev/null` in a script) |
+| `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Attaches files, up to 50; there may then be no text (`< /dev/null` in a script) |
 | `--json` | `-Json` | Prints the deletion link as well |
 | `--encrypt` | `-Encrypt` | [Encrypts without sending](#encrypting-it-yourself) |
 | `--help` | `-Help` | Says all this |
+
+Started from another program (`powershell -File stash.ps1 …`), `stash.ps1` takes one file only.
 
 The variable `STASHBIN_SECRET_PASS` sets a password the reader must type.
 
@@ -476,7 +478,8 @@ Written this way, in bash or zsh, neither the token nor the secret shows in the 
 | Field | Value |
 |---|---|
 | `secret` | The text to share, required |
-| `expire` | `1h`, `1d`, `1w`, `1m` or `never`, as set by `expirations`; `default_expiration` when left out |
+| `expire` | `1h`, `1d`, `1w`, `1m` or `never`, as set by `expirations`; `default_expiration` when left out. Or `custom`, with `expires_at` |
+| `expires_at` | The instant it expires, a Unix timestamp (`date -d '2027-01-31 18:00' +%s`), only with `"expire": "custom"` |
 | `burn` | `true` to destroy it as soon as it is read, `false` when left out |
 | `max_reads` | How many times it can be read before it is destroyed, from 1 to 100; no limit when left out. `1` is the same as `burn` |
 | `password` | One the reader must type, none when left out |
@@ -534,10 +537,12 @@ This is the simplest request a client in any language can produce. The clients w
 | 401 | `bad_credentials`, `unauthorized` | Wrong username or password; nothing sent at all |
 | 403 | `encryption_disabled` | `secret` was sent, and `server_encryption` is off |
 | 403 | `https_required` | The call was made over plain HTTP |
+| 404 | `not_found` | Reading only: this secret never existed, or is no longer there |
 | 409 | `outdated_page` | Reading only: this secret has to be asked for with the `v` of its format, or a higher one |
 | 413 | `too_large` | Over `max_size`, or over 8 KiB with `secret` |
 | 415 | `json_expected` | `Content-Type: application/json` is missing |
 | 429 | `throttled` | Too many failed sign-ins, or several calls at once with a username and password. Tokens have no such limit |
+| 503 | `directory_down` | With a username and password only: the company directory does not answer |
 
 Under Apache with PHP-FPM, add `CGIPassAuth On` to the `<Directory>` block, or PHP never sees the token and answers `unauthorized`. On an open instance, any credentials will do, but they must be sent.
 
@@ -579,6 +584,8 @@ tests/              full test set (see its README)
 ├── sso.test.php        signing in through an OpenID Connect provider
 ├── browser.test.mjs   cryptography and journeys, in a real browser
 ├── unit/, api/, security/, browser/   the tests of each suite, by subject
+├── clients/        stash.ps1 from a PowerShell session, on Windows too
+├── vector*.json    worked examples every client is checked against
 └── lib.php         assertions and HTTP client, dependency-free
 src/                shared code, one file per domain, loaded by bootstrap.php
 ├── config.php, database.php        settings, connection and schema
