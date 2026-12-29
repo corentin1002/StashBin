@@ -198,7 +198,7 @@ function sso_person(array $claims, array $settings): array
     $wanted = $settings['group'] !== '' || $settings['admin_group'] !== '';
     // Entra ID stops listing the groups of whoever is in more than 200.
     if ($wanted && $groups === null && isset($claims['_claim_names'][$settings['groups_claim']])) {
-        throw new DirectoryUnavailable('somebody is in too many groups for the provider to list them: see the README');
+        throw new DirectoryUnavailable('somebody is in too many groups for the provider to list them: see docs/ADMINISTRATION.md');
     }
     $groups = array_map(static fn (mixed $group): string => is_string($group) ? $group : '', (array) $groups);
     return [

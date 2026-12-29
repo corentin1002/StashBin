@@ -30,7 +30,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 698 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 700 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --browser firefox  # les tests navigateur seuls, sur Firefox (ou webkit, le moteur de Safari)
 ./tests/run.sh --version 8.1       # la plus ancienne version prise en charge
@@ -50,9 +50,10 @@ DB=mariadb ./containers/stashbin.sh up  # avec un serveur MariaDB à côté (ou 
 
 ## Conventions
 
-- **Tout ce qui est publié est en anglais** : commentaires du code, descriptions et messages d'assertion des tests, sorties des scripts, messages de commit, titres et corps de pull request, noms de branche, et tous les `.md` — à l'exception de `README.fr.md` et de ce fichier. Les identifiants du code (fonctions, variables, colonnes) l'étaient déjà. **Ce fichier et nos échanges restent en français.**
+- **Tout ce qui est publié est en anglais** : commentaires du code, descriptions et messages d'assertion des tests, sorties des scripts, messages de commit, titres et corps de pull request, noms de branche, et tous les `.md` — à l'exception des `.fr.md` et de ce fichier. Les identifiants du code (fonctions, variables, colonnes) l'étaient déjà. **Ce fichier et nos échanges restent en français.**
 - L'historique d'avant l'internationalisation est en français. On ne le réécrit pas : la rupture est datée et se lit très bien.
-- **`README.md` est en anglais, `README.fr.md` en français, et l'anglais fait foi.** Toute modification de l'un vient avec sa traduction dans l'autre, dans le même commit — un test de `tests/unit.test.php` compare la structure des sections et le nombre de tests annoncé, et échoue si un seul des deux a bougé. Les autres `.md` restent monolingues : les dupliquer, c'est garantir qu'ils divergent.
+- **Le README présente et oriente ; le détail va dans `docs/`** : `ADMINISTRATION` pour qui s'occupe d'une instance, `API` pour qui écrit un script, `STRUCTURE` pour qui lit le code. L'installation reste dans `DEPLOYMENT.md`. Une chose ne s'écrit qu'à un endroit, les autres y renvoient.
+- **Le README, `DEPLOYMENT` et `docs/` existent en anglais (`X.md`) et en français (`X.fr.md`), et l'anglais fait foi.** Toute modification de l'un vient avec sa traduction dans l'autre, dans le même commit — `tests/unit/documentation.php` compare la structure des sections, les commandes, le nombre de tests annoncé, et suit chaque lien entre documents. Les autres `.md` restent monolingues : les dupliquer, c'est garantir qu'ils divergent.
 - **Aucun texte d'interface en dur.** Toute chaîne vue par un visiteur passe par `t()` et vit dans `src/lang/`. `src/lang/fr.php` fait référence : une clé qui n'y figure pas n'a pas de repli. Ne le confondez pas avec `default_locale`, qui vaut `en` et désigne la langue *servie* quand la négociation ne trouve rien.
 - Un commentaire explique une contrainte que le code ne peut pas montrer. Pas de commentaire qui paraphrase la ligne suivante, ni qui s'adresse au relecteur d'une pull request.
 - `declare(strict_types=1);` en tête de tout fichier PHP contenant du code exécutable. `config.php`, qui ne fait que retourner un tableau, en est exempt.
@@ -152,6 +153,7 @@ clients/            créer un secret depuis un script ou un terminal : stash.py,
                     et stash.php, mêmes options, un seul fichier chacun, aucun lien avec
                     src/ ; stash.ps1 reste en ASCII, PowerShell 5.1 le lirait mal
 containers/         banc d'essai PHP 8.3→8.6 × Apache/nginx
+docs/               administration, API, structure, en deux langues
 tests/              jeu de test — voir tests/README.md
 data/               base SQLite (ignorée par git)
 ```

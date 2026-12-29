@@ -1,0 +1,149 @@
+# L'API
+
+*[English](API.md) · **Français*** · [← README](../README.fr.md)
+
+Un script peut créer des secrets avec un token. Il ne peut rien faire d'autre : ni suppression, ni liste, ni administration.
+
+**Créez le token** depuis le menu du compte, dans **Tokens d'API** : un nom pour le reconnaître, et une date d'expiration si vous le souhaitez. Il s'affiche une seule fois, est stocké haché, et peut y être révoqué à tout moment. Donnez un token à chaque script. Il s'envoie en `Authorization: Bearer` ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)), et les secrets qu'il crée apparaissent dans votre liste. Changer de mot de passe ne révoque pas vos tokens ; un administrateur qui désactive le compte les supprime.
+
+Le token dit qui vous êtes, il ne chiffre rien. **Le secret doit être chiffré avant d'être envoyé**, ce que font les clients fournis. Choisissez selon ce que la machine possède :
+
+| Sur la machine | Utilisez | Qui chiffre |
+|---|---|---|
+| Linux ou macOS, avec Python | [`clients/stash.py`](../clients/stash.py) | votre machine |
+| Windows | [`clients/stash.ps1`](../clients/stash.ps1) | votre machine |
+| PHP | [`clients/stash.php`](../clients/stash.php) | votre machine |
+| Rien d'autre que `curl` | [l'API directement](#avec-curl-seul) | le serveur, si vous l'autorisez |
+
+L'identifiant et le mot de passe d'un compte fonctionnent aussi (`curl -u`, HTTP Basic), mais ils ouvrent tout ce que ce compte peut faire : préférez un token.
+
+## Avec un client fourni
+
+Chacun est un fichier unique, à copier là où il sert. Il chiffre le secret, l'envoie et affiche le lien ; le serveur ne voit jamais ni le texte, ni les fichiers, ni la clé.
+
+**Linux et macOS**, avec Python ≥ 3.8. Sous Linux, il n'y a rien à installer : le script utilise la bibliothèque OpenSSL du système. Sous macOS, ou si le script le demande, ajoutez le paquet `cryptography` (`python3 -m pip install cryptography`, `apt install python3-cryptography` ou `dnf install python3-cryptography`) :
+
+```bash
+export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_…
+python3 stash.py --expire=1d --burn          # demande le secret, qui ne s'affiche pas
+printf %s "$password" | python3 stash.py --expire=1d --burn
+# https://stash.example.com/view.php?id=…#…
+```
+
+**Windows**, avec le PowerShell livré avec lui (5.1) ou PowerShell 7. La première ligne autorise les scripts dans cette fenêtre, et nulle part ailleurs :
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+$env:STASHBIN_URL = 'https://stash.example.com'; $env:STASHBIN_TOKEN = 'stash_…'
+.\stash.ps1 -Expire 1d -Burn                 # demande le secret, qui ne s'affiche pas
+$password | .\stash.ps1 -Expire 1d -Burn
+```
+
+**PHP** ≥ 8.1 avec `openssl` : `php stash.php`, avec les mêmes options que `stash.py`. Sans tube, il demande lui aussi le secret, mais la saisie est visible.
+
+| `stash.py`, `stash.php` | `stash.ps1` | |
+|---|---|---|
+| `--expire=1d` | `-Expire 1d` | `1h`, `1d`, `1w`, `1m`, `never`, ou une date avec son heure et son fuseau : `2027-01-31T18:00+01:00` |
+| `--burn` | `-Burn` | Détruit dès sa lecture |
+| `--reads=3` | `-Reads 3` | Détruit à la troisième lecture, jusqu'à 100 |
+| `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Joint des fichiers, jusqu'à 50 ; il peut alors n'y avoir aucun texte (`< /dev/null` dans un script) |
+| `--json` | `-Json` | Affiche aussi le lien de suppression |
+| `--encrypt` | `-Encrypt` | [Chiffre sans envoyer](#en-chiffrant-soi-même) |
+| `--help` | `-Help` | Rappelle tout cela |
+
+Lancé depuis un autre programme (`powershell -File stash.ps1 …`), `stash.ps1` ne prend qu'un seul fichier.
+
+La variable `STASHBIN_SECRET_PASS` pose un mot de passe que le lecteur devra saisir.
+
+Dans un terminal, le lien s'accompagne de son **QR code**, à scanner avec un téléphone. Un script qui récupère la sortie (`lien=$(python3 stash.py …)`) ne reçoit que le lien.
+
+## Avec curl seul
+
+Ici, le texte part tel quel, en HTTPS, et **le serveur le voit passer**. C'est refusé (`encryption_disabled`) tant que vous ne l'autorisez pas par `'server_encryption' => true` dans `config.php`.
+
+```bash
+export STASHBIN_TOKEN=stash_…
+
+curl https://stash.example.com/api.php \
+  -H @<(printf 'Authorization: Bearer %s' "$STASHBIN_TOKEN") \
+  -H 'Content-Type: application/json' \
+  -d @- <<'JSON'
+{"secret": "le texte à partager", "expire": "1d", "burn": true}
+JSON
+# {"id":"…","delete_token":"…","expires":1798639200,"max_reads":1,"link":"https://stash.example.com/view.php?id=…#…"}
+```
+
+Écrit ainsi, en bash ou en zsh, ni le token ni le secret n'apparaissent dans la liste des commandes en cours, que tout utilisateur de la machine peut lire.
+
+| Champ | Valeur |
+|---|---|
+| `secret` | Le texte à partager, obligatoire |
+| `expire` | `1h`, `1d`, `1w`, `1m` ou `never`, selon `expirations` ; `default_expiration` s'il est omis. Ou `custom`, avec `expires_at` |
+| `expires_at` | L'instant de l'expiration, un horodatage Unix (`date -d '2027-01-31 18:00' +%s`), seulement avec `"expire": "custom"` |
+| `burn` | `true` pour le détruire dès sa lecture, `false` s'il est omis |
+| `max_reads` | Combien de fois il peut être lu avant d'être détruit, de 1 à 100 ; sans limite s'il est omis. `1` équivaut à `burn` |
+| `password` | Celui que le lecteur devra saisir, aucun s'il est omis |
+
+La réponse est un `201`, et `link` est le lien à envoyer. `expires` (un horodatage Unix) et `max_reads` disent ce qui a été compris, `null` signifiant sans limite. Un champ absent de ce tableau est refusé en étant nommé (`unknown_field`), pour qu'une faute de frappe ne laisse jamais un secret moins protégé que demandé. Créer se fait toujours en `POST` : `curl` s'en charge dès qu'il y a un `-d`, les autres outils doivent le préciser. Un `GET` lit un secret, et répond `invalid_id` si aucun n'est indiqué.
+
+Le serveur chiffre aussitôt le secret et n'en garde aucune trace : ni le texte ni la clé ne s'écrivent dans la base, un journal ou un fichier. Mais qui contrôle le serveur pourrait le lire au passage, ce qui n'est vrai d'aucun autre secret. La requête est limitée à 8 Kio : plus grosse, elle est refusée, mais PHP a pu la mettre dans un fichier temporaire, effacé aussitôt. Derrière un proxy, `link` n'est juste que si le proxy transmet l'en-tête `Host`. Les fichiers joints ne passent pas par là : utilisez un client. Pour envoyer le texte contenu dans un fichier : `jq -Rs '{secret: .}' fichier | curl … -d @-`.
+
+## En chiffrant soi-même
+
+Pour que le serveur ne voie rien, chiffrez d'abord et laissez `curl` envoyer le résultat. Aucun réglage n'est nécessaire :
+
+```bash
+# 1. Chiffrer, sur votre machine : la requête va dans secret.json, la clé dans key.txt
+printf %s "$secret" | python3 stash.py --encrypt --expire=1d --burn > secret.json 2> key.txt
+
+# 2. Envoyer
+curl https://stash.example.com/api.php \
+  -H @<(printf 'Authorization: Bearer %s' "$STASHBIN_TOKEN") \
+  -H 'Content-Type: application/json' \
+  -d @secret.json
+# {"id":"…","delete_token":"…","expires":1798639200,"max_reads":1}
+
+# 3. Le lien : l'« id » reçu, puis la clé, qui n'est jamais partie
+echo "https://stash.example.com/view.php?id=ID#$(cat key.txt)"
+```
+
+Voici la requête la plus simple que puisse produire un client, dans n'importe quel langage. Les clients écrivent le format qui peut porter des fichiers, décrit plus bas (`"v": 3`), qu'il y en ait ou non, pour que le serveur ne puisse pas le savoir :
+
+```json
+{
+  "payload": { "v": 1, "iv": "…", "salt": "…", "iter": 600000, "pwd": 0, "ct": "…" },
+  "expire": "1d",
+  "burn": true
+}
+```
+
+- `K` fait 32 octets aléatoires, `salt` 16, `iv` 12. Tous, ainsi que `ct`, s'écrivent en base64url sans remplissage.
+- La clé AES est le PBKDF2-SHA256 de `K` suivi du mot de passe s'il y en a un, sur `salt`, `iter` fois, pour 32 octets. `pwd` vaut `1` quand il y a un mot de passe.
+- `ct` est le texte UTF-8 chiffré en AES-256-GCM, son étiquette de 16 octets à la fin.
+- `expire` est l'une des valeurs ci-dessus, ou `custom` avec `expires_at`, un horodatage Unix. `expire`, `burn` et `max_reads` peuvent être omis. `password` ne va pas avec un payload : il est refusé.
+- `idempotency_key`, facultatif, permet de renvoyer la requête sans risque quand sa réponse s'est perdue : 22 à 64 caractères en base64url, tirés au hasard pour chaque secret (16 octets suffisent). La même clé avec le même payload redonne la première réponse au lieu de créer un second secret. Gardez-la pour vous, comme le jeton de suppression, qui s'en déduit. Nos pages et les clients en envoient une et essaient deux fois d'eux-mêmes ; comme `--encrypt` en écrit une aussi, `curl --retry 3 --retry-all-errors` est sans risque avec `secret.json`. Elle ne va pas avec `secret`.
+- Avec `"v": 3`, qu'écrivent nos propres pages et les clients, des fichiers peuvent accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "files": [{"name": "rapport.pdf", "size": 1234}]}` en JSON UTF-8, puis les octets des fichiers à la suite ; sans fichier, `files` est vide. `stashbin:3` est donné à AES-GCM comme donnée additionnelle. Le payload contient ces six champs et aucun autre, `iv` en exactement 16 caractères et `salt` en 22. Les secrets créés auparavant peuvent avoir `"v": 2` : un fichier au plus, un en-tête `{"text": "…", "name": "rapport.pdf"}` sans `name` s'il n'y en a pas, et `stashbin:2`.
+- Un programme qui lit demande `api.php?id=ID&v=3`. Sans lui, un secret à ce format répond `409` et reste intact, pour qu'un programme incapable de le lire ne le consomme pas.
+- La réponse est un `201` avec `id` et `delete_token`. Le lien est `view.php?id=ID#K` : **`K` ne va jamais au serveur**.
+
+[`tests/vector.json`](../tests/vector.json) est un exemple complet pour vérifier un client, et [`tests/vector-files.json`](../tests/vector-files.json) un autre avec des fichiers. Une erreur est un objet JSON dont `error` s'adresse aux humains, et dont `code` ne change jamais :
+
+| Statut | `code` | Signification |
+|---|---|---|
+| 400 | `bad_request`, `bad_payload`, `incomplete_payload` | Un champ manque ou n'est pas du bon type |
+| 400 | `unknown_field` | Un champ que l'API ne connaît pas, nommé dans `error` |
+| 400 | `bad_reads` | `max_reads` n'est pas un entier de 1 à 100, ou contredit `burn` |
+| 400 | `unknown_expiration`, `bad_expiry` | `expire` n'est pas proposé, ou `expires_at` est passé, ou envoyé sans `"expire": "custom"` |
+| 401 | `bad_token` | Token inconnu, expiré ou révoqué |
+| 401 | `bad_credentials`, `unauthorized` | Mauvais identifiant ou mot de passe ; rien n'a été envoyé |
+| 403 | `encryption_disabled` | `secret` a été envoyé, et `server_encryption` est désactivé |
+| 403 | `https_required` | L'appel a été fait en HTTP simple |
+| 404 | `not_found` | En lecture seulement : ce secret n'a jamais existé, ou n'est plus là |
+| 409 | `key_reused` | Cette `idempotency_key` a déjà servi avec un autre contenu ou un autre nombre de lectures, ou pour un secret qui n'existe plus |
+| 409 | `outdated_page` | En lecture seulement : ce secret se demande avec le `v` de son format, ou un plus grand |
+| 413 | `too_large` | Au-delà de `max_size`, ou de 8 Kio avec `secret` |
+| 415 | `json_expected` | Il manque `Content-Type: application/json` |
+| 429 | `throttled` | Trop d'échecs de connexion, ou plusieurs appels à la fois avec un identifiant et un mot de passe. Les tokens n'ont pas cette limite |
+| 503 | `directory_down` | Avec un identifiant et un mot de passe seulement : l'annuaire de l'entreprise ne répond pas |
+
+Sous Apache avec PHP-FPM, ajoutez `CGIPassAuth On` au bloc `<Directory>`, sinon PHP ne voit jamais le token et répond `unauthorized`. Sur une instance ouverte, n'importe quels identifiants conviennent, mais il faut en envoyer.

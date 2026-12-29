@@ -1,8 +1,10 @@
 # Deploying StashBin
 
+***English** · [Français](DEPLOYMENT.fr.md)*
+
 From an empty server to a working instance, then how to update it, back it up and bring it back. The commands are for **Debian or Ubuntu**, typed as `root`; [other systems](#other-systems) and [shared hosting](#shared-hosting) follow. Replace `stash.example.com` with your own name throughout.
 
-What each setting does is in the [README](README.md#️-configuration); this file only says what to do, in order.
+What each setting does is in [docs/ADMINISTRATION.md](docs/ADMINISTRATION.md#configuration); this file only says what to do, in order.
 
 ## Before you start
 
@@ -42,9 +44,9 @@ The web server can read the code but not change it; `data/` is the only place it
 The defaults suit a server that visitors reach directly. Edit `config.php` if:
 
 - **a reverse proxy stands in front**: set `trust_proxy` to `true`;
-- **you want MariaDB, MySQL or PostgreSQL**: install `php-mysql` or `php-pgsql`, create the database, then fill in `db` (see the [README](README.md#database));
-- **your company has an Active Directory or an LDAP server**: install `php-ldap`, fill in `ldap` (see the [README](README.md#company-directory)), then run `php bin/directory.php`. `config.php` then holds a password: `chown root:www-data config.php && chmod 640 config.php`;
-- **your company has a sign-in page of its own** (Microsoft Entra ID, Google Workspace, Okta, Keycloak): install `php-curl`, fill in `sso` (see the [README](README.md#single-sign-on)), then run `php bin/sso.php`. Protect `config.php` in the same way;
+- **you want MariaDB, MySQL or PostgreSQL**: install `php-mysql` or `php-pgsql`, create the database, then fill in `db` (see [Database](docs/ADMINISTRATION.md#database));
+- **your company has an Active Directory or an LDAP server**: install `php-ldap`, fill in `ldap` (see [Company directory](docs/ADMINISTRATION.md#company-directory)), then run `php bin/directory.php`. `config.php` then holds a password: `chown root:www-data config.php && chmod 640 config.php`;
+- **your company has a sign-in page of its own** (Microsoft Entra ID, Google Workspace, Okta, Keycloak): install `php-curl`, fill in `sso` (see [Single sign-on](docs/ADMINISTRATION.md#single-sign-on)), then run `php bin/sso.php`. Protect `config.php` in the same way;
 - **you want invitations sent by email**: set `mail_from`.
 
 Then record the change, on the server only, so that updates merge with it instead of stopping on it:
@@ -99,7 +101,8 @@ server {
     root /var/www/StashBin/public;
     index index.php;
 
-    # Above max_size, or nginx rejects large secrets by itself.
+    # Above max_size, or nginx rejects large secrets by itself: its own limit
+    # is 1 MiB.
     client_max_body_size 16m;
 
     location / {
@@ -113,6 +116,8 @@ server {
     }
 
     location ~ \.php$ {
+        # Keep this line first: without it, an address like /nonexistent/x.php
+        # can have another file executed.
         try_files $uri =404;
         include fastcgi_params;
         fastcgi_pass unix:/run/php/php-fpm.sock;
