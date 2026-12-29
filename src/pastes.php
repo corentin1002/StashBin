@@ -3,6 +3,21 @@
 // handles an opaque payload.
 declare(strict_types=1);
 
+// Everything a request that creates a secret may hold.
+const CREATION_FIELDS = ['payload', 'secret', 'password', 'expire', 'expires_at', 'burn', 'max_reads'];
+
+// The first field of a request that means nothing to us, or null. Shortened: it
+// goes back in the answer.
+function unknown_field(array $body): ?string
+{
+    foreach (array_keys($body) as $name) {
+        if (!in_array($name, CREATION_FIELDS, true)) {
+            return preg_replace('/^(.{40}).+$/su', '$1…', (string) $name);
+        }
+    }
+    return null;
+}
+
 // Validates an expiry instant chosen by the creator, given as a Unix timestamp
 // in seconds. Returns null when it cannot be used, which the caller turns into
 // a 400: never a silently corrected value, since a secret outliving what its

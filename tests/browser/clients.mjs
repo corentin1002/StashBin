@@ -1,0 +1,252 @@
+// clients/stash.py and clients/stash.ps1: what they send opens in a browser.
+// clients/stash.php is in tests/api/basic.php, where PHP is.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { BASE, assertEq, assertTrue, browser, group, login, readSecret, test } from './setup.mjs';
+import { decode } from './scan.mjs';
+
+group('Clients that need no PHP');
+
+const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
+const p = await own.newPage();
+await login(p);
+await p.goto(`${BASE}/tokens.php`);
+await p.fill('#create-token input[name="name"]', 'clients');
+await p.click('#create-token button');
+const token = await p.inputValue('#token');
+
+const folder = mkdtempSync(join(tmpdir(), 'clients-'));
+const attached = join(folder, 'été.bin');
+writeFileSync(attached, Buffer.from([0, 255, 13, 10]));
+
+/** Runs a program and waits for it, without holding up our own server. */
+function run([command, ...args], input = '', env = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, {
+      env: { ...process.env, STASHBIN_URL: BASE, STASHBIN_TOKEN: token, STASHBIN_USER: '', STASHBIN_PASS: '', ...env },
+    });
+    let [out, err] = ['', ''];
+    child.stdout.on('data', (data) => { out += data; });
+    child.stderr.on('data', (data) => { err += data; });
+    child.stdin.on('error', () => {});
+    child.on('close', (code) => resolve({ code, out: out.trim(), err: err.trim() }));
+    child.stdin.end(input);
+  });
+}
+
+const POWERSHELL = ['/opt/powershell/pwsh', '-NoProfile', '-NonInteractive', '-File'];
+const python = (...options) => ['python3', '/app/clients/stash.py', ...options.map(([name, value]) => (
+  value === undefined ? `--${name}` : `--${name}=${value}`))];
+const powershell = (...options) => [...POWERSHELL, '/app/clients/stash.ps1', ...options.flatMap(([name, value]) => (
+  value === undefined ? [`-${name}`] : [`-${name}`, value]))];
+const clients = { 'stash.py': python, 'stash.ps1': powershell };
+
+const VECTOR = `
+import base64, json, sys
+sys.path.insert(0, '/app/clients')
+import stash
+v = json.load(open('/app/tests/vector-files.json'))
+raw = lambda s: base64.urlsafe_b64decode(s + '=' * (-len(s) % 4))
+p = v['payload']
+files = [(f['name'], base64.b64decode(f['base64'])) for f in v['files']]
+print(json.dumps(stash.encrypt(v['text'], files, v['password'], raw(v['urlKey']), raw(p['salt']), raw(p['iv']))))
+`;
+
+await test('each client encrypts exactly as the browser does', async () => {
+  // The other direction, on the very same vector, is in attachment.mjs.
+  const { payload } = JSON.parse(readFileSync('/app/tests/vector-files.json', 'utf8'));
+  const got = await Promise.all([run(['python3', '-c', VECTOR]), run([...POWERSHELL, '/app/tests/clients/vector.ps1'])]);
+  for (const [rank, name] of Object.keys(clients).entries()) {
+    assertEq(JSON.stringify(payload), JSON.stringify(JSON.parse(got[rank].out || '{}')), `${name}: ${got[rank].err}`);
+  }
+});
+
+// As if the package were not installed, then the library neither.
+const NO_PACKAGE = "import sys; sys.modules['cryptography'] = None\n";
+const NO_LIBRARY = `${NO_PACKAGE}import ctypes
+def absent(name, *rest): raise OSError(name)
+ctypes.CDLL = absent
+`;
+// Loading the library of the system kills a program on macOS.
+const MACOS = `${NO_PACKAGE}import ctypes.util, urllib.request  # before the pretence: on macOS they load modules of its own
+def killed(name, *rest): print('killed'); sys.exit(9)
+ctypes.CDLL = killed
+sys.platform = 'darwin'
+`;
+const CLIENT = `
+sys.path.insert(0, '/app/clients')
+sys.argv = ['stash.py', '--encrypt']
+import runpy
+runpy.run_path('/app/clients/stash.py', run_name='__main__')
+`;
+
+await test('stash.py needs no package where the system has OpenSSL, and encrypts the same', async () => {
+  const { payload } = JSON.parse(readFileSync('/app/tests/vector-files.json', 'utf8'));
+  const { out, err } = await run(['python3', '-c', NO_PACKAGE + VECTOR]);
+  assertEq(JSON.stringify(payload), JSON.stringify(JSON.parse(out || '{}')), `the same bytes: ${err}`);
+
+  const sent = await run(['python3', '-c', NO_PACKAGE + CLIENT], 'été 🔐');
+  assertEq(0, sent.code, sent.err);
+  const answer = await (await fetch(`${BASE}/api.php`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: sent.out,
+  })).json();
+  assertEq('été 🔐', await readSecret(own, `${BASE}/view.php?id=${answer.id}#${sent.err}`), 'opened in a browser');
+});
+
+await test('stash.py says what to install when nothing can encrypt, and never loads the library on macOS', async () => {
+  for (const [where, setup] of Object.entries({ 'no library': NO_LIBRARY, macOS: MACOS })) {
+    const { code, out, err } = await run(['python3', '-c', setup + CLIENT], 'x');
+    assertEq('1 ', `${code} ${out}`, `${where}: it fails, and prints nothing to send`);
+    assertTrue(err.includes('pip install cryptography') && !err.includes('Traceback'), `${where}: ${err}`);
+  }
+});
+
+for (const [name, command] of Object.entries(clients)) {
+  await test(`${name}: a text and a file are read in a browser, with the limits asked for`, async () => {
+    const { code, out, err } = await run(
+      command(['expire', '2099-01-31T18:00+01:00'], ['reads', '2'], ['file', attached], ['json']),
+      'été 🔐 "quoted" \\ l1\nl2\n',
+      { STASHBIN_SECRET_PASS: 'clé partagée' },
+    );
+    assertEq(0, code, err);
+    const links = JSON.parse(out);
+    assertTrue(/\/delete\.php\?id=[\w-]{16}#[\w-]{24}$/.test(links.delete_link), `the deletion link: ${links.delete_link}`);
+    const probe = await (await fetch(`${BASE}/api.php?id=${new URL(links.link).searchParams.get('id')}&meta=1`)).json();
+    assertEq('{"burn":false,"pwd":true,"left":2}', JSON.stringify(probe), 'two reads, and a password');
+
+    const reader = await own.newPage();
+    await reader.goto(links.link);
+    await reader.click('#reveal-btn');
+    await reader.fill('#paste-password', 'clé partagée');
+    await reader.click('#password-form button[type="submit"]');
+    await reader.waitForSelector('#content:not(.hidden)');
+    assertEq('été 🔐 "quoted" \\ l1\nl2\n', await reader.textContent('#secret-text'), 'the text, to the byte');
+    const [saved] = await Promise.all([reader.waitForEvent('download'), reader.click('.file-save')]);
+    assertEq('00ff0d0a', readFileSync(await saved.path()).toString('hex'), 'the file');
+    await reader.close();
+  });
+
+  await test(`${name}: neither the key nor the secret leaves the machine, and nothing follows a redirection`, async () => {
+    const seen = [];
+    const server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (data) => { body += data; });
+      req.on('end', () => {
+        seen.push({ url: req.url, authorization: req.headers.authorization, body });
+        if (seen.length > 1) res.writeHead(302, { Location: '/elsewhere' }).end();
+        else res.writeHead(201, { 'Content-Type': 'application/json' }).end('{"id":"abcdefghijklmnop","delete_token":"t"}');
+      });
+    });
+    await new Promise((ready) => { server.listen(0, '127.0.0.1', ready); });
+    const there = { STASHBIN_URL: `http://127.0.0.1:${server.address().port}`, STASHBIN_SECRET_PASS: 'password-to-look-for' };
+    const first = await run(command(['file', attached]), 'sentence-to-look-for', there);
+    const moved = await run(command(), 'x', there);
+    server.close();
+
+    assertEq(0, first.code, first.err);
+    const [{ url, authorization, body }] = seen;
+    assertEq('/api.php', url, 'where it was sent');
+    assertEq(`Bearer ${token}`, authorization, 'with the token');
+    assertEq('payload', Object.keys(JSON.parse(body)).join(), 'nothing that was not asked for');
+    for (const secret of [first.out.split('#')[1], 'sentence-to-look-for', 'password-to-look-for', 'bin', token]) {
+      assertTrue(secret.length > 2 && !body.includes(secret), `not sent: ${secret}`);
+    }
+    assertEq(2, seen.length, 'the redirection is not followed');
+    assertTrue(moved.code === 1 && moved.err.includes('Refused (HTTP 302)'), `and is reported: ${moved.err}`);
+  });
+
+  await test(`${name}: what it encrypts without sending is accepted as it is, and opens with the key`, async () => {
+    const { code, out, err } = await run(command(['encrypt'], ['burn'], ['expire', '1h']), 's3cret', { STASHBIN_URL: '', STASHBIN_TOKEN: '' });
+    assertEq(0, code, err);
+    assertTrue(/^[\w-]{43}$/.test(err) && !out.includes(err), `the key, alone on the error output: ${err}`);
+    const answer = await (await fetch(`${BASE}/api.php`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: out,
+    })).json();
+    assertEq(1, answer.max_reads, `created: ${JSON.stringify(answer)}`);
+    assertEq('s3cret', await readSecret(own, `${BASE}/view.php?id=${answer.id}#${err}`, { confirmBurn: true }), 'opened');
+  });
+
+  await test(`${name}: it says why it failed, and fails`, async () => {
+    const calls = [
+      ['Refused (HTTP 401)', [], 'x', { STASHBIN_TOKEN: 'stash_wrong' }],
+      ['no token has', [], 'x', { STASHBIN_TOKEN: 'stash_a\nX: y' }],
+      ['choose among: 1h', [['expire', '2h']], 'x'],
+      ['time and zone', [['expire', '2027-01-31']], 'x'],
+      ['time and zone', [['expire', '2099-02-31T18:00Z']], 'x'],
+      ['100', [['reads', '1000']], 'x'],
+      ['brun', [['brun']], 'x'],
+      ['Could not read the file', [['file', join(folder, 'missing')]], 'x'],
+      ['https://', [], 'x', { STASHBIN_URL: 'http://127.0.0.1.example.org' }],
+      ['Could not reach', [], 'x', { STASHBIN_URL: 'http://127.0.0.1:9' }],
+      ['The secret', [], ''],
+      ['', [], Buffer.from([0xff])],
+    ];
+    const got = await Promise.all(calls.map(([, options, input, env]) => run(command(...options), input, env)));
+    for (const [rank, [reason]] of calls.entries()) {
+      const { code, out, err } = got[rank];
+      assertEq('1 ', `${code} ${out}`, `${reason}: exit code, and no link`);
+      assertTrue(err.includes(reason), `"${reason}" expected in: ${err}`);
+      assertTrue(err !== '' && !err.includes('Traceback') && !err.includes(token), `for a person to read: ${err}`);
+    }
+  });
+}
+
+/** Reads lines of half blocks as a camera would read the terminal. */
+function scanLines(lines) {
+  const scale = 4;
+  const side = lines[0].length * scale;
+  const pixels = Array.from({ length: side * side }, (_, i) => {
+    const [x, y] = [i % side, Math.floor(i / side)].map((v) => Math.floor(v / scale));
+    const halves = '\u2580\u2584\u2588'.indexOf(lines[y >> 1]?.[x] ?? ' ') + 1;
+    const shade = halves & (y % 2 ? 2 : 1) ? 0 : 255;
+    return [shade, shade, shade, 255];
+  }).flat();
+  return decode(pixels, side, side);
+}
+
+await test('the QR codes the clients draw can be scanned, and are the same in each', async () => {
+  const codes = JSON.parse(readFileSync('/app/tests/vector-qr.json', 'utf8'));
+  for (const { text, lines } of codes) assertEq(text, scanLines(lines), `${text.length} characters`);
+  const drawn = await run(['python3', '-c', `
+import json, sys
+sys.path.insert(0, '/app/clients')
+import stash
+print(all(stash.qr_lines(c['text']) == c['lines'] for c in json.load(open('/app/tests/vector-qr.json'))), stash.qr_lines('x' * 272))
+`]);
+  assertEq('True []', drawn.out, `stash.py, and nothing for a text too long: ${drawn.err}`);
+  const other = await run([...POWERSHELL, '/app/tests/clients/vector.ps1', '-Qr']);
+  assertEq('same', other.out, `stash.ps1: ${other.err}`);
+});
+
+for (const [name, command] of Object.entries(clients)) {
+  await test(`${name}: in a terminal the link comes with its QR code, and a program gets the link alone`, async () => {
+    const inTerminal = (columns, ...options) => run(['script', '-qec', `stty cols ${columns} rows 40; printf x | ${command(...options).join(' ')}`, '/dev/null']);
+    const [captured, wide, narrow, json] = await Promise.all([
+      run(command(), 'x'), inTerminal(100), inTerminal(40), inTerminal(100, ['json'])]);
+    assertTrue(/^\S+#[\w-]{43}$/.test(captured.out), `one line for a program: ${captured.out}`);
+    const lines = wide.out.replace(/\x1b\[[\d;?]*[a-zA-Z]/g, '').split(/\r?\n/);
+    const link = lines.find((line) => line.includes('#')).trim();
+    assertEq(link, scanLines(lines.filter((line) => /[\u2580\u2584\u2588]/.test(line) || /^ {40,}$/.test(line))), 'the code opens that link');
+    assertTrue(!/\u2588/.test(narrow.out) && narrow.out.includes('#'), 'the link alone in a terminal too narrow');
+    assertTrue(!/\u2588/.test(json.out), 'nor any code in JSON');
+  });
+}
+
+await test('stash.ps1 takes its secret from the pipeline of a PowerShell session, and several files at once', async () => {
+  const { code, out, err } = await run([...POWERSHELL, '/app/tests/clients/session.ps1']);
+  assertTrue(code === 0 && out.endsWith('Everything passes.'), `${out}\n${err}`);
+});
+
+await test('the three clients offer the same options', async () => {
+  const documented = (file, form) => [...new Set([...readFileSync(`/app/clients/${file}`, 'utf8').matchAll(form)]
+    .map((m) => m[1].toLowerCase()))].sort().join();
+  const expected = 'burn,encrypt,expire,file,help,json,reads';
+  assertEq(expected, documented('stash.php', /^\/\/ {3}--(\w+)/gm), 'stash.php');
+  assertEq(expected, documented('stash.py', /^ {2}--(\w+)/gm), 'stash.py');
+  assertEq(`${expected},text`, documented('stash.ps1', /^\.PARAMETER (\w+)/gm), 'stash.ps1, whose text is a parameter too');
+});
+
+await own.close();

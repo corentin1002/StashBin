@@ -9,9 +9,19 @@
 # the two linked arguments.
 
 ARG PLAYWRIGHT_TAG=v1.65.0-noble
+ARG POWERSHELL_TAG=7.5-ubuntu-noble
+
+FROM mcr.microsoft.com/powershell:${POWERSHELL_TAG} AS powershell
+
 FROM mcr.microsoft.com/playwright:${PLAYWRIGHT_TAG}
 
 ARG PLAYWRIGHT_VERSION=1.65.0
+
+# What clients/stash.py and clients/stash.ps1 run on.
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-cryptography \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=powershell /opt/microsoft/powershell/7 /opt/powershell
+ENV POWERSHELL_TELEMETRY_OPTOUT=1 POWERSHELL_UPDATECHECK=Off PYTHONDONTWRITEBYTECODE=1
 
 # ES modules ignore NODE_PATH: resolution walks up the tree looking for a
 # node_modules. The test scripts are therefore copied into this directory at run

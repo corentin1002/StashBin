@@ -200,6 +200,40 @@ test('the client can allow a number of reads', function () use ($client, $http) 
     }
 });
 
+test('the client takes a date with its zone, and explains itself', function () use ($client) {
+    [$code, $printed] = $client(['--expire', '2099-01-31T18:00+01:00', '--reads', '3'], 's3cret');
+    assert_eq(0, $code, $printed);
+    preg_match('/id=([\w-]+)/', $printed, $m);
+    assert_eq([gmmktime(17, 0, 0, 1, 31, 2099), 3], [find_paste($m[1])['expires'], find_paste($m[1])['reads_left']], 'the instant, wherever this runs');
+    [$code, $printed] = $client(['--help'], '');
+    assert_eq(0, $code, 'asking for help is not an error');
+    assert_contains('--expire=WHEN', $printed, 'the options');
+    assert_not_contains('<?php', $printed, 'and not the code');
+});
+
+test('in a terminal the link comes with its QR code, and a program gets the link alone', function () use ($client, $base, $user, $pass) {
+    // tests/browser/clients.mjs reads these very codes back.
+    foreach (json_decode((string) file_get_contents(ROOT . '/tests/vector-qr.json'), true) as $vector) {
+        assert_eq($vector['lines'], qr_lines($vector['text']), 'the same code as the other clients');
+    }
+    assert_eq([], qr_lines(str_repeat('x', 272)), 'none when it would not fit');
+
+    [, $printed] = $client([], 'x');
+    assert_matches('~^\S+#[\w-]{43}\n$~', $printed, 'one line for a program');
+    $command = 'printf x | ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(ROOT . '/clients/stash.php');
+    $shown = static fn (int $columns, string $options): string => (string) shell_exec(sprintf(
+        'STASHBIN_URL=%s STASHBIN_USER=%s STASHBIN_PASS=%s script -qec %s /dev/null </dev/null',
+        escapeshellarg($base), escapeshellarg($user), escapeshellarg($pass), escapeshellarg("stty cols $columns rows 40; $command $options")
+    ));
+    $seen = $shown(100, '');
+    assert_eq(1, preg_match('~http\S+#[\w-]{43}~', $seen, $m), $seen);
+    foreach (qr_lines($m[0]) as $line) {
+        assert_contains($line, $seen, 'the code of that link');
+    }
+    assert_not_contains("\u{2588}", $shown(40, ''), 'none in a terminal too narrow for it');
+    assert_not_contains("\u{2588}", $shown(100, '--json'), 'nor in JSON');
+});
+
 test('the client can encrypt without sending, for curl to send', function () use ($program, $user, $pass, $opened) {
     // No address: nothing can have been sent.
     $process = proc_open(
@@ -227,6 +261,12 @@ test('the client says why it failed, and fails', function () use ($client, $forg
         'Refused (HTTP 401)' => [[], 'x', ['STASHBIN_PASS' => 'wrong']],
         'Refused (HTTP 400)' => [['--expire=someday'], 'x', []],
         'Unknown option' => [['--brun'], 'x', []],
+        'from 1 to 100' => [['--reads=1000'], 'x', []],
+        'needs a value' => [['--reads'], 'x', []],
+        'choose among: 1h' => [['--expire=2h'], 'x', []],
+        'time and zone' => [['--expire=2027-01-31'], 'x', []],
+        '2027-01-31T18:00+01:00' => [['--expire=2099-02-31T18:00Z'], 'x', []],
+        'no token has' => [[], 'x', ['STASHBIN_TOKEN' => "stash_a\nX: y"]],
         'standard input' => [[], '', []],
         'https://' => [[], 'x', ['STASHBIN_URL' => 'http://127.0.0.1.example.org']],
         'Could not reach' => [[], 'x', ['STASHBIN_URL' => 'http://127.0.0.1:9']],

@@ -143,11 +143,20 @@ if ($method === 'POST') {
         json_error(413, 'too_large');
     }
     $body = json_decode($raw, true);
+    if (!is_array($body)) {
+        json_error(400, 'bad_request', message: 'bad_json');
+    }
+    // Refused rather than ignored: with "max_read" for "max_reads", the secret
+    // would be created without the limit, and nobody told.
+    $unknown = unknown_field($body);
+    if ($unknown !== null) {
+        json_error(400, 'unknown_field', ['field' => $unknown, 'fields' => implode(', ', CREATION_FIELDS)]);
+    }
 
     // A program may leave the encryption to us, where that is allowed. The key
     // is then handed back in the link, and forgotten with the text.
     $urlKey = null;
-    if ($program && is_array($body) && isset($body['secret'])) {
+    if ($program && isset($body['secret'])) {
         if (!server_encryption(config())) {
             json_error(403, 'encryption_disabled');
         }
@@ -155,13 +164,18 @@ if ($method === 'POST') {
             json_error(413, 'too_large');
         }
         $password = $body['password'] ?? '';
-        if (!is_string($body['secret']) || $body['secret'] === '' || !is_string($password)) {
-            json_error(400, 'bad_request');
+        foreach (['secret' => is_string($body['secret']) && $body['secret'] !== '', 'password' => is_string($password), 'payload' => !isset($body['payload'])] as $field => $valid) {
+            if (!$valid) {
+                json_error(400, 'bad_request', ['field' => $field], 'bad_field');
+            }
         }
         [$body['payload'], $urlKey] = encrypt_secret($body['secret'], $password);
+    } elseif (isset($body['password'])) {
+        // Whoever sends it believes the reader will be asked for it.
+        json_error(400, 'bad_request', message: 'password_alone');
     }
-    if (!is_array($body) || !isset($body['payload']) || !is_array($body['payload'])) {
-        json_error(400, 'bad_request');
+    if (!isset($body['payload']) || !is_array($body['payload'])) {
+        json_error(400, 'bad_request', message: 'nothing_to_store');
     }
 
     // The payload is opaque to us; we only check that it has the expected shape.
@@ -186,7 +200,7 @@ if ($method === 'POST') {
     // Neither guess is safe: "false" would destroy the secret, 1 would keep it.
     $burn = $body['burn'] ?? false;
     if (!is_bool($burn)) {
-        json_error(400, 'bad_request');
+        json_error(400, 'bad_request', ['field' => 'burn'], 'bad_field');
     }
     $reads = read_limit($burn, $body['max_reads'] ?? null);
     if ($reads === false) {
@@ -197,13 +211,16 @@ if ($method === 'POST') {
     // the creator's own choosing, sent as a Unix timestamp.
     $expirations = config()['expirations'];
     $expireKey = $body['expire'] ?? config()['default_expiration'];
+    if ($expireKey !== 'custom' && isset($body['expires_at'])) {
+        json_error(400, 'bad_expiry');
+    }
     if ($expireKey === 'custom') {
         $expires = custom_expiry($body['expires_at'] ?? null, time());
         if ($expires === null) {
             json_error(400, 'bad_expiry');
         }
     } elseif (!is_string($expireKey) || !array_key_exists($expireKey, $expirations)) {
-        json_error(400, 'unknown_expiration');
+        json_error(400, 'unknown_expiration', ['choices' => implode(', ', [...array_keys($expirations), 'custom'])]);
     } else {
         $expires = $expirations[$expireKey] === null ? null : time() + $expirations[$expireKey];
     }
@@ -220,7 +237,8 @@ if ($method === 'POST') {
         // describes the content, not even a label.
         owner: $user === null ? null : (int) $user['id'],
     );
-    json_out(201, ['id' => $id, 'delete_token' => $deleteToken]
+    // What was understood, so that a program can check it is what it meant.
+    json_out(201, ['id' => $id, 'delete_token' => $deleteToken, 'expires' => $expires, 'max_reads' => $reads]
         + ($urlKey === null ? [] : ['link' => base_url() . "view.php?id=$id#$urlKey"]));
 }
 

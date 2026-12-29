@@ -40,9 +40,9 @@ group('Creation — payload validation');
 
 foreach (['v', 'iv', 'salt', 'iter', 'pwd', 'ct'] as $field) {
     test("a payload without \"$field\" is refused (400)", function () use ($http, $token, $field) {
-        $payload = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'C'];
-        unset($payload[$field]);
-        $res = $http->createSecret(['payload' => $payload], $token);
+        $minimal = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'C'];
+        unset($minimal[$field]);
+        $res = $http->createSecret(['payload' => $minimal], $token);
         assert_eq(400, $res->status, "the \"$field\" field is mandatory");
         assert_eq('incomplete_payload', $res->json()['code'], 'stable code, independent of the language');
     });
@@ -253,4 +253,45 @@ test('single use is true or false, never a guess (400)', function () use ($http,
     foreach (['false', 'true', 1, 0, []] as $value) {
         assert_eq(400, $http->createSecret(['burn' => $value], $token)->status, var_export($value, true));
     }
+});
+
+$minimal = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'C'];
+
+test('a field that means nothing is refused by name, not ignored (400)', function () use ($http, $token, $minimal) {
+    // Each of these used to create a secret less protected than was asked.
+    $count = static fn (): int => (int) db()->query('SELECT COUNT(*) FROM pastes')->fetchColumn();
+    $before = $count();
+    foreach (['max_read' => 1, 'expires' => '1h', 'Burn' => true, 'title' => 'x'] as $field => $value) {
+        $res = $http->createSecret(['raw' => ['payload' => $minimal, $field => $value]], $token);
+        assert_eq([400, 'unknown_field'], [$res->status, $res->json()['code']], $field);
+        assert_contains("$field.", $res->json()['error'], 'named');
+        assert_contains('max_reads', $res->json()['error'], 'beside what is accepted');
+    }
+    $res = $http->createSecret(['raw' => ['payload' => $minimal, str_repeat('é', 5000) => 1]], $token);
+    assert_true($res->status === 400 && strlen($res->body) < 1000, 'without sending a long one back');
+    assert_eq($before, $count(), 'nothing created');
+});
+
+test('an instant sent without asking for "custom" is refused, not ignored (400)', function () use ($http, $token, $minimal) {
+    foreach ([[], ['expire' => '1d']] as $lifetime) {
+        $res = $http->createSecret(['raw' => ['payload' => $minimal, 'expires_at' => time() + 600] + $lifetime], $token);
+        assert_eq([400, 'bad_expiry'], [$res->status, $res->json()['code']], json_encode($lifetime));
+    }
+});
+
+test('an error says which field is wrong, or what is on offer', function () use ($http, $token, $minimal) {
+    $said = static fn (array $body): string => $http->createSecret(['raw' => $body], $token)->json()['error'];
+    assert_contains('burn', $said(['payload' => $minimal, 'burn' => 'true']), 'the field');
+    assert_contains('1h, 1d, 1w, 1m, never, custom', $said(['payload' => $minimal, 'expire' => '2h']), 'the lifetimes');
+    assert_contains('payload', $said([]), 'what is missing');
+});
+
+test('the answer says what was understood', function () use ($http, $token, $minimal) {
+    $answer = static fn (array $body): array => $http->createSecret(['raw' => ['payload' => $minimal] + $body], $token)->json();
+    $at = time() + 600;
+    $chosen = $answer(['expire' => 'custom', 'expires_at' => $at, 'max_reads' => 3]);
+    assert_eq([$at, 3], [$chosen['expires'], $chosen['max_reads']], 'the instant and the number of reads');
+    $open = $answer(['expire' => 'never']);
+    assert_eq([null, null], [$open['expires'], $open['max_reads']], 'no limit at all');
+    assert_eq(1, $answer(['burn' => true])['max_reads'], 'single use');
 });

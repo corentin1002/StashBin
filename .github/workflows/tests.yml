@@ -39,6 +39,23 @@ jobs:
           persist-credentials: false
       - run: ./tests/run.sh ${{ matrix.args }}
 
+  # Windows PowerShell 5.1 encrypts through Windows itself, which nothing else
+  # here can play.
+  windows:
+    name: Windows client
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/clients/session.ps1
+      - name: PowerShell 7
+        shell: pwsh
+        run: ./tests/clients/session.ps1
+
   # The bench has a journey of its own, which run.sh does not play. It once
   # stayed broken for a whole pull request.
   bench:
