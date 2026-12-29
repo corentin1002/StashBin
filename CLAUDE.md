@@ -30,7 +30,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 642 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 648 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --browser firefox  # les tests navigateur seuls, sur Firefox (ou webkit, le moteur de Safari)
 ./tests/run.sh --version 8.1       # la plus ancienne version prise en charge
@@ -126,6 +126,7 @@ public/             document root — pages, api.php, assets/
   assets/js/crypto.js toute la cryptographie navigateur, sans toucher à la page ;
                       content.js, texte et fichiers réunis avant chiffrement ;
                       upload.js, l'envoi qui dit où il en est ;
+                      qr.js, le QR code du lien, dessiné sur place, sans toucher à la page ;
                       à côté, un module par page, et common.js pour le partagé
 src/bootstrap.php   charge les fichiers de domaine ci-dessous, rien d'autre
 src/config.php      réglages et surcharges          src/request.php     requête, adresse, proxy

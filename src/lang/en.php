@@ -44,6 +44,9 @@ return [
     'create.delete_link_auth'    => 'Deletion link (requires being signed in)',
     'create.copy'                => 'Copy',
     'create.share'               => 'Share…',
+    'create.qr'                  => 'QR code, for someone next to you',
+    'create.qr_help'             => 'To be scanned with their phone’s camera. The code holds the whole link: anyone who sees it can open the secret.',
+    'create.qr_image'            => 'QR code of the sharing link',
     'create.another'             => 'Create another secret',
 
     // --- Lifetimes ----------------------------------------------------------

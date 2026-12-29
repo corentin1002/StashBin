@@ -16,6 +16,8 @@ ARG PLAYWRIGHT_VERSION=1.65.0
 # ES modules ignore NODE_PATH: resolution walks up the tree looking for a
 # node_modules. The test scripts are therefore copied into this directory at run
 # time, next to the dependencies.
+# jsqr reads the QR codes the page draws, from screenshots pngjs opens: only a
+# reader written by somebody else can tell that they are right.
 WORKDIR /opt/harness
 RUN npm init -y >/dev/null 2>&1 \
-    && npm install --no-audit --no-fund --loglevel=error "playwright@${PLAYWRIGHT_VERSION}"
+    && npm install --no-audit --no-fund --loglevel=error "playwright@${PLAYWRIGHT_VERSION}" jsqr@1.4.0 pngjs@7.0.0
