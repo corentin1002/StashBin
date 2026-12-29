@@ -9,7 +9,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **A QR code of the sharing link**, for someone next to you: they scan it with their phone. It is drawn in the browser, so the server still never sees the link, and stays folded until you open it, because whoever sees the code has the link.
-
 - **Clients that need no PHP**: `clients/stash.py` for Linux, with nothing to install where OpenSSL is, and macOS (with the `cryptography` package), and `clients/stash.ps1` for Windows, with nothing to install. They encrypt on the machine that sends, files included, and have the options of `stash.php`.
 - **The three clients** ask for the secret when nothing is piped to them, and show the QR code of the link in a terminal; a script that reads their output still gets the link alone. `--help` works, `--reads 3` is understood like `--reads=3`, and `--expire` takes a date with its time and zone.
 - The API's answer to a creation says when the secret expires and how many times it can be read (`expires`, `max_reads`).

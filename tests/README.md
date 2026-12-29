@@ -59,15 +59,17 @@ To test the fallback itself, build a silent client: `new Http($base, language: n
 
 ## On GitHub
 
-A job on Windows plays `tests/clients/session.ps1` under Windows PowerShell 5.1 and PowerShell 7: the first encrypts through Windows itself, which nothing on Linux can show.
-
 `.github/workflows/tests.yml` plays these suites on every pull request — SQLite, MariaDB, MySQL, PostgreSQL, nginx, and PHP 8.1, 8.3 and 8.6 — along with the test bench's own journey (`containers/stashbin.sh test`) on SQLite, MariaDB and PostgreSQL, which the runner does not cover.
+
+A job on Windows plays `tests/clients/session.ps1` under Windows PowerShell 5.1 and PowerShell 7: the first encrypts through Windows itself, which nothing on Linux can show. It once could not even read the script, which PowerShell 7 accepted.
+
+`main` only accepts a merge once all of these jobs pass. Renaming or adding one means updating that rule, in the branch settings on GitHub: a required job that no longer exists blocks every merge.
 
 ## Two design points
 
 **The browser shares the application container's network namespace.** `crypto.subtle` only exists in a "secure context": HTTPS, or a loopback origin. By serving the application on `127.0.0.1` from the browser's point of view, we get a secure context without making a certificate or passing Chromium a bypass flag. It is also the concrete demonstration that **HTTPS is not advice but a condition of operation**: without a secure context, StashBin cannot encrypt anything at all.
 
-**Playwright's npm package is installed in a derived image.** The official image ships the browsers but not the module that drives them; `tests/Containerfile.browser` adds it once and for all, so that no run depends on the network.
+**Playwright's npm package is installed in a derived image.** The official image ships the browsers but not the module that drives them; `tests/Containerfile.browser` adds it once and for all, so that no run depends on the network. It also holds what `clients/stash.py` and `clients/stash.ps1` run on, Python's `cryptography` and PowerShell. `tests/vector.json`, `vector-files.json` and `vector-qr.json` are the worked examples that keep the pages, the server and the three clients in agreement, to the byte.
 
 ## Writing a test
 

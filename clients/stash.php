@@ -4,6 +4,7 @@
 //
 //   export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_…
 //   printf %s "$secret" | php stash.php [--expire=1d] [--burn] [--reads=3] [--json]
+//   php stash.php --burn                           # asks for the secret, which shows
 //   php stash.php --file=report.pdf [--file=key.pem] < /dev/null
 //   printf %s "$secret" | php stash.php --encrypt [--expire=1d] [--burn] [--reads=3] > secret.json
 //

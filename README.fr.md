@@ -439,17 +439,19 @@ $env:STASHBIN_URL = 'https://stash.example.com'; $env:STASHBIN_TOKEN = 'stash_�
 $password | .\stash.ps1 -Expire 1d -Burn
 ```
 
-**PHP** ≥ 8.1 avec `openssl` : `php stash.php`, avec les mêmes options que `stash.py`.
+**PHP** ≥ 8.1 avec `openssl` : `php stash.php`, avec les mêmes options que `stash.py`. Sans tube, il demande lui aussi le secret, mais la saisie est visible.
 
 | `stash.py`, `stash.php` | `stash.ps1` | |
 |---|---|---|
 | `--expire=1d` | `-Expire 1d` | `1h`, `1d`, `1w`, `1m`, `never`, ou une date avec son heure et son fuseau : `2027-01-31T18:00+01:00` |
 | `--burn` | `-Burn` | Détruit dès sa lecture |
 | `--reads=3` | `-Reads 3` | Détruit à la troisième lecture, jusqu'à 100 |
-| `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Joint des fichiers ; il peut alors n'y avoir aucun texte (`< /dev/null` dans un script) |
+| `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Joint des fichiers, jusqu'à 50 ; il peut alors n'y avoir aucun texte (`< /dev/null` dans un script) |
 | `--json` | `-Json` | Affiche aussi le lien de suppression |
 | `--encrypt` | `-Encrypt` | [Chiffre sans envoyer](#en-chiffrant-soi-même) |
 | `--help` | `-Help` | Rappelle tout cela |
+
+Lancé depuis un autre programme (`powershell -File stash.ps1 …`), `stash.ps1` ne prend qu'un seul fichier.
 
 La variable `STASHBIN_SECRET_PASS` pose un mot de passe que le lecteur devra saisir.
 
@@ -476,7 +478,8 @@ JSON
 | Champ | Valeur |
 |---|---|
 | `secret` | Le texte à partager, obligatoire |
-| `expire` | `1h`, `1d`, `1w`, `1m` ou `never`, selon `expirations` ; `default_expiration` s'il est omis |
+| `expire` | `1h`, `1d`, `1w`, `1m` ou `never`, selon `expirations` ; `default_expiration` s'il est omis. Ou `custom`, avec `expires_at` |
+| `expires_at` | L'instant de l'expiration, un horodatage Unix (`date -d '2027-01-31 18:00' +%s`), seulement avec `"expire": "custom"` |
 | `burn` | `true` pour le détruire dès sa lecture, `false` s'il est omis |
 | `max_reads` | Combien de fois il peut être lu avant d'être détruit, de 1 à 100 ; sans limite s'il est omis. `1` équivaut à `burn` |
 | `password` | Celui que le lecteur devra saisir, aucun s'il est omis |
@@ -534,10 +537,12 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 | 401 | `bad_credentials`, `unauthorized` | Mauvais identifiant ou mot de passe ; rien n'a été envoyé |
 | 403 | `encryption_disabled` | `secret` a été envoyé, et `server_encryption` est désactivé |
 | 403 | `https_required` | L'appel a été fait en HTTP simple |
+| 404 | `not_found` | En lecture seulement : ce secret n'a jamais existé, ou n'est plus là |
 | 409 | `outdated_page` | En lecture seulement : ce secret se demande avec le `v` de son format, ou un plus grand |
 | 413 | `too_large` | Au-delà de `max_size`, ou de 8 Kio avec `secret` |
 | 415 | `json_expected` | Il manque `Content-Type: application/json` |
 | 429 | `throttled` | Trop d'échecs de connexion, ou plusieurs appels à la fois avec un identifiant et un mot de passe. Les tokens n'ont pas cette limite |
+| 503 | `directory_down` | Avec un identifiant et un mot de passe seulement : l'annuaire de l'entreprise ne répond pas |
 
 Sous Apache avec PHP-FPM, ajoutez `CGIPassAuth On` au bloc `<Directory>`, sinon PHP ne voit jamais le token et répond `unauthorized`. Sur une instance ouverte, n'importe quels identifiants conviennent, mais il faut en envoyer.
 
@@ -579,6 +584,8 @@ tests/              jeu de test complet (voir son README)
 ├── sso.test.php        connexion par un fournisseur OpenID Connect
 ├── browser.test.mjs   cryptographie et parcours, dans un vrai navigateur
 ├── unit/, api/, security/, browser/   les tests de chaque suite, par sujet
+├── clients/        stash.ps1 depuis une session PowerShell, sous Windows aussi
+├── vector*.json    exemples complets, sur lesquels chaque client est vérifié
 └── lib.php         assertions et client HTTP, sans dépendance
 src/                code partagé, un fichier par domaine, chargé par bootstrap.php
 ├── config.php, database.php        réglages, connexion et schéma
