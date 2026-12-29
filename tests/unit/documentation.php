@@ -1,14 +1,15 @@
 <?php
-// The two READMEs, which must not drift apart.
+// The documents that exist in two languages, which must not drift apart, and the
+// links between all of them.
 declare(strict_types=1);
 
-group('Documentation — bilingual README');
+group('Documentation — two languages, several files');
 
-// Two READMEs always end up diverging if nothing watches them. What can be
+// Two versions always end up diverging if nothing watches them. What can be
 // checked mechanically is the structure: a section added on one side and not
 // the other is the real case, and it is caught here. The content itself
 // remains the reviewer's responsibility.
-function readme_headings(string $file): array
+function headings(string $file): array
 {
     $headings = [];
     $inFence = false;
@@ -30,39 +31,68 @@ function readme_headings(string $file): array
     return $headings;
 }
 
-test('both READMEs exist and point at each other', function () {
-    $root = ROOT;
-    assert_true(is_file("$root/README.md"), 'README.md (English) present');
-    assert_true(is_file("$root/README.fr.md"), 'README.fr.md (French) present');
-    assert_contains('README.fr.md', file_get_contents("$root/README.md"), 'the English one points at the French');
-    assert_contains('README.md', file_get_contents("$root/README.fr.md"), 'the French one points at the English');
+$pairs = ['README', 'docs/ADMINISTRATION', 'docs/API', 'docs/STRUCTURE'];
+
+test('each document in two languages exists in both, and points at the other', function () use ($pairs) {
+    foreach (glob(ROOT . '/docs/*.md') as $file) {
+        assert_true(in_array('docs/' . preg_replace('/(\.fr)?\.md$/', '', basename($file)), $pairs, true), basename($file) . ' is checked here');
+    }
+    foreach ($pairs as $name) {
+        assert_contains('(' . basename($name) . '.fr.md)', (string) file_get_contents(ROOT . "/$name.md"), "$name.md points at the French");
+        assert_contains('(' . basename($name) . '.md)', (string) file_get_contents(ROOT . "/$name.fr.md"), "$name.fr.md points at the English");
+        assert_contains(basename($name) . '.md', (string) file_get_contents(ROOT . '/README.md'), "$name.md can be found from the README");
+        assert_contains(basename($name) . '.fr.md', (string) file_get_contents(ROOT . '/README.fr.md') . 'README.fr.md', "$name.fr.md too");
+    }
 });
 
-test('both READMEs have the same section structure', function () {
-    $root = ROOT;
-    $en = readme_headings("$root/README.md");
-    $fr = readme_headings("$root/README.fr.md");
-    assert_true($en !== [], 'headings were actually found');
-    assert_eq(
-        $fr,
-        $en,
-        "structure diverges between README.md and README.fr.md\n"
-        . "(level:emoji, in order — a section was added, removed or moved on one side only)"
+test('both languages have the same section structure', function () use ($pairs) {
+    foreach ($pairs as $name) {
+        $en = headings(ROOT . "/$name.md");
+        assert_true($en !== [], 'headings were actually found');
+        assert_eq(
+            headings(ROOT . "/$name.fr.md"),
+            $en,
+            "structure diverges between $name.md and $name.fr.md\n"
+            . "(level:emoji, in order — a section was added, removed or moved on one side only)"
+        );
+    }
+});
+
+test('every link between the documents leads somewhere', function () {
+    // As GitHub makes them: lower case, no punctuation, dashes for spaces.
+    $anchor = static fn (string $title): string => str_replace(
+        ' ', '-', (string) preg_replace('/[^\p{L}\p{N}\p{M} _-]/u', '', strtolower(trim($title)))
     );
+    $anchors = static function (string $file) use ($anchor): array {
+        $text = (string) preg_replace('/^```.*?^```/ms', '', (string) file_get_contents($file));
+        preg_match_all('/^#{1,6} (.+)$/m', $text, $m);
+        return array_map($anchor, $m[1]);
+    };
+    $checked = 0;
+    foreach ([...glob(ROOT . '/*.md'), ...glob(ROOT . '/*/*.md')] as $file) {
+        $text = (string) preg_replace('/^```.*?^```/ms', '', (string) file_get_contents($file));
+        preg_match_all('/\]\((?!https?:|mailto:)([^)#\s]*)(?:#([^)\s]*))?\)/', $text, $links, PREG_SET_ORDER);
+        foreach ($links as $link) {
+            $target = $link[1] === '' ? $file : dirname($file) . '/' . $link[1];
+            $said = substr($file, strlen(ROOT) + 1) . ": $link[0]";
+            assert_true(file_exists($target), "$said: no such file");
+            assert_true(!isset($link[2]) || in_array(rawurldecode($link[2]), $anchors($target), true), "$said: no such section");
+            $checked++;
+        }
+    }
+    assert_true($checked > 40, "links were actually found: $checked");
 });
 
-test('both READMEs announce the same test count', function () {
+test('the same test count is announced everywhere, and the suites add up to it', function () {
     // A figure updated on one side only is the easiest drift to commit, and
     // the most visible to a reader.
-    $root = ROOT;
-    $count = static function (string $file): array {
-        preg_match_all('/(\d+)\s+tests/', file_get_contents($file), $m);
-        // And the table under it adds up to the same.
-        preg_match_all('/^\| [^|]+ \| (\d+) \| /m', file_get_contents($file), $rows);
-        assert_eq((int) $m[1][0], array_sum($rows[1]), basename($file) . ': the suites add up to the total');
-        return array_unique($m[1]);
-    };
-    assert_eq($count("$root/README.fr.md"), $count("$root/README.md"), 'same counts announced');
+    $table = (string) file_get_contents(ROOT . '/tests/README.md');
+    preg_match_all('/^\| `[^|]+` \| (\d+) \| /m', $table, $rows);
+    $total = array_sum($rows[1]);
+    foreach (['README.md', 'README.fr.md', 'tests/README.md', 'CLAUDE.md'] as $file) {
+        preg_match('/(\d+)\s+tests/', (string) file_get_contents(ROOT . "/$file"), $m);
+        assert_eq($total, (int) ($m[1] ?? 0), $file);
+    }
 });
 
 test('the version shown is the latest one in the changelog', function () {

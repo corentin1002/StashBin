@@ -7,7 +7,7 @@ group('Nothing outside public/ is served');
 // PHP files are executed, not shown: looking for their source in the answer
 // would prove nothing. What counts is that the server finds nothing there.
 test('nothing of the project outside public/ can be requested', function () use ($http) {
-    foreach (['config.php', 'src/bootstrap.php', 'bin/user.php', 'data/stashbin.sqlite', 'README.md', 'tests/lib.php'] as $file) {
+    foreach (['config.php', 'src/bootstrap.php', 'bin/user.php', 'data/stashbin.sqlite', 'README.md', 'docs/API.md', 'tests/lib.php'] as $file) {
         foreach (["/$file", "/../$file", "/..%2f$file"] as $path) {
             $res = $http->request('GET', $path, rawPath: true);
             assert_true($res->status >= 400, "\"$path\" unreachable (HTTP {$res->status})");
