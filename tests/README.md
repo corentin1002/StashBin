@@ -23,7 +23,7 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 
 ## What is covered
 
-**642 tests** across seven suites, played against SQLite, MariaDB, MySQL and PostgreSQL.
+**648 tests** across seven suites, played against SQLite, MariaDB, MySQL and PostgreSQL.
 
 | Suite | Tests | Scope |
 |---|--:|---|
@@ -33,7 +33,7 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 | `noauth.test.php` | 26 | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
 | `directory.test.php` | 42 | Signing in with a company directory, played twice, against OpenLDAP and against Samba as an Active Directory: accounts opened at the first sign-in, groups, namesakes, failures counted per person, what happens to sessions and tokens when somebody leaves, a directory that is down or badly set up, connections that are not encrypted, and what real directories hold: names with commas and accents, homonyms, people moved, renamed or created again, simultaneous sign-ins, a clock set back, a server that never answers |
 | `sso.test.php` | 24 | Signing in through an OpenID Connect provider, played against Keycloak: the round trip and what may be tampered with on the way, codes stolen or used twice, namesakes, what happens to sessions and tokens when somebody is disabled or leaves a group, renewals asked for by twenty requests at once, a provider that is down, badly set up or not the right one |
-| `browser.test.mjs` | 144 | Real browser: end-to-end cryptography, complete interface journeys, an attached file and what a hostile one could do to its reader, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the light and dark themes, the menus of the top bar, the layout on a phone-sized screen, an invitation followed to the end, and what a visitor without JavaScript is told |
+| `browser.test.mjs` | 150 | Real browser: end-to-end cryptography, complete interface journeys, an attached file and what a hostile one could do to its reader, the QR code of a link read back from a screenshot, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the light and dark themes, the menus of the top bar, the layout on a phone-sized screen, an invitation followed to the end, and what a visitor without JavaScript is told |
 
 Each suite is a short file that sets the scene, then loads the files of the directory of the same name — `tests/api/reading.php`, `tests/browser/phone.mjs` — one subject each. They share its variables and its instance, and run in the order it lists them: a new file has to be added there.
 

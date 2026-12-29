@@ -6,6 +6,7 @@ import { hide, setText, show } from './dom.js';
 import { humanBytes } from './files.js';
 import { t } from './i18n.js';
 import { offerLanguages } from './languages.js';
+import { qrModules } from './qr.js';
 import { upload } from './upload.js';
 
 const createForm = document.getElementById('create-form');
@@ -189,6 +190,21 @@ function sent(share) {
   if (document.getElementById('sending-step').textContent !== step) setText('sending-step', step);
 }
 
+/** Draws the link for a phone held next to this screen. */
+function drawCode(link) {
+  const modules = qrModules(link);
+  const fold = document.getElementById('qr');
+  fold.open = false;
+  fold.classList.toggle('hidden', modules === null);
+  if (modules === null) return;
+  // Readers need the four empty modules all around.
+  const side = modules.length + 8;
+  document.getElementById('qr-image').setAttribute('viewBox', `0 0 ${side} ${side}`);
+  document.getElementById('qr-modules').setAttribute('d', modules.flatMap((row, y) => (
+    row.map((dark, x) => (dark ? `M${x + 4} ${y + 4}h1v1h-1z` : ''))
+  )).join(''));
+}
+
 createForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   hide('create-error');
@@ -234,8 +250,9 @@ createForm.addEventListener('submit', async (ev) => {
     }), sent);
 
     const base = new URL('view.php', window.location.href);
-    document.getElementById('share-link').value =
-      base.href + '?id=' + data.id + '#' + urlKey;
+    const link = base.href + '?id=' + data.id + '#' + urlKey;
+    document.getElementById('share-link').value = link;
+    drawCode(link);
     document.getElementById('delete-link').value =
       new URL('delete.php', window.location.href).href +
       '?id=' + data.id + '#' + data.delete_token;

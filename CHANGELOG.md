@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A QR code of the sharing link**, for someone next to you: they scan it with their phone. It is drawn in the browser, so the server still never sees the link, and stays folded until you open it, because whoever sees the code has the link.
+
 ## [1.3.0] - 2026-12-28
 
 ### Added

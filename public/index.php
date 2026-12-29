@@ -153,6 +153,16 @@ $expirations = config()['expirations'];
         <button type="button" class="copy" data-copy="share-link"><?= e(t('create.copy')) ?></button>
         <button type="button" class="share quiet hidden" data-share="share-link"><?= e(t('create.share')) ?></button>
       </div>
+      <!-- Folded: whoever sees the code has the link. Black on white in both
+           themes, or many phones would not read it. -->
+      <details class="fold" id="qr">
+        <summary><?= e(t('create.qr')) ?></summary>
+        <p class="muted"><?= e(t('create.qr_help')) ?></p>
+        <svg id="qr-image" role="img" aria-label="<?= e(t('create.qr_image')) ?>" shape-rendering="crispEdges">
+          <rect width="100%" height="100%" fill="#fff"></rect>
+          <path id="qr-modules" fill="#000"></path>
+        </svg>
+      </details>
     </div>
     <div>
       <label for="delete-link"><?= e(t(auth_enabled() ? 'create.delete_link_auth' : 'create.delete_link')) ?></label>

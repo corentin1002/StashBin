@@ -18,6 +18,7 @@ for (const part of [
   'crypto',
   'journeys',
   'attachment',
+  'qr',
   'inventory',
   'without-script',
   'language',

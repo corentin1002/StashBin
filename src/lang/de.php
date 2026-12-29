@@ -43,6 +43,9 @@ return [
     'create.delete_link_auth'    => 'Link zum Löschen (Anmeldung erforderlich)',
     'create.copy'                => 'Kopieren',
     'create.share'               => 'Teilen…',
+    'create.qr'                  => 'QR-Code, für jemanden neben Ihnen',
+    'create.qr_help'             => 'Mit der Handykamera zu scannen. Der Code enthält den ganzen Link: Wer ihn sieht, kann das Geheimnis öffnen.',
+    'create.qr_image'            => 'QR-Code des Links zum Teilen',
     'create.another'             => 'Weiteres Geheimnis erstellen',
 
     // --- Lifetimes ----------------------------------------------------------

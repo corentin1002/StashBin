@@ -51,6 +51,9 @@ return [
     'create.delete_link_auth'    => 'Lien de suppression (nécessite d’être connecté)',
     'create.copy'                => 'Copier',
     'create.share'               => 'Partager…',
+    'create.qr'                  => 'QR code, pour quelqu’un à côté de vous',
+    'create.qr_help'             => 'À scanner avec l’appareil photo de son téléphone. Le code contient le lien entier : qui le voit peut ouvrir le secret.',
+    'create.qr_image'            => 'QR code du lien de partage',
     'create.another'             => 'Créer un autre secret',
 
     // --- Lifetimes ----------------------------------------------------------
