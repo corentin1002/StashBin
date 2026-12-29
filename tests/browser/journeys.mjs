@@ -262,6 +262,26 @@ await test('when the server cannot be reached, the text stays and can be sent ag
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
 });
 
+await test('on a slow network, sending before the page is ready does not lose the text', async () => {
+  const p = await context.newPage();
+  let deliver;
+  const late = new Promise((resolve) => { deliver = resolve; });
+  await p.route('**/assets/js/create.js*', async (route) => {
+    await late;
+    await route.continue();
+  });
+  await p.goto(`${BASE}/index.php`, { waitUntil: 'commit' });
+  await p.fill('#secret', 'typed early');
+  await p.focus('#password');
+  await p.keyboard.press('Enter');
+  await p.click('#submit-btn', { force: true, noWaitAfter: true });
+  deliver();
+  await p.click('#submit-btn');
+  await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  assertEq('typed early', await readSecret(context, await p.inputValue('#share-link')), 'what was typed was sent');
+  await p.close();
+});
+
 await test('leaving with a text not yet sent asks first, and only then', async () => {
   const p = await context.newPage();
   const asked = [];

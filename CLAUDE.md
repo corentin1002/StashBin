@@ -30,7 +30,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 ## Commandes
 
 ```bash
-./tests/run.sh                    # 648 tests, quelques minutes — à lancer avant de valider
+./tests/run.sh                    # 658 tests, quelques minutes — à lancer avant de valider
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --browser firefox  # les tests navigateur seuls, sur Firefox (ou webkit, le moteur de Safari)
 ./tests/run.sh --version 8.1       # la plus ancienne version prise en charge
@@ -175,6 +175,7 @@ Toute modification du comportement doit venir avec un test. Chaque suite (`tests
 
 Les suites affirment parfois des libellés d'interface **en français** : `tests/lib.php` pose `Accept-Language: fr` sur chaque requête et le contexte Chromium fixe `locale: 'fr-FR'`, pour que ces libellés ne dépendent pas du repli du serveur. `new Http($base, language: null)` sert à éprouver le repli lui-même.
 - De la cryptographie ou un parcours d'interface → `tests/browser.test.mjs`
+- Une histoire à plusieurs personnes, du début à la fin → `tests/browser/scenarios.mjs`, qui ne se sert que de ce qui est écrit à l'écran (libellés, boutons, messages), jamais d'un `id`
 
 Les suites qui passent par HTTP lisent la base réelle de l'instance : leur SQL doit donc être compris par tous les moteurs (`INSERT OR REPLACE` et `PRAGMA` n'en font pas partie ; `table_columns()` de `tests/lib.php` remplace le second). `unit.test.php` fait exception et garde son fichier SQLite : il inspecte le schéma par `PRAGMA`, et neutralise pour cela les variables `STASHBIN_DB_*` de l'instance. Ce qui ne dépend d'aucun moteur — la forme du réglage `db`, le chargement d'un pilote, les fragments SQL — s'y teste sans base du tout.
 

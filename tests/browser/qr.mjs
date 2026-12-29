@@ -1,5 +1,4 @@
 // The QR code of a sharing link, read back by a reader that is not ours.
-import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import {
   BASE,
@@ -12,16 +11,9 @@ import {
   readSecret,
   test,
 } from './setup.mjs';
+import { decode, scan } from './scan.mjs';
 
 group('QR code of the sharing link');
-
-const decode = (pixels, width, height) => (jsQR.default ?? jsQR)(new Uint8ClampedArray(pixels), width, height)?.data ?? null;
-
-/** What a camera pointed at the screen would read. */
-async function scan(p) {
-  const { data, width, height } = PNG.sync.read(await p.locator('#qr-image').screenshot());
-  return decode(data, width, height);
-}
 
 const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR', viewport: { width: 1000, height: 1100 } });
 const sent = [];
