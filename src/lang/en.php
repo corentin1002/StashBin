@@ -460,6 +460,8 @@ return [
     'error.bad_field'          => 'invalid value for the field {field}',
     'error.bad_json'           => 'the body is not a valid JSON object',
     'error.password_alone'     => 'password only goes with secret: a payload is encrypted with its password before being sent',
+    'error.key_with_secret'    => 'idempotency_key only goes with payload: a secret encrypted by the server cannot be sent twice',
+    'error.key_reused'         => 'this was already sent, for another secret or for one no longer there. Send again to create another',
     'error.nothing_to_store'   => 'send either secret or payload',
     'error.incomplete_payload' => 'incomplete payload',
     'error.bad_payload'        => 'invalid payload',

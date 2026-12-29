@@ -459,6 +459,8 @@ return [
     'error.bad_field'          => 'ungültiger Wert für das Feld {field}',
     'error.bad_json'           => 'der Inhalt ist kein gültiges JSON-Objekt',
     'error.password_alone'     => 'password gehört nur zu secret: Ein payload wird vor dem Senden mit seinem Passwort verschlüsselt',
+    'error.key_with_secret'    => 'idempotency_key gehört nur zu payload: Ein vom Server verschlüsseltes Geheimnis kann nicht zweimal gesendet werden',
+    'error.key_reused'         => 'dies wurde bereits gesendet, für ein anderes Geheimnis oder für eines, das nicht mehr existiert. Senden Sie erneut, um ein weiteres zu erstellen',
     'error.nothing_to_store'   => 'senden Sie secret oder payload',
     'error.incomplete_payload' => 'unvollständige Daten',
     'error.bad_payload'        => 'ungültige Daten',

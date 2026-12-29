@@ -150,12 +150,63 @@ for (const [name, command] of Object.entries(clients)) {
     const [{ url, authorization, body }] = seen;
     assertEq('/api.php', url, 'where it was sent');
     assertEq(`Bearer ${token}`, authorization, 'with the token');
-    assertEq('payload', Object.keys(JSON.parse(body)).join(), 'nothing that was not asked for');
+    assertEq('idempotency_key,payload', Object.keys(JSON.parse(body)).join(), 'nothing that was not asked for');
     for (const secret of [first.out.split('#')[1], 'sentence-to-look-for', 'password-to-look-for', 'bin', token]) {
       assertTrue(secret.length > 2 && !body.includes(secret), `not sent: ${secret}`);
     }
     assertEq(2, seen.length, 'the redirection is not followed');
     assertTrue(moved.code === 1 && moved.err.includes('Refused (HTTP 302)'), `and is reported: ${moved.err}`);
+  });
+
+  await test(`${name}: a secret whose link was lost on its way is found again, not created twice`, async () => {
+    const seen = [];
+    // In front of the instance: the first answer is lost, replaced by the error
+    // page of a proxy, or cut short.
+    const server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (data) => { body += data; });
+      req.on('end', async () => {
+        const answer = await fetch(`${BASE}/api.php`, {
+          method: 'POST', headers: { Authorization: req.headers.authorization, 'Content-Type': 'application/json' }, body,
+        });
+        const said = await answer.text();
+        seen.push(JSON.parse(said).id);
+        if (seen.length === 1) req.socket.destroy();
+        else if (seen.length === 3) res.writeHead(504, { 'Content-Type': 'text/html' }).end('<h1>504</h1>');
+        else if (seen.length === 5) {
+          res.writeHead(201, { 'Content-Type': 'application/json', 'Content-Length': said.length });
+          res.write(said.slice(0, 9), () => setTimeout(() => req.socket.destroy(), 50));
+        } else res.writeHead(answer.status, { 'Content-Type': 'application/json' }).end(said);
+      });
+    });
+    await new Promise((ready) => { server.listen(0, '127.0.0.1', ready); });
+    const there = { STASHBIN_URL: `http://127.0.0.1:${server.address().port}` };
+    const cut = await run(command(), 'cut', there);
+    const late = await run(command(), 'late', there);
+    const short = await run(command(), 'short', there);
+    server.close();
+    assertEq('0 0 0', `${cut.code} ${late.code} ${short.code}`, `${cut.err} ${late.err} ${short.err}`);
+    assertEq(6, seen.length, 'each sent twice');
+    assertTrue([0, 2, 4].every((rank) => seen[rank] === seen[rank + 1]) && new Set(seen).size === 3, `one secret each: ${seen}`);
+    for (const [text, { out }] of Object.entries({ cut, late, short })) {
+      assertEq(text, await readSecret(own, out.replace(there.STASHBIN_URL, BASE)), 'the link opens it');
+    }
+  });
+
+  await test(`${name}: it does not insist when it is refused`, async () => {
+    // A wrong password sent twice would count as two failed sign-ins.
+    let count = 0;
+    const server = createServer((req, res) => {
+      count++;
+      req.resume().on('end', () => {
+        res.writeHead(401, { 'Content-Type': 'application/json' }).end('{"code":"bad_credentials","error":"no"}');
+      });
+    });
+    await new Promise((ready) => { server.listen(0, '127.0.0.1', ready); });
+    const { code, err } = await run(command(), 'x', { STASHBIN_URL: `http://127.0.0.1:${server.address().port}` });
+    server.close();
+    assertTrue(code === 1 && err.includes('Refused (HTTP 401): no'), err);
+    assertEq(1, count, 'requests sent');
   });
 
   await test(`${name}: what it encrypts without sending is accepted as it is, and opens with the key`, async () => {

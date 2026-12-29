@@ -263,7 +263,7 @@ namespace StashBin {
         '"expire":"custom","expires_at":' + $at.ToUnixTimeSeconds()
     }
 
-    function Send-Request([string] $Url, [string] $Authorization, [string] $Body) {
+    function Send-Once([string] $Url, [string] $Authorization, [string] $Body) {
         # Windows PowerShell may still start with protocols that servers refuse.
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $bytes = [Text.Encoding]::UTF8.GetBytes($Body)
@@ -288,11 +288,22 @@ namespace StashBin {
             if ($null -eq $answer) { throw "Could not reach ${Url}: $($cause.Message)" }
         }
         $reader = New-Object IO.StreamReader $answer.GetResponseStream(), ([Text.Encoding]::UTF8)
-        $said = $reader.ReadToEnd()
+        $said = try { $reader.ReadToEnd() } catch { '' }
         $status = [int] $answer.StatusCode
         $answer.Close()
         try { $said = ConvertFrom-Json $said } catch { $said = $null }
         [pscustomobject] @{ Status = $status; Answer = $said }
+    }
+
+    # Tries twice: thanks to idempotency_key, a secret whose link was lost on its
+    # way is found again rather than created twice.
+    function Send-Request([string] $Url, [string] $Authorization, [string] $Body) {
+        try {
+            $sent = Send-Once $Url $Authorization $Body
+            if ($sent.Answer -is [pscustomobject] -or ($sent.Status -ge 300 -and $sent.Status -lt 500)) { return $sent }
+        } catch { }
+        Start-Sleep -Seconds 1
+        Send-Once $Url $Authorization $Body
     }
 
     # In GF(256), modulo x^8 + x^4 + x^3 + x^2 + 1.
@@ -512,6 +523,7 @@ end {
         if ($secret -eq '' -and $files.Count -eq 0) { throw 'The secret comes from the pipeline: "text" | .\stash.ps1' }
 
         $urlKey = Get-RandomBytes 32
+        $fields += '"idempotency_key":' + (ConvertTo-JsonString (ConvertTo-Base64Url (Get-RandomBytes 16)))
         $fields += '"payload":' + (New-Payload $secret $files (Get-Setting 'STASHBIN_SECRET_PASS') $urlKey (Get-RandomBytes 16) (Get-RandomBytes 12))
         $body = '{' + ($fields -join ',') + '}'
         if ($Encrypt) {

@@ -473,7 +473,7 @@ final class Http
             : $overrides['payload'];
 
         $body = ['payload' => $payload];
-        foreach (['expire', 'burn', 'max_reads'] as $k) {
+        foreach (['expire', 'burn', 'max_reads', 'idempotency_key'] as $k) {
             if (array_key_exists($k, $overrides)) {
                 $body[$k] = $overrides[$k];
             }

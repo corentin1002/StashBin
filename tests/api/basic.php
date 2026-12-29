@@ -190,6 +190,56 @@ test('the client prints a working link, and never sends the key', function () us
     assert_eq("s3cret\n", $opened($payload, $urlKey, 'shared')[0]['text'], 'the text, to the byte');
 });
 
+test('a secret whose link was lost on its way is found again, not created twice', function () use ($client, $http, $base, $opened) {
+    // Stands in front of the instance: the first answer is lost, cut short, or
+    // replaced by the error page of a proxy; the next one is not.
+    $relay = <<<'PHP'
+        $server = stream_socket_server('tcp://127.0.0.1:0');
+        echo stream_socket_get_name($server, false), "\n";
+        $instead = ['lost' => '', 'cut' => "HTTP/1.1 201 Created\r\nContent-Length: 500\r\n\r\n{\"id\":", 'proxy' => "HTTP/1.1 504 Gateway Timeout\r\nContent-Length: 12\r\n\r\n<h1>504</h1>"][$argv[2]];
+        foreach ([true, false] as $lose) {
+            $from = stream_socket_accept($server, 30);
+            $request = '';
+            while (!preg_match('/\r\nContent-Length: (\d+)/i', $request, $m) || strlen(explode("\r\n\r\n", $request, 2)[1] ?? '') < $m[1]) {
+                $request .= fread($from, 65536);
+            }
+            $to = stream_socket_client('tcp://' . $argv[1]);
+            fwrite($to, preg_replace('/\r\nConnection: [^\r]*/i', '', $request, 1));
+            $answer = '';
+            while (!preg_match('/\{.*\}/s', $answer) && !feof($to)) {
+                $answer .= fread($to, 65536);
+            }
+            preg_match('/"id":"([^"]+)"/', $answer, $m);
+            echo $m[1], "\n";
+            fwrite($from, $lose ? $instead : $answer);
+            fclose($from);
+            fclose($to);
+        }
+        PHP;
+    $where = parse_url($base);
+    foreach (['lost', 'cut', 'proxy'] as $how) {
+        $process = proc_open([PHP_BINARY, '-r', $relay, '--', $where['host'] . ':' . ($where['port'] ?? 80), $how], [1 => ['pipe', 'w']], $pipes);
+        [$code, $printed] = $client([], 's3cret', ['STASHBIN_URL' => 'http://' . trim((string) fgets($pipes[1]))]);
+        // Before reading what the relay says of a second request it may never get.
+        proc_terminate($process);
+        $ids = [trim((string) fgets($pipes[1])), trim((string) fgets($pipes[1]))];
+        proc_close($process);
+        assert_eq(0, $code, "$how: $printed");
+        assert_eq($ids[0], $ids[1], "$how: one secret");
+        assert_eq(1, preg_match("/id=$ids[0]#([\w-]+)/", $printed, $m), $printed);
+        assert_eq('s3cret', $opened($http->get("/api.php?id=$ids[0]&v=3")->json()['payload'], $m[1])[0]['text'], "$how: and the link opens it");
+    }
+});
+
+test('the client does not insist when it is refused: a wrong password counts once', function () use ($client, $forgive, $user) {
+    $forgive();
+    assert_contains('Refused (HTTP 401)', $client([], 'x', ['STASHBIN_PASS' => 'wrong'])[1], 'refused');
+    $count = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE bucket = ?');
+    $count->execute([hash('sha256', "account:$user")]);
+    assert_eq(1, (int) $count->fetchColumn(), 'one failed sign-in');
+    $forgive();
+});
+
 test('the client can allow a number of reads', function () use ($client, $http) {
     [$code, $printed] = $client(['--reads=2'], 's3cret');
     assert_eq(0, $code, $printed);
@@ -252,7 +302,9 @@ test('the client can encrypt without sending, for curl to send', function () use
     $body = json_decode($request, true);
     assert_eq(0, $body['payload']['pwd'], 'no password: the reader must not be asked for one');
     assert_eq([true, '1h'], [$body['burn'], $body['expire']], 'the options');
-    assert_eq(201, $program($user, $pass, [], $body)->status, 'accepted as it is');
+    $answer = $program($user, $pass, [], $body);
+    assert_eq(201, $answer->status, 'accepted as it is');
+    assert_eq($answer->json(), $program($user, $pass, [], $body)->json(), 'and curl may send it again: still one secret');
     assert_eq('s3cret', $opened($body['payload'], $urlKey)[0]['text'], 'and the key opens it');
 });
 

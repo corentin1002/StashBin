@@ -467,6 +467,8 @@ return [
     'error.bad_field'          => 'valeur invalide pour le champ {field}',
     'error.bad_json'           => 'le corps n’est pas un objet JSON valide',
     'error.password_alone'     => 'password ne va qu’avec secret : un payload se chiffre avec son mot de passe avant l’envoi',
+    'error.key_with_secret'    => 'idempotency_key ne va qu’avec payload : un secret chiffré par le serveur ne peut pas être envoyé deux fois',
+    'error.key_reused'         => 'cet envoi a déjà servi, pour un autre secret ou pour un secret qui n’existe plus. Envoyez à nouveau pour en créer un autre',
     'error.nothing_to_store'   => 'envoyez secret ou payload',
     'error.incomplete_payload' => 'payload incomplet',
     'error.bad_payload'        => 'payload invalide',

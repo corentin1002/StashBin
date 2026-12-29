@@ -40,11 +40,13 @@ import ctypes.util
 import datetime
 import getpass
 import hashlib
+import http.client
 import json
 import os
 import re
 import shutil
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -179,7 +181,7 @@ class Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def send(url, authorization, body):
+def send_once(url, authorization, body):
     request = urllib.request.Request(url, json.dumps(body).encode(), {
         "Content-Type": "application/json",
         "Authorization": authorization,
@@ -189,13 +191,26 @@ def send(url, authorization, body):
             status, raw = answer.status, answer.read()
     except urllib.error.HTTPError as error:
         status, raw = error.code, error.read()
-    except OSError as error:
+    except (OSError, http.client.HTTPException) as error:
         raise Failure(f"Could not reach {url}: {getattr(error, 'reason', error)}") from None
     try:
         answer = json.loads(raw)
     except ValueError:
         answer = None
     return status, answer if isinstance(answer, dict) else {}
+
+
+def send(url, authorization, body):
+    """Tries twice: thanks to idempotency_key, a secret whose link was lost on
+    its way is found again rather than created twice."""
+    try:
+        status, answer = send_once(url, authorization, body)
+        if answer or 300 <= status < 500:
+            return status, answer
+    except Failure:
+        pass
+    time.sleep(1)
+    return send_once(url, authorization, body)
 
 
 # By version of QR code, starting at 1, at error correction level L: bytes of data,
@@ -370,6 +385,7 @@ def main(arguments):
 
     url_key = os.urandom(32)
     password = os.environ.get("STASHBIN_SECRET_PASS", "")
+    body["idempotency_key"] = base64url(os.urandom(16))
     body["payload"] = encrypt(text, files, password, url_key, os.urandom(16), os.urandom(12))
     if options.encrypt:
         print(json.dumps(body))

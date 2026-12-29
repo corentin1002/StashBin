@@ -111,7 +111,7 @@ function lifetime(string $when): array
 }
 
 // @return array{int,array} status, and the decoded answer
-function send(string $url, string $authorization, array $body): array
+function send_once(string $url, string $authorization, array $body): array
 {
     $stream = @fopen($url, 'r', false, stream_context_create(['http' => [
         'method' => 'POST',
@@ -131,6 +131,21 @@ function send(string $url, string $authorization, array $body): array
     preg_match('/^HTTP\/\S+ (\d+)/', (string) (stream_get_meta_data($stream)['wrapper_data'][0] ?? ''), $m);
     $answer = json_decode((string) stream_get_contents($stream), true);
     return [(int) ($m[1] ?? 0), is_array($answer) ? $answer : []];
+}
+
+// Tries twice: thanks to idempotency_key, a secret whose link was lost on its way
+// is found again rather than created twice.
+function send(string $url, string $authorization, array $body): array
+{
+    try {
+        [$status, $answer] = send_once($url, $authorization, $body);
+        if ($answer !== [] || ($status >= 300 && $status < 500)) {
+            return [$status, $answer];
+        }
+    } catch (RuntimeException) {
+    }
+    sleep(1);
+    return send_once($url, $authorization, $body);
 }
 
 // By version of QR code, starting at 1, at error correction level L: bytes of data,
@@ -351,6 +366,7 @@ function main(array $arguments): int
     }
 
     $urlKey = random_bytes(32);
+    $body['idempotency_key'] = base64url(random_bytes(16));
     $body['payload'] = encrypt($text, $files, (string) getenv('STASHBIN_SECRET_PASS'), $urlKey, random_bytes(16), random_bytes(12));
     if ($encryptOnly) {
         echo json_encode($body, JSON_THROW_ON_ERROR), "\n";

@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - On a slow network, sending a secret before the page had finished loading could load it again and lose the text. The button now waits until the page is ready.
+- When the connection dropped just after sending, the secret could exist without anyone having its link, and sending again created a second one. The page now tries again by itself, and sending again gives the link of the first. So do the three clients; other programs can with `idempotency_key`.
 
 ## [1.3.0] - 2026-12-28
 

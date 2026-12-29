@@ -79,7 +79,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 681 tests, a few minutes
+./tests/run.sh              # 698 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -89,12 +89,12 @@ The runner starts a fresh instance, plays the seven suites and tears everything 
 | Suite | Tests | Scope |
 |---|--:|---|
 | Unit | 168 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 145 | Business rules over HTTP: storage, authentication, validation, lifetimes, number of reads, deletion, error codes |
+| API | 153 | Business rules over HTTP: storage, authentication, validation, lifetimes, number of reads, deletion, error codes |
 | Security | 100 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
-| Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
+| Open instance | 27 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Company directory | 42 | Signing in from OpenLDAP and Active Directory (Samba), leaving, breakdowns, namesakes |
 | Single sign-on | 24 | Signing in through Keycloak and a scripted provider, tampering, leaving, breakdowns |
-| Browser | 176 | Real Chromium, then Firefox and WebKit, the engine of Safari: end-to-end cryptography, interface journeys, language served |
+| Browser | 184 | Real Chromium, then Firefox and WebKit, the engine of Safari: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
@@ -521,6 +521,7 @@ This is the simplest request a client in any language can produce. The clients w
 - The AES key is PBKDF2-SHA256 of `K` followed by the password if there is one, over `salt`, `iter` times, for 32 bytes. `pwd` is `1` when there is a password.
 - `ct` is the UTF-8 text encrypted with AES-256-GCM, its 16-byte tag at the end.
 - `expire` is one of the values above, or `custom` with `expires_at`, a Unix timestamp. `expire`, `burn` and `max_reads` may be left out. `password` does not go with a payload: it is refused.
+- `idempotency_key`, optional, makes the request safe to send again when its answer was lost: 22 to 64 characters of base64url, drawn at random for each secret (16 bytes are enough). The same key with the same payload gives the first answer again instead of creating a second secret. Keep it to yourself, like the deletion token, which is worked out from it. Our pages and the clients send one and try twice by themselves; as `--encrypt` writes one too, `curl --retry 3 --retry-all-errors` is safe with `secret.json`. It does not go with `secret`.
 - With `"v": 3`, which our own pages and the clients write, files can come along. What is encrypted is then four bytes for the length of a header, big-endian, the header, `{"text": "…", "files": [{"name": "report.pdf", "size": 1234}]}` in UTF-8 JSON, and the bytes of the files one after the other; without any, `files` is empty. `stashbin:3` is given to AES-GCM as additional data. The payload holds these six fields and no other, `iv` in exactly 16 characters and `salt` in 22. Secrets created before that may have `"v": 2`: one file at most, a header `{"text": "…", "name": "report.pdf"}` without `name` when there is none, and `stashbin:2`.
 - A program that reads asks for `api.php?id=ID&v=3`. Without it, a secret of that format answers `409` and is left untouched, so that a program unable to read it does not use it up.
 - The answer is a `201` with `id` and `delete_token`. The link is `view.php?id=ID#K`: **`K` never goes to the server**.
@@ -538,6 +539,7 @@ This is the simplest request a client in any language can produce. The clients w
 | 403 | `encryption_disabled` | `secret` was sent, and `server_encryption` is off |
 | 403 | `https_required` | The call was made over plain HTTP |
 | 404 | `not_found` | Reading only: this secret never existed, or is no longer there |
+| 409 | `key_reused` | This `idempotency_key` has already served with another content or number of reads, or for a secret no longer there |
 | 409 | `outdated_page` | Reading only: this secret has to be asked for with the `v` of its format, or a higher one |
 | 413 | `too_large` | Over `max_size`, or over 8 KiB with `secret` |
 | 415 | `json_expected` | `Content-Type: application/json` is missing |
