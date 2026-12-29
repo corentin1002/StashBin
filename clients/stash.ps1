@@ -442,7 +442,11 @@ namespace StashBin {
         $shapes = ' ', [string] [char] 0x2580, [string] [char] 0x2584, [string] [char] 0x2588
         for ($y = 0; $y -lt $size + 8; $y += 2) {
             $line = New-Object Text.StringBuilder
-            for ($x = 0; $x -lt $size + 8; $x++) { [void] $line.Append($shapes[$grid[$y, $x] + 2 * $grid[($y + 1), $x]]) }
+            for ($x = 0; $x -lt $size + 8; $x++) {
+                # Apart: PowerShell 5.1 cannot read a comma index inside a method call.
+                $shape = $grid[$y, $x] + 2 * $grid[($y + 1), $x]
+                [void] $line.Append($shapes[$shape])
+            }
             $line.ToString()
         }
     }

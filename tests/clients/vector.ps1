@@ -8,7 +8,7 @@ $root = Split-Path (Split-Path $PSScriptRoot)
 
 $problems = $null
 $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'clients/stash.ps1'), [ref] $null, [ref] $problems)
-if ($problems) { throw $problems[0].Message }
+if ($problems) { throw ($problems | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Message)" } | Out-String) }
 $isFunction = { param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }
 foreach ($function in $tree.FindAll($isFunction, $true)) { . ([scriptblock]::Create($function.Extent.Text)) }
 $Iterations = 600000

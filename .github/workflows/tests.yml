@@ -53,6 +53,7 @@ jobs:
         shell: powershell
         run: ./tests/clients/session.ps1
       - name: PowerShell 7
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: ./tests/clients/session.ps1
 
