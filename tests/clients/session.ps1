@@ -21,7 +21,8 @@ foreach ($field in 'v', 'iv', 'salt', 'iter', 'pwd', 'ct') {
 
 Assert-Equal 'same' (& (Join-Path $PSScriptRoot 'vector.ps1') -Qr) 'the QR code the other clients draw'
 
-# A server that accepts two requests and keeps what it was sent.
+# A server that accepts four requests, keeps what it was sent, and hangs up on the
+# third without an answer.
 $seen = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))
 $port = Get-Random -Minimum 20000 -Maximum 60000
 $listener = New-Object Net.HttpListener
@@ -29,10 +30,11 @@ $listener.Prefixes.Add("http://127.0.0.1:$port/")
 $listener.Start()
 $server = [powershell]::Create().AddScript({
     param($listener, $seen)
-    foreach ($turn in 1, 2) {
+    foreach ($turn in 1..4) {
         $context = $listener.GetContext()
         $reader = New-Object IO.StreamReader $context.Request.InputStream
         [void] $seen.Add(@{ Authorization = $context.Request.Headers['Authorization']; Body = $reader.ReadToEnd() })
+        if ($turn -eq 3) { $context.Response.Abort(); continue }
         $bytes = [Text.Encoding]::UTF8.GetBytes('{"id":"abcdefghijklmnop","delete_token":"t"}')
         $context.Response.StatusCode = 201
         $context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
@@ -67,6 +69,12 @@ try {
     Pop-Location
     $body = $seen[1].Body | ConvertFrom-Json
     Assert-Equal (& $sealed $body '{"text":"x","files":[{"name":"a.bin","size":2},{"name":"b.bin","size":3}]}' 5) $body.payload.ct.Length 'two files at once'
+
+    $link = 'x' | & $client
+    Assert-Equal $true ($link -cmatch 'id=abcdefghijklmnop#') 'a link, although the first answer was lost'
+    Assert-Equal 4 $seen.Count 'sent twice'
+    Assert-Equal $seen[2].Body $seen[3].Body 'and the very same request, which creates one secret'
+    Assert-Equal $true (($seen[3].Body | ConvertFrom-Json).idempotency_key -cmatch '^[\w-]{22}\z') 'with its key'
 
     $env:STASHBIN_URL = 'http://example.org'
     Assert-Equal '' ('x' | & $client) 'no link when it fails'

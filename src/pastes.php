@@ -4,7 +4,7 @@
 declare(strict_types=1);
 
 // Everything a request that creates a secret may hold.
-const CREATION_FIELDS = ['payload', 'secret', 'password', 'expire', 'expires_at', 'burn', 'max_reads'];
+const CREATION_FIELDS = ['payload', 'secret', 'password', 'expire', 'expires_at', 'burn', 'max_reads', 'idempotency_key'];
 
 // The first field of a request that means nothing to us, or null. Shortened: it
 // goes back in the answer.
@@ -104,10 +104,9 @@ function read_limit(bool $burn, mixed $reads): int|false|null
 // it may be read, null for no limit.
 //
 // @return array{string,string} its identifier, and the token that deletes it
-function create_paste(string $payload, ?int $reads, bool $password, ?int $expires, ?int $owner): array
+function create_paste(string $payload, ?int $reads, bool $password, ?int $expires, ?int $owner, ?string $key = null): array
 {
-    $id = random_token(12);
-    $deleteToken = random_token(18);
+    [$id, $deleteToken] = $key === null ? [random_token(12), random_token(18)] : names_from_key($key, $owner);
     db()->prepare(
         'INSERT INTO pastes (id, payload, burn, delete_hash, created, expires, owner_id, pwd, reads_left)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -123,6 +122,52 @@ function create_paste(string $payload, ?int $reads, bool $password, ?int $expire
         $reads === 1 ? null : $reads,
     ]);
     return [$id, $deleteToken];
+}
+
+// The identifier and the deletion token of the secret sent with this key. Worked
+// out rather than recorded, so there is nothing more to store, and hashed rather
+// than taken as they come: whoever could choose an identifier could put another
+// secret behind a link already handed out.
+//
+// @return array{string,string}
+function names_from_key(string $key, ?int $owner): array
+{
+    $name = static fn (string $what, int $bytes): string => rtrim(strtr(base64_encode(
+        substr(hash_hmac('sha256', "$what of " . ($owner ?? 'nobody'), $key, true), 0, $bytes)
+    ), '+/', '-_'), '=');
+    return [$name('identifier', 12), $name('deletion token', 18)];
+}
+
+function valid_idempotency_key(mixed $key): bool
+{
+    return is_string($key) && preg_match('/^[A-Za-z0-9_-]{22,64}$/D', $key) === 1;
+}
+
+// Creates a secret, or finds the one this very request already created: when the
+// answer was lost on its way, whoever sends again gets the link they never saw.
+// The insertion decides, not a check made before it: the first attempt may still
+// be running. Null when the key has served for something else, or for a secret no
+// longer there.
+//
+// @return array{id: string, delete_token: string, expires: ?int, max_reads: ?int}|null
+function create_once(?string $key, string $payload, ?int $reads, bool $password, ?int $expires, ?int $owner): ?array
+{
+    try {
+        [$id, $deleteToken] = atomically(static fn (): array => create_paste($payload, $reads, $password, $expires, $owner, $key));
+    } catch (PDOException $e) {
+        if ($key === null || !is_duplicate($e)) {
+            throw $e;
+        }
+        [$id, $deleteToken] = names_from_key($key, $owner);
+        $paste = find_paste($id);
+        if ($paste === null || $paste['gone'] !== null || $paste['payload'] !== $payload
+            || ($paste['expires'] !== null && $paste['expires'] < time())
+            || ($paste['burn'] ? 1 : $paste['reads_left']) !== $reads) {
+            return null;
+        }
+        $expires = $paste['expires'];
+    }
+    return ['id' => $id, 'delete_token' => $deleteToken, 'expires' => $expires, 'max_reads' => $reads];
 }
 
 // Claims a single-use secret for the request that is about to serve it, and

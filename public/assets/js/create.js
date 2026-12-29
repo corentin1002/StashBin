@@ -1,7 +1,7 @@
 // The creation page: encrypts, sends the ciphertext, shows the two links.
 import { nameReveal } from './common.js';
 import { MOST_FILES, contentLimit, requestSize, seal } from './content.js';
-import { canDecrypt } from './crypto.js';
+import { b64encode, canDecrypt } from './crypto.js';
 import { hide, setText, show } from './dom.js';
 import { humanBytes } from './files.js';
 import { t } from './i18n.js';
@@ -205,6 +205,43 @@ function drawCode(link) {
   )).join(''));
 }
 
+// What is being sent, kept until its links are shown. When the answer is lost, the
+// secret may well exist: sending the very same request gets its links, where
+// encrypting again would create another.
+let attempt = null;
+
+/** @param limits what goes with the payload in the request */
+async function prepare(limits) {
+  const password = document.getElementById('password').value;
+  const text = secret.value;
+  const files = [...chosen];
+  const asked = JSON.stringify([text, password, limits]);
+  if (attempt?.asked === asked && attempt.files.length === files.length
+    && files.every((file, rank) => file === attempt.files[rank])) return attempt;
+  attempt = null;
+  const content = { text, files: await readFiles() };
+  if (requestSize(content) > maxSize) throw new Error(tooLarge());
+  const { urlKey, payload } = await seal(content, password);
+  const key = b64encode(crypto.getRandomValues(new Uint8Array(16)));
+  attempt = { asked, files, urlKey, body: JSON.stringify({ idempotency_key: key, payload, ...limits }) };
+  return attempt;
+}
+
+async function send(body) {
+  const once = () => upload('api.php', {
+    'Content-Type': 'application/json',
+    'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content,
+  }, body, sent);
+  try {
+    return await once();
+  } catch (err) {
+    if (err.code !== 'network') throw err;
+    // Most often a line that drops for a moment.
+    await new Promise((resolve) => { setTimeout(resolve, 1500); });
+    return once();
+  }
+}
+
 createForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   hide('create-error');
@@ -234,20 +271,13 @@ createForm.addEventListener('submit', async (ev) => {
 
     if (!canDecrypt()) throw new Error(t('insecure_context'));
 
-    const content = { text: secret.value, files: await readFiles() };
-    if (requestSize(content) > maxSize) throw new Error(tooLarge());
-    const password = document.getElementById('password').value;
-    const { urlKey, payload } = await seal(content, password);
-
-    const data = await upload('api.php', {
-      'Content-Type': 'application/json',
-      'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content,
-    }, JSON.stringify({
-      payload,
+    const { urlKey, body } = await prepare({
       expire: expire.value,
       expires_at: expiresAt,
       max_reads: chosenReads(),
-    }), sent);
+    });
+    const data = await send(body);
+    attempt = null;
 
     const base = new URL('view.php', window.location.href);
     const link = base.href + '?id=' + data.id + '#' + urlKey;
@@ -264,6 +294,7 @@ createForm.addEventListener('submit', async (ev) => {
     // starts over from the top, and a screen reader says nothing.
     document.getElementById('created').focus();
   } catch (err) {
+    if (err.code === 'key_reused') attempt = null;
     const expired = err.code === 'unauthorized' || err.code === 'bad_csrf';
     setText('create-error', expired ? t('session_expired') : t('create_failed', { error: err.message }));
     show('create-error');

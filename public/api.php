@@ -153,6 +153,11 @@ if ($method === 'POST') {
         json_error(400, 'unknown_field', ['field' => $unknown, 'fields' => implode(', ', CREATION_FIELDS)]);
     }
 
+    $key = $body['idempotency_key'] ?? null;
+    if ($key !== null && !valid_idempotency_key($key)) {
+        json_error(400, 'bad_request', ['field' => 'idempotency_key'], 'bad_field');
+    }
+
     // A program may leave the encryption to us, where that is allowed. The key
     // is then handed back in the link, and forgotten with the text.
     $urlKey = null;
@@ -168,6 +173,11 @@ if ($method === 'POST') {
             if (!$valid) {
                 json_error(400, 'bad_request', ['field' => $field], 'bad_field');
             }
+        }
+        // Encrypted anew each time, under a key we forget: the link of the first
+        // attempt could not be given again.
+        if ($key !== null) {
+            json_error(400, 'bad_request', message: 'key_with_secret');
         }
         [$body['payload'], $urlKey] = encrypt_secret($body['secret'], $password);
     } elseif (isset($body['password'])) {
@@ -227,7 +237,10 @@ if ($method === 'POST') {
 
     run_purge('web');
 
-    [$id, $deleteToken] = create_paste(
+    // What it returns is what was understood, so that a program can check it is
+    // what it meant.
+    $created = create_once(
+        $key,
         $stored,
         reads: $reads,
         password: (bool) $payload['pwd'],
@@ -237,9 +250,10 @@ if ($method === 'POST') {
         // describes the content, not even a label.
         owner: $user === null ? null : (int) $user['id'],
     );
-    // What was understood, so that a program can check it is what it meant.
-    json_out(201, ['id' => $id, 'delete_token' => $deleteToken, 'expires' => $expires, 'max_reads' => $reads]
-        + ($urlKey === null ? [] : ['link' => base_url() . "view.php?id=$id#$urlKey"]));
+    if ($created === null) {
+        json_error(409, 'key_reused');
+    }
+    json_out(201, $created + ($urlKey === null ? [] : ['link' => base_url() . "view.php?id={$created['id']}#$urlKey"]));
 }
 
 json_error(405, 'method_not_allowed');

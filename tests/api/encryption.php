@@ -97,6 +97,14 @@ test('a password beside a payload is refused: it would protect nothing (400)', f
     });
 });
 
+test('a secret sent in the clear takes no idempotency key: its link could not be given twice (400)', function () use ($asking, $encrypting) {
+    $encrypting(static function (string $address) use ($asking): void {
+        $res = $asking($address, ['secret' => 'x', 'idempotency_key' => random_token(16)]);
+        assert_eq([400, 'bad_request'], [$res->status, $res->json()['code']], 'refused');
+        assert_contains('payload', $res->json()['error'], 'and why');
+    });
+});
+
 test('our own pages can never send a secret in the clear', function () use ($encrypting, $user, $pass) {
     $encrypting(static function (string $address) use ($user, $pass): void {
         $http = new Http($address);

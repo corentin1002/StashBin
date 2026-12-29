@@ -1,4 +1,5 @@
 // Creating, reading and deleting a secret, end to end.
+import { readFileSync } from 'node:fs';
 import {
   BASE,
   ENGINE,
@@ -252,14 +253,130 @@ await test('when the server cannot be reached, the text stays and can be sent ag
     [{ status: 401, contentType: 'application/json', body: '{"code":"unauthorized","error":"x"}' }, 'Copiez votre texte'],
     [{ status: 403, contentType: 'application/json', body: '{"code":"bad_csrf","error":"x"}' }, 'Copiez votre texte'],
   ]) {
-    await page.route('**/api.php', (route) => route.fulfill(answer), { times: 1 });
+    await page.route('**/api.php', (route) => route.fulfill(answer));
     await page.evaluate(() => { document.getElementById('create-error').textContent = ''; });
     await page.click('#submit-btn');
     await says(words);
+    await page.unroute('**/api.php');
   }
   assertEq('à ne pas perdre', await page.inputValue('#secret'), 'the text is still there');
   await page.click('#submit-btn');
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+});
+
+/** Lets requests through to the server, and loses the first answers it gives. */
+async function loseAnswers(p, count) {
+  const seen = [];
+  await p.route('**/api.php', async (route) => {
+    const answer = await route.fetch();
+    seen.push({ body: route.request().postDataJSON(), status: answer.status(), said: await answer.json() });
+    if (seen.length <= count) await route.abort();
+    else await route.fulfill({ response: answer });
+  });
+  return seen;
+}
+
+await test('a secret whose link was lost on its way is found again, not created twice', async () => {
+  for (const [lost, files] of [[1, []], [2, []], [2, [{ name: 'a.bin', mimeType: '', buffer: Buffer.from([1, 2, 3]) }]]]) {
+    const p = await context.newPage();
+    const seen = await loseAnswers(p, lost);
+    await p.goto(`${BASE}/index.php`);
+    await p.fill('#secret', `lost ${lost}`);
+    await p.setInputFiles('#file', files);
+    await p.selectOption('#reads', '1');
+    await p.click('#submit-btn');
+    if (lost === 2) {
+      // The page tried again by itself; now the person does.
+      await p.waitForSelector('#create-error:not(.hidden)');
+      await p.click('#submit-btn');
+    }
+    await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+    assertEq(lost + 1, seen.length, 'requests sent');
+    assertEq(1, new Set(seen.map(({ said }) => said.id)).size, 'one secret');
+    assertEq(1, new Set(seen.map(({ body }) => JSON.stringify(body))).size, 'the very same request');
+    const link = await p.inputValue('#share-link');
+    assertEq(`lost ${lost}`, await readSecret(context, link, { confirmBurn: true }), 'and the link opens it');
+    await p.close();
+  }
+});
+
+await test('what was changed after a lost answer is another secret, and so is the next one', async () => {
+  const p = await context.newPage();
+  const seen = await loseAnswers(p, 2);
+  await p.goto(`${BASE}/index.php`);
+  await p.fill('#secret', 'first words');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#create-error:not(.hidden)');
+  await p.selectOption('#reads', '1');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  assertEq(1, seen[2].said.max_reads, 'the limit asked for in the end');
+  assertTrue(seen[2].said.id !== seen[0].said.id, 'not the first one, which had none');
+  await p.click('#new-paste');
+  await p.fill('#secret', 'first words');
+  await p.selectOption('#reads', '1');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  assertTrue(seen[3].said.id !== seen[2].said.id, 'the same words again are a new secret');
+  await p.close();
+});
+
+await test('a password or a file changed after a lost answer goes with what is sent next', async () => {
+  const file = (byte) => ({ name: 'a.bin', mimeType: '', buffer: Buffer.from([byte]) });
+  const p = await context.newPage();
+  const seen = await loseAnswers(p, 4);
+  await p.goto(`${BASE}/index.php`);
+  await p.fill('#secret', 'same words');
+  await p.setInputFiles('#file', file(1));
+  const fails = async () => {
+    await p.evaluate(() => document.getElementById('create-error').classList.add('hidden'));
+    await p.click('#submit-btn');
+    await p.waitForSelector('#create-error:not(.hidden)');
+  };
+  await fails();
+  await p.fill('#password', 'added since');
+  await fails();
+  // Same name, same size: only its content tells it from the first.
+  await p.click('.file-remove');
+  await p.setInputFiles('#file', file(2));
+  await p.click('#submit-btn');
+  await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  assertEq('0,0,1,1,1', seen.map(({ body }) => body.payload.pwd).join(), 'the password');
+  assertEq(3, new Set(seen.map(({ said }) => said.id)).size, 'a secret for each content');
+
+  const reader = await context.newPage();
+  await reader.goto(await p.inputValue('#share-link'));
+  await reader.fill('#paste-password', 'added since');
+  await reader.click('#password-form button[type="submit"]');
+  await reader.waitForSelector('#content:not(.hidden)');
+  const [saved] = await Promise.all([reader.waitForEvent('download'), reader.click('.file-save')]);
+  assertEq('02', readFileSync(await saved.path()).toString('hex'), 'the file');
+  await reader.close();
+  await p.close();
+});
+
+await test('sending again a secret deleted in the meantime says so, then creates another', async () => {
+  const p = await context.newPage();
+  const seen = await loseAnswers(p, 2);
+  await p.goto(`${BASE}/index.php`);
+  await p.fill('#secret', 'deleted meanwhile');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#create-error:not(.hidden)');
+  const { id, delete_token: deletion } = seen[0].said;
+  const other = await context.newPage();
+  await other.goto(`${BASE}/delete.php?id=${id}#${deletion}`);
+  await other.click('#delete-btn');
+  await other.waitForSelector('#delete-outcome');
+  await other.close();
+  await p.click('#submit-btn');
+  // Its words, whatever their language: WebKit does not pass it on to route.fetch().
+  await p.waitForFunction(() => !document.getElementById('submit-btn').disabled);
+  assertEq('409 key_reused', `${seen[2]?.status} ${seen[2]?.said.code}`, 'refused');
+  assertTrue((await p.textContent('#create-error')).includes(seen[2].said.error), 'and the page says why');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  assertEq('deleted meanwhile', await readSecret(context, await p.inputValue('#share-link')), 'a new one');
+  await p.close();
 });
 
 await test('on a slow network, sending before the page is ready does not lose the text', async () => {

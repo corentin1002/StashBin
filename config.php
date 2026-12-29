@@ -9,6 +9,7 @@
 //   STASHBIN_AUTH    "0", "false", "off" or "no" disable authentication;
 //                    any other value requires it
 //   STASHBIN_LOCALE  fallback language
+//   STASHBIN_MAX_SIZE      size limit, spelled as in "max_size" below
 //   STASHBIN_TRUST_PROXY   same spelling as STASHBIN_AUTH
 //   STASHBIN_MAIL_FROM     sender of the invitations
 //   STASHBIN_SERVER_ENCRYPTION   "1", "true", "on" or "yes" allow it

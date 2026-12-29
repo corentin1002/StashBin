@@ -44,6 +44,13 @@ test('an anonymous visitor can create a secret (201)', function () use ($http, $
     assert_matches('/^[A-Za-z0-9_-]{16}$/', $res->json()['id'], 'identifier returned');
 });
 
+test('sending the same creation again gives the same secret, without an account either', function () use ($http, $token) {
+    $request = ['idempotency_key' => random_token(16), 'burn' => true];
+    $first = $http->createSecret($request, $token);
+    assert_eq(201, $first->status, $first->body);
+    assert_eq($first->json(), $http->createSecret($request, $token)->json(), 'one secret');
+});
+
 test('the CSRF token is still required (403)', function () use ($http) {
     // CSRF does not protect authentication but the visitor's browser: it has
     // no reason to fall away with the accounts.
