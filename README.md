@@ -140,7 +140,7 @@ One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the defa
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 699 tests, a few minutes
+./tests/run.sh              # 700 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```

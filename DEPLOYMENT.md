@@ -1,5 +1,7 @@
 # Deploying StashBin
 
+***English** · [Français](DEPLOYMENT.fr.md)*
+
 From an empty server to a working instance, then how to update it, back it up and bring it back. The commands are for **Debian or Ubuntu**, typed as `root`; [other systems](#other-systems) and [shared hosting](#shared-hosting) follow. Replace `stash.example.com` with your own name throughout.
 
 What each setting does is in [docs/ADMINISTRATION.md](docs/ADMINISTRATION.md#configuration); this file only says what to do, in order.

@@ -31,7 +31,7 @@ function headings(string $file): array
     return $headings;
 }
 
-$pairs = ['README', 'docs/ADMINISTRATION', 'docs/API', 'docs/STRUCTURE'];
+$pairs = ['README', 'DEPLOYMENT', 'docs/ADMINISTRATION', 'docs/API', 'docs/STRUCTURE'];
 
 test('each document in two languages exists in both, and points at the other', function () use ($pairs) {
     foreach (glob(ROOT . '/docs/*.md') as $file) {
@@ -56,6 +56,19 @@ test('both languages have the same section structure', function () use ($pairs) 
             . "(level:emoji, in order — a section was added, removed or moved on one side only)"
         );
     }
+});
+
+test('both languages give the same commands', function () use ($pairs) {
+    // Without the comments, nor what is between < and >: both are translated.
+    $commands = static function (string $file): array {
+        preg_match_all('/^ *```(?:bash|sh|cron|ini|apache|nginx|powershell|sql|php)\n(.*?)^ *```/ms', (string) file_get_contents($file), $m);
+        $lines = explode("\n", (string) preg_replace(['~(^|\s)(#|//).*$~m', '/<[^>\n]*>/', '/"[^"\n]*"/'], ['', '<>', '""'], implode('', $m[1])));
+        return array_values(array_filter(array_map('trim', $lines)));
+    };
+    foreach ($pairs as $name) {
+        assert_eq($commands(ROOT . "/$name.md"), $commands(ROOT . "/$name.fr.md"), "$name.md and $name.fr.md");
+    }
+    assert_true(count($commands(ROOT . '/DEPLOYMENT.md')) > 50, 'commands were actually found');
 });
 
 test('every link between the documents leads somewhere', function () {

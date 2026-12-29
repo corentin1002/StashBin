@@ -89,7 +89,7 @@ php -S localhost:8080 -t public     # serveur de développement
 
 | Pour… | Lire |
 |---|---|
-| installer, mettre à jour, sauvegarder et restaurer | [DEPLOYMENT.md](DEPLOYMENT.md) (en anglais) |
+| installer, mettre à jour, sauvegarder et restaurer | [DEPLOYMENT.fr.md](DEPLOYMENT.fr.md) |
 | gérer les utilisateurs, changer un réglage, relier une base de données, un annuaire d'entreprise ou la connexion unique | [docs/ADMINISTRATION.fr.md](docs/ADMINISTRATION.fr.md) |
 | créer des secrets depuis un script ou un terminal | [docs/API.fr.md](docs/API.fr.md) |
 | se repérer dans le code | [docs/STRUCTURE.fr.md](docs/STRUCTURE.fr.md) |
@@ -99,7 +99,7 @@ php -S localhost:8080 -t public     # serveur de développement
 
 ## 📦 Déploiement en production
 
-**[DEPLOYMENT.md](DEPLOYMENT.md) (en anglais) donne la procédure pas à pas** : installer sur un serveur, avec Apache ou nginx, mettre à jour, sauvegarder, restaurer.
+**[DEPLOYMENT.fr.md](DEPLOYMENT.fr.md) donne la procédure pas à pas** : installer sur un serveur, avec Apache ou nginx, mettre à jour, sauvegarder, restaurer.
 
 > **⚠️ Deux règles impératives**
 > 1. Le document root doit pointer sur **`public/`**, jamais sur la racine du projet (sinon `config.php` et la base SQLite seraient exposés).
@@ -140,7 +140,7 @@ Un détail à connaître en montant depuis PHP 8.3 : à partir de 8.4, le coût 
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 699 tests, quelques minutes
+./tests/run.sh              # 700 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```

@@ -2,7 +2,7 @@
 
 *[English](ADMINISTRATION.md) · **Français*** · [← README](../README.fr.md)
 
-Pour qui installe une instance et s'en occupe : ses utilisateurs, ses réglages, ses liaisons avec une base de données, un annuaire d'entreprise ou une page de connexion. Installer, mettre à jour et sauvegarder sont dans [DEPLOYMENT.md](../DEPLOYMENT.md) (en anglais).
+Pour qui installe une instance et s'en occupe : ses utilisateurs, ses réglages, ses liaisons avec une base de données, un annuaire d'entreprise ou une page de connexion. Installer, mettre à jour et sauvegarder sont dans [DEPLOYMENT.fr.md](../DEPLOYMENT.fr.md).
 
 ## Gestion des utilisateurs
 

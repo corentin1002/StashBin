@@ -1,0 +1,253 @@
+# Déployer StashBin
+
+*[English](DEPLOYMENT.md) · **Français***
+
+D'un serveur vide à une instance qui fonctionne, puis comment la mettre à jour, la sauvegarder et la rétablir. Les commandes sont pour **Debian ou Ubuntu**, tapées en `root` ; [les autres systèmes](#autres-systèmes) et [l'hébergement mutualisé](#hébergement-mutualisé) viennent ensuite. Remplacez partout `stash.example.com` par votre propre nom.
+
+Ce que fait chaque réglage est dans [docs/ADMINISTRATION.fr.md](docs/ADMINISTRATION.fr.md#configuration) ; ce fichier dit seulement quoi faire, dans l'ordre.
+
+## Avant de commencer
+
+- Un nom de domaine qui pointe déjà vers le serveur.
+- Les ports 80 et 443 ouverts. HTTPS n'est pas facultatif : sans lui, les navigateurs refusent de chiffrer et StashBin ne fait rien du tout.
+- PHP 8.3 ou plus récent (Debian 13, Ubuntu 24.04). 8.1 est testé aussi, et 8.2 devrait fonctionner.
+
+## Installer
+
+### 1. Les paquets
+
+Avec Apache :
+
+```bash
+apt install git sqlite3 apache2 libapache2-mod-php php-cli php-sqlite3 certbot python3-certbot-apache
+```
+
+Avec nginx :
+
+```bash
+apt install git sqlite3 nginx php-fpm php-cli php-sqlite3 certbot python3-certbot-nginx
+```
+
+### 2. Le code
+
+```bash
+git clone https://github.com/corentin1002/StashBin.git /var/www/StashBin
+cd /var/www/StashBin
+chown root:www-data . && chmod 750 .
+chown www-data:www-data data && chmod 750 data
+```
+
+Le serveur web peut lire le code mais pas le modifier ; `data/` est le seul endroit où il écrit.
+
+### 3. Les réglages
+
+Les valeurs par défaut conviennent à un serveur que les visiteurs atteignent directement. Modifiez `config.php` si :
+
+- **un proxy inverse est placé devant** : mettez `trust_proxy` à `true` ;
+- **vous voulez MariaDB, MySQL ou PostgreSQL** : installez `php-mysql` ou `php-pgsql`, créez la base, puis remplissez `db` (voir [Base de données](docs/ADMINISTRATION.fr.md#base-de-données)) ;
+- **votre entreprise a un Active Directory ou un serveur LDAP** : installez `php-ldap`, remplissez `ldap` (voir [Annuaire d'entreprise](docs/ADMINISTRATION.fr.md#annuaire-dentreprise)), puis lancez `php bin/directory.php`. `config.php` contient alors un mot de passe : `chown root:www-data config.php && chmod 640 config.php` ;
+- **votre entreprise a sa propre page de connexion** (Microsoft Entra ID, Google Workspace, Okta, Keycloak) : installez `php-curl`, remplissez `sso` (voir [Connexion unique](docs/ADMINISTRATION.fr.md#connexion-unique)), puis lancez `php bin/sso.php`. Protégez `config.php` de la même façon ;
+- **vous voulez envoyer les invitations par email** : renseignez `mail_from`.
+
+Enregistrez ensuite ce changement, sur le serveur seulement, pour que les mises à jour fusionnent avec lui au lieu de s'arrêter dessus :
+
+```bash
+git -c user.name=server -c user.email=root@localhost commit -m "Réglages locaux" config.php
+```
+
+> Ne poussez jamais depuis cette copie : `config.php` peut contenir un mot de passe de base de données.
+
+### 4. Le premier compte
+
+```bash
+runuser -u www-data -- php bin/user.php add alice
+```
+
+Il est administrateur. La base est créée au même moment, d'où l'identité `www-data` : créée par `root`, le serveur web ne pourrait pas y écrire.
+
+### 5. Le serveur web
+
+**Apache** — dans `/etc/apache2/sites-available/stashbin.conf` :
+
+```apache
+<VirtualHost *:80>
+    ServerName stash.example.com
+    DocumentRoot /var/www/StashBin/public
+    <Directory /var/www/StashBin/public>
+        AllowOverride None
+        Require all granted
+    </Directory>
+    # Le navigateur demande avant de réutiliser un script : après une mise à
+    # jour, une page ne doit pas tourner avec celui d'hier.
+    <Location /assets/>
+        Header set Cache-Control "no-cache"
+    </Location>
+</VirtualHost>
+```
+
+```bash
+a2enmod headers
+a2ensite stashbin
+apache2ctl configtest && systemctl reload apache2
+certbot --apache -d stash.example.com
+```
+
+**nginx** — dans `/etc/nginx/sites-available/stashbin` :
+
+```nginx
+server {
+    listen 80;
+    server_name stash.example.com;
+    root /var/www/StashBin/public;
+    index index.php;
+
+    # Au-dessus de max_size, sinon nginx rejette de lui-même les gros secrets :
+    # sa propre limite est de 1 Mio.
+    client_max_body_size 16m;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # Le navigateur demande avant de réutiliser un script : après une mise à
+    # jour, une page ne doit pas tourner avec celui d'hier.
+    location /assets/ {
+        add_header Cache-Control "no-cache";
+    }
+
+    location ~ \.php$ {
+        # Gardez cette ligne en premier : sans elle, une adresse comme
+        # /inexistant/x.php peut faire exécuter un autre fichier.
+        try_files $uri =404;
+        include fastcgi_params;
+        fastcgi_pass unix:/run/php/php-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    }
+}
+```
+
+```bash
+ln -s /etc/nginx/sites-available/stashbin /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
+certbot --nginx -d stash.example.com
+```
+
+Dans les deux cas, certbot obtient le certificat, ajoute la moitié HTTPS de la configuration, puis le renouvelle de lui-même.
+
+StashBin ne reçoit jamais de fichiers par la voie habituelle : les fichiers joints arrivent chiffrés, dans la requête qui crée le secret. PHP peut donc refuser tous les autres, qu'un inconnu lui ferait sinon écrire dans un dossier temporaire, à moins qu'un autre site de ce serveur n'en ait besoin. Il doit aussi accepter des requêtes aussi grandes que `max_size`, sinon c'est sa propre limite qui s'applique. Dans `php.ini` :
+
+```ini
+file_uploads = Off
+post_max_size = 16M
+```
+
+### 6. La purge
+
+Dans `/etc/cron.d/stashbin` :
+
+```cron
+*/15 * * * *  www-data  php /var/www/StashBin/bin/purge.php >/dev/null
+```
+
+### 7. Vérifier
+
+- Connectez-vous sur `https://stash.example.com`, puis ouvrez **Administration → État** : la page contrôle HTTPS, le document root, la base, le proxy et la purge, et dit quoi corriger. La purge est signalée comme absente tant qu'elle n'a pas tourné une fois, dans le quart d'heure.
+- Créez un secret et ouvrez son lien dans une fenêtre privée.
+- Assurez-vous que rien n'est servi en dehors de `public/`. Les deux adresses doivent répondre `404` :
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://stash.example.com/config.php
+curl -s -o /dev/null -w '%{http_code}\n' https://stash.example.com/data/stashbin.sqlite
+```
+
+## Sauvegarder
+
+Avec SQLite, ne copiez pas le fichier pendant que le site tourne : des écritures récentes peuvent se trouver dans un second fichier, à côté. Dans `/usr/local/sbin/stashbin-backup` :
+
+```sh
+#!/bin/sh
+# Garde une copie par jour, pendant sept jours.
+set -eu
+umask 077
+dir=/var/backups/stashbin
+file="$dir/stashbin-$(date +%F-%H%M%S).sqlite"
+sqlite3 /var/www/StashBin/data/stashbin.sqlite ".backup '$file'"
+[ "$(sqlite3 "$file" 'PRAGMA integrity_check')" = ok ]
+find "$dir" -name 'stashbin-*.sqlite' -mtime +7 -delete
+```
+
+```bash
+chmod 755 /usr/local/sbin/stashbin-backup
+install -d -o www-data -g www-data -m 700 /var/backups/stashbin
+echo '30 3 * * *  www-data  /usr/local/sbin/stashbin-backup' >> /etc/cron.d/stashbin
+runuser -u www-data -- /usr/local/sbin/stashbin-backup
+```
+
+Avec MariaDB ou MySQL, `mysqldump --single-transaction stashbin` fait la même chose ; avec PostgreSQL, `pg_dump stashbin`. Gardez aussi une copie de `config.php`, et envoyez les sauvegardes sur une autre machine : sur celle-ci, elles ne survivent pas à sa perte.
+
+> **Une sauvegarde se souvient de ce que le site a oublié.** Elle contient encore le chiffré des secrets lus, supprimés ou expirés depuis. Personne ne peut le déchiffrer sans le lien, mais c'est une raison de garder les sauvegardes quelques jours, pas des années.
+
+## Mettre à jour
+
+Lisez d'abord le [changelog](CHANGELOG.md) (en anglais), puis :
+
+```bash
+cd /var/www/StashBin
+runuser -u www-data -- /usr/local/sbin/stashbin-backup
+git rev-parse HEAD                                  # à noter : c'est le retour possible
+git fetch
+git -c user.name=server -c user.email=root@localhost merge --no-edit origin/main
+runuser -u www-data -- php bin/user.php list        # met la base à jour si besoin
+```
+
+Si la fusion signale un conflit dans `config.php`, le site est arrêté tant qu'il n'est pas réglé : `git merge --abort` remet aussitôt la version précédente.
+
+Si PHP est réglé avec `opcache.validate_timestamps=0`, rechargez aussi Apache ou PHP-FPM. Terminez par **Administration → État**.
+
+### Revenir en arrière
+
+```bash
+git reset --hard <le commit noté plus haut>
+```
+
+Toute modification de `config.php` qui n'était pas enregistrée par un commit est perdue. Si la mise à jour avait changé la base, restaurez aussi la sauvegarde faite juste avant.
+
+## Restaurer
+
+Arrêtez le serveur web (`apache2` ou `nginx`) le temps de l'opération :
+
+```bash
+systemctl stop apache2 cron
+cd /var/www/StashBin/data
+rm -f stashbin.sqlite-wal stashbin.sqlite-shm
+install -o www-data -g www-data -m 640 /var/backups/stashbin/<fichier>.sqlite stashbin.sqlite
+runuser -u www-data -- php ../bin/user.php list
+systemctl start apache2 cron
+```
+
+Sur un nouveau serveur, installez jusqu'à l'étape 3, restaurez, puis reprenez à l'étape 5.
+
+> **Restaurer annule aussi ce qui s'est passé depuis la sauvegarde.** Un secret à usage unique déjà lu peut l'être de nouveau, un nombre de lectures repart d'où il en était, un secret supprimé est de retour, tout comme les comptes désactivés, les tokens révoqués et les anciens mots de passe. Restaurez la sauvegarde la plus récente, et désactivez à nouveau ce qui doit l'être. Les secrets expirés restent illisibles.
+
+## Autres systèmes
+
+- **Fedora, RHEL et apparentés** : l'utilisateur est `apache` et non `www-data`, les paquets sont `httpd php-fpm php-cli php-pdo`, et il faut dire à SELinux que `data/` est accessible en écriture :
+
+  ```bash
+  semanage fcontext -a -t httpd_sys_rw_content_t '/var/www/StashBin/data(/.*)?'
+  restorecon -R /var/www/StashBin/data
+  ```
+
+- **Apache avec PHP-FPM** : ajoutez `CGIPassAuth On` au bloc `<Directory>`, sinon l'API ne voit jamais ses tokens.
+- **Conteneurs** : ceux de `containers/` sont un banc d'essai, pas une image de production.
+
+## Hébergement mutualisé
+
+Il faut un accès SSH, PHP 8.3 ou plus récent avec `pdo_sqlite`, et un site dont on peut choisir le document root. Tout tourne alors sous votre propre utilisateur :
+
+1. `git clone https://github.com/corentin1002/StashBin.git` dans votre dossier personnel, ou là où l'hébergeur range ses sites.
+2. Dans le panneau de l'hébergeur, faites pointer le site sur le dossier `public/` **à l'intérieur** du clone, et activez HTTPS. Si le document root ne peut pas être `public/`, choisissez un autre hébergeur.
+3. `php bin/user.php add alice`. Vérifiez avec `php -v` que la ligne de commande utilise le même PHP que le site.
+4. Ajoutez à `crontab -e` la ligne que donne **Administration → État**.
+
+Mettre à jour et sauvegarder se font comme plus haut, sans `runuser` et avec vos propres chemins.
