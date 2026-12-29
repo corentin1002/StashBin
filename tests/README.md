@@ -23,17 +23,17 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 
 ## What is covered
 
-**658 tests** across seven suites, played against SQLite, MariaDB, MySQL and PostgreSQL.
+**681 tests** across seven suites, played against SQLite, MariaDB, MySQL and PostgreSQL.
 
 | Suite | Tests | Scope |
 |---|--:|---|
 | `unit.test.php` | 168 | Functions in `src/` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the verdicts of the health page, the expiry instants a creator may choose, language negotiation and dictionaries |
-| `api.test.php` | 138 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, number of reads and the readers it is promised to, deletion links, ownership, creation by a program with a token or a password, the access log and the headstones left behind, managing accounts and the health page, refused methods, error codes and the language of the response |
+| `api.test.php` | 145 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, number of reads and the readers it is promised to, deletion links, ownership, creation by a program with a token or a password, the access log and the headstones left behind, managing accounts and the health page, refused methods, error codes and the language of the response |
 | `security.test.php` | 100 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, the administration closed to everyone else, invitations that work once, API tokens that open nothing but creation, injection, and the fact that choosing a language opens nothing |
 | `noauth.test.php` | 26 | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
 | `directory.test.php` | 42 | Signing in with a company directory, played twice, against OpenLDAP and against Samba as an Active Directory: accounts opened at the first sign-in, groups, namesakes, failures counted per person, what happens to sessions and tokens when somebody leaves, a directory that is down or badly set up, connections that are not encrypted, and what real directories hold: names with commas and accents, homonyms, people moved, renamed or created again, simultaneous sign-ins, a clock set back, a server that never answers |
 | `sso.test.php` | 24 | Signing in through an OpenID Connect provider, played against Keycloak: the round trip and what may be tampered with on the way, codes stolen or used twice, namesakes, what happens to sessions and tokens when somebody is disabled or leaves a group, renewals asked for by twenty requests at once, a provider that is down, badly set up or not the right one |
-| `browser.test.mjs` | 160 | Real browser: end-to-end cryptography, complete interface journeys, an attached file and what a hostile one could do to its reader, the QR code of a link read back from a screenshot, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the light and dark themes, the menus of the top bar, the layout on a phone-sized screen, an invitation followed to the end, and what a visitor without JavaScript is told |
+| `browser.test.mjs` | 176 | Real browser: end-to-end cryptography, complete interface journeys, an attached file and what a hostile one could do to its reader, the QR code of a link read back from a screenshot, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the interface served in the browser's language, the light and dark themes, the menus of the top bar, the layout on a phone-sized screen, an invitation followed to the end, what a visitor without JavaScript is told, and what `clients/stash.py` and `clients/stash.ps1` send, opened in the browser |
 
 Each suite is a short file that sets the scene, then loads the files of the directory of the same name — `tests/api/reading.php`, `tests/browser/phone.mjs` — one subject each. They share its variables and its instance, and run in the order it lists them: a new file has to be added there.
 
@@ -58,6 +58,8 @@ The language is **set explicitly on both sides**: the Chromium context through `
 To test the fallback itself, build a silent client: `new Http($base, language: null)` sends no language header at all. Tests that check a translation additionally open their own Chromium context, without a session, otherwise `login.php` would redirect to the creation page.
 
 ## On GitHub
+
+A job on Windows plays `tests/clients/session.ps1` under Windows PowerShell 5.1 and PowerShell 7: the first encrypts through Windows itself, which nothing on Linux can show.
 
 `.github/workflows/tests.yml` plays these suites on every pull request — SQLite, MariaDB, MySQL, PostgreSQL, nginx, and PHP 8.1, 8.3 and 8.6 — along with the test bench's own journey (`containers/stashbin.sh test`) on SQLite, MariaDB and PostgreSQL, which the runner does not cover.
 

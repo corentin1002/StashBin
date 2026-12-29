@@ -36,7 +36,9 @@ function basic_challenge(): void
 // JavaScript; the "error" beside it is translated, hence meant for display and
 // nothing else. Comparing the message would make the client depend on the
 // visitor's language.
-function json_error(int $status, string $code): never
+//
+// $message picks a more precise sentence than the code has of its own.
+function json_error(int $status, string $code, array $vars = [], ?string $message = null): never
 {
-    json_out($status, ['error' => t('error.' . $code), 'code' => $code]);
+    json_out($status, ['error' => t('error.' . ($message ?? $code), $vars), 'code' => $code]);
 }

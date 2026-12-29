@@ -87,6 +87,16 @@ test('what cannot be encrypted without a trace, or at all, is refused', function
     db()->exec('DELETE FROM login_attempts');
 });
 
+test('a password beside a payload is refused: it would protect nothing (400)', function () use ($asking, $encrypting, $base) {
+    $payload = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'C'];
+    $res = $asking($base, ['payload' => $payload, 'password' => 'shared']);
+    assert_eq([400, 'bad_request'], [$res->status, $res->json()['code']], 'refused');
+    assert_contains('secret', $res->json()['error'], 'and why');
+    $encrypting(static function (string $address) use ($asking, $payload): void {
+        assert_eq(400, $asking($address, ['payload' => $payload, 'secret' => 'x'])->status, 'nor both contents at once');
+    });
+});
+
 test('our own pages can never send a secret in the clear', function () use ($encrypting, $user, $pass) {
     $encrypting(static function (string $address) use ($user, $pass): void {
         $http = new Http($address);

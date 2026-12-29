@@ -26,7 +26,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB, MySQL or PostgreSQL when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — plain CSS, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **Installable** — a phone adds it to its home screen like an application, from the browser's menu or the button StashBin shows when the browser allows one. Nothing is kept on the device: it still needs the network.
-- **An API** — a script creates secrets with a token, which each user creates, limits in time and revokes. It encrypts on its own side, with the small client supplied, or leaves that to the server if you allow it.
+- **An API** — a script creates secrets with a token, which each user creates, limits in time and revokes. It encrypts on its own side, with a small client supplied for Python, PowerShell or PHP, or leaves that to the server if you allow it.
 - **An inventory for each creator** — every secret you made, named by the identifier its link carries, with its state (never read, read *n* times, destroyed after reading, deleted, expired), the log of accesses it received, a delete button while it still lives, and one button to clear every finished entry at once. Dates are shown in your own timezone. Secrets are never readable from that page: their key never left the browser that made them.
 - **An administration** — create users and hand them a single-use link, by email if you like, disable or delete accounts, name administrators; a health page checks the installation and says what to fix, cron job included. Administrators see how many secrets an account has, never which ones or who read them.
 
@@ -79,7 +79,7 @@ DB=mariadb ./containers/stashbin.sh up # against a MariaDB server, started besid
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 658 tests, a few minutes
+./tests/run.sh              # 681 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```
@@ -89,12 +89,12 @@ The runner starts a fresh instance, plays the seven suites and tears everything 
 | Suite | Tests | Scope |
 |---|--:|---|
 | Unit | 168 | Functions in `src/`: escaping, configuration, environment overrides, choice of engine, schema, purging, CSRF, language |
-| API | 138 | Business rules over HTTP: storage, authentication, validation, lifetimes, number of reads, deletion, error codes |
+| API | 145 | Business rules over HTTP: storage, authentication, validation, lifetimes, number of reads, deletion, error codes |
 | Security | 100 | Nothing outside `public/`, headers, session fixation, hashed storage, injection, language selection |
 | Open instance | 26 | A second container without authentication: free creation, CSRF still required, guarantees unchanged |
 | Company directory | 42 | Signing in from OpenLDAP and Active Directory (Samba), leaving, breakdowns, namesakes |
 | Single sign-on | 24 | Signing in through Keycloak and a scripted provider, tampering, leaving, breakdowns |
-| Browser | 160 | Real Chromium, then Firefox and WebKit, the engine of Safari: end-to-end cryptography, interface journeys, language served |
+| Browser | 176 | Real Chromium, then Firefox and WebKit, the engine of Safari: end-to-end cryptography, interface journeys, language served |
 
 The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
@@ -346,7 +346,7 @@ At the provider, declare StashBin as a **web application** with the return addre
 - **This relies on offline access** (`offline_access`), requested when the provider lists it. Without it, or with `'offline' => false`, people may have to sign in again every day, and an API token stops a day after its owner's last sign-in.
 - **`issuer` has to be your company's own address.** One shared by all, such as Entra ID's `common`, is refused: it would let anybody in.
 - **Keep an administrator created here**: they get in when the provider is down.
-- **Existing accounts are not taken over.** Whoever has the same name as an account already here gets a new one, with a mark after the name. Programs use an [API token](#from-a-script), not a password.
+- **Existing accounts are not taken over.** Whoever has the same name as an account already here gets a new one, with a mark after the name. Programs use an [API token](#-api), not a password.
 
 People are named after `preferred_username`, or their email address without it; `'name'` picks another claim. A link issued by an administrator from the provider stops working when they leave.
 
@@ -406,37 +406,72 @@ A script can create secrets with a token. It can do nothing else: no deletion, n
 
 **Create the token** from the account menu, under **API tokens**: a name to recognise it by, and an expiry date if you want one. It is shown once, stored hashed, and can be revoked there at any time. Give each script its own. It is sent as `Authorization: Bearer` ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)), and the secrets it creates appear in your list. Changing your password does not revoke your tokens; an administrator disabling the account deletes them.
 
+The token says who you are; it does not encrypt anything. **The secret has to be encrypted before it is sent**, which the clients supplied do. Choose by what the machine has:
+
+| On the machine | Use | Who encrypts |
+|---|---|---|
+| Linux or macOS, with Python | [`clients/stash.py`](clients/stash.py) | your machine |
+| Windows | [`clients/stash.ps1`](clients/stash.ps1) | your machine |
+| PHP | [`clients/stash.php`](clients/stash.php) | your machine |
+| Nothing but `curl` | [the API directly](#with-curl-alone) | the server, if you allow it |
+
 The username and password of an account also work (`curl -u`, HTTP Basic), but they open everything that account can do: prefer a token.
 
-### With the client supplied
+### With a client supplied
 
-[`clients/stash.php`](clients/stash.php) encrypts the secret, sends it and prints the link. It is a single file, to be copied wherever the script runs, which needs PHP ≥ 8.1 with `openssl` and nothing of StashBin:
+Each is a single file, to be copied wherever it is needed. It encrypts the secret, sends it and prints the link; the server never sees the text, the files, nor the key.
+
+**Linux and macOS**, with Python ≥ 3.8. On Linux there is nothing to install: the script uses the OpenSSL library of the system. On macOS, or if the script asks for it, add the `cryptography` package (`python3 -m pip install cryptography`, `apt install python3-cryptography` or `dnf install python3-cryptography`):
 
 ```bash
 export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_…
-printf %s "$password" | php stash.php --expire=1d --burn
+python3 stash.py --expire=1d --burn          # asks for the secret, which does not show
+printf %s "$password" | python3 stash.py --expire=1d --burn
 # https://stash.example.com/view.php?id=…#…
 ```
 
-Files are attached with `--file`, repeated for each one; there may then be no text. They are encrypted on your machine, names included:
+**Windows**, with the PowerShell that comes with it (5.1) or PowerShell 7. The first line lets scripts run in this window, and nowhere else:
 
-```bash
-php stash.php --file=certificate.p12 --file=notes.pdf --reads=3 < /dev/null
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+$env:STASHBIN_URL = 'https://stash.example.com'; $env:STASHBIN_TOKEN = 'stash_…'
+.\stash.ps1 -Expire 1d -Burn                 # asks for the secret, which does not show
+$password | .\stash.ps1 -Expire 1d -Burn
 ```
 
-`--json` prints the deletion link as well, and the variable `STASHBIN_SECRET_PASS` sets a password the reader must type.
+**PHP** ≥ 8.1 with `openssl`: `php stash.php`, with the same options as `stash.py`.
+
+| `stash.py`, `stash.php` | `stash.ps1` | |
+|---|---|---|
+| `--expire=1d` | `-Expire 1d` | `1h`, `1d`, `1w`, `1m`, `never`, or a date with its time and zone: `2027-01-31T18:00+01:00` |
+| `--burn` | `-Burn` | Destroyed as soon as it is read |
+| `--reads=3` | `-Reads 3` | Destroyed at the third reading, up to 100 |
+| `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Attaches files; there may then be no text (`< /dev/null` in a script) |
+| `--json` | `-Json` | Prints the deletion link as well |
+| `--encrypt` | `-Encrypt` | [Encrypts without sending](#encrypting-it-yourself) |
+| `--help` | `-Help` | Says all this |
+
+The variable `STASHBIN_SECRET_PASS` sets a password the reader must type.
+
+In a terminal, the link comes with its **QR code**, for a phone to scan. A script that reads the output (`link=$(python3 stash.py …)`) gets the link alone.
 
 ### With curl alone
+
+Here the text is sent as it is, over HTTPS, and **the server sees it go by**. This is refused (`encryption_disabled`) until you allow it with `'server_encryption' => true` in `config.php`.
 
 ```bash
 export STASHBIN_TOKEN=stash_…
 
-curl -X POST https://stash.example.com/api.php \
-  -H "Authorization: Bearer $STASHBIN_TOKEN" \
+curl https://stash.example.com/api.php \
+  -H @<(printf 'Authorization: Bearer %s' "$STASHBIN_TOKEN") \
   -H 'Content-Type: application/json' \
-  -d '{"secret": "the text to share", "expire": "1d", "burn": true}'
-# {"id":"…","delete_token":"…","link":"https://stash.example.com/view.php?id=…#…"}
+  -d @- <<'JSON'
+{"secret": "the text to share", "expire": "1d", "burn": true}
+JSON
+# {"id":"…","delete_token":"…","expires":1798639200,"max_reads":1,"link":"https://stash.example.com/view.php?id=…#…"}
 ```
+
+Written this way, in bash or zsh, neither the token nor the secret shows in the list of running commands, which any user of the machine can read.
 
 | Field | Value |
 |---|---|
@@ -446,9 +481,9 @@ curl -X POST https://stash.example.com/api.php \
 | `max_reads` | How many times it can be read before it is destroyed, from 1 to 100; no limit when left out. `1` is the same as `burn` |
 | `password` | One the reader must type, none when left out |
 
-The answer is a `201`, and `link` is what to send. Creating is always a `POST`: `curl` does it by itself as soon as there is a `-d`, other tools have to be told. A `GET` reads a secret, and answers `invalid_id` without one.
+The answer is a `201`, and `link` is what to send. `expires` (a Unix timestamp) and `max_reads` say what was understood, `null` meaning no limit. A field that is not in this table is refused by name (`unknown_field`), so that a slip of the finger never leaves a secret less protected than you asked. Creating is always a `POST`: `curl` does it by itself as soon as there is a `-d`, other tools have to be told. A `GET` reads a secret, and answers `invalid_id` without one.
 
-This has to be allowed first, with `'server_encryption' => true` in `config.php`, because **the server then sees the secret go by**. It encrypts it at once and keeps no trace of it: neither the text nor the key is written to the database, a log or a file. But whoever controls the server could read it on its way, which is not true of any other secret. The request is limited to 8 KiB: a larger one is refused, but PHP may already have put it in a temporary file, erased straight away. Behind a proxy, `link` is only right if the proxy passes the `Host` header. Attached files cannot go that way: use `stash.php`. To send the text a file holds, or keep the secret out of the list of running commands: `jq -Rs '{secret: .}' file | curl … -d @-`.
+The server encrypts the secret at once and keeps no trace of it: neither the text nor the key is written to the database, a log or a file. But whoever controls the server could read it on its way, which is not true of any other secret. The request is limited to 8 KiB: a larger one is refused, but PHP may already have put it in a temporary file, erased straight away. Behind a proxy, `link` is only right if the proxy passes the `Host` header. Attached files cannot go that way: use a client. To send the text a file holds: `jq -Rs '{secret: .}' file | curl … -d @-`.
 
 ### Encrypting it yourself
 
@@ -456,20 +491,20 @@ So that the server sees nothing, encrypt first and let `curl` send the result. T
 
 ```bash
 # 1. Encrypt, on your machine: the request goes to secret.json, the key to key.txt
-printf %s "$secret" | php stash.php --encrypt --expire=1d --burn > secret.json 2> key.txt
+printf %s "$secret" | python3 stash.py --encrypt --expire=1d --burn > secret.json 2> key.txt
 
 # 2. Send
-curl -X POST https://stash.example.com/api.php \
-  -H "Authorization: Bearer $STASHBIN_TOKEN" \
+curl https://stash.example.com/api.php \
+  -H @<(printf 'Authorization: Bearer %s' "$STASHBIN_TOKEN") \
   -H 'Content-Type: application/json' \
   -d @secret.json
-# {"id":"…","delete_token":"…"}
+# {"id":"…","delete_token":"…","expires":1798639200,"max_reads":1}
 
 # 3. The link: the "id" received, then the key, which was never sent
 echo "https://stash.example.com/view.php?id=ID#$(cat key.txt)"
 ```
 
-This is the simplest request a client in any language can produce. `stash.php` writes the format that can carry files, described further down (`"v": 3`), whether there are any or not, so that the server cannot tell:
+This is the simplest request a client in any language can produce. The clients write the format that can carry files, described further down (`"v": 3`), whether there are any or not, so that the server cannot tell:
 
 ```json
 {
@@ -482,8 +517,8 @@ This is the simplest request a client in any language can produce. `stash.php` w
 - `K` is 32 random bytes, `salt` 16, `iv` 12. All of them, and `ct`, are written in base64url without padding.
 - The AES key is PBKDF2-SHA256 of `K` followed by the password if there is one, over `salt`, `iter` times, for 32 bytes. `pwd` is `1` when there is a password.
 - `ct` is the UTF-8 text encrypted with AES-256-GCM, its 16-byte tag at the end.
-- `expire` is one of the values above, or `custom` with `expires_at`, a Unix timestamp. `expire`, `burn` and `max_reads` may be left out.
-- With `"v": 3`, which our own pages and `stash.php` write, files can come along. What is encrypted is then four bytes for the length of a header, big-endian, the header, `{"text": "…", "files": [{"name": "report.pdf", "size": 1234}]}` in UTF-8 JSON, and the bytes of the files one after the other; without any, `files` is empty. `stashbin:3` is given to AES-GCM as additional data. The payload holds these six fields and no other, `iv` in exactly 16 characters and `salt` in 22. Secrets created before that may have `"v": 2`: one file at most, a header `{"text": "…", "name": "report.pdf"}` without `name` when there is none, and `stashbin:2`.
+- `expire` is one of the values above, or `custom` with `expires_at`, a Unix timestamp. `expire`, `burn` and `max_reads` may be left out. `password` does not go with a payload: it is refused.
+- With `"v": 3`, which our own pages and the clients write, files can come along. What is encrypted is then four bytes for the length of a header, big-endian, the header, `{"text": "…", "files": [{"name": "report.pdf", "size": 1234}]}` in UTF-8 JSON, and the bytes of the files one after the other; without any, `files` is empty. `stashbin:3` is given to AES-GCM as additional data. The payload holds these six fields and no other, `iv` in exactly 16 characters and `salt` in 22. Secrets created before that may have `"v": 2`: one file at most, a header `{"text": "…", "name": "report.pdf"}` without `name` when there is none, and `stashbin:2`.
 - A program that reads asks for `api.php?id=ID&v=3`. Without it, a secret of that format answers `409` and is left untouched, so that a program unable to read it does not use it up.
 - The answer is a `201` with `id` and `delete_token`. The link is `view.php?id=ID#K`: **`K` never goes to the server**.
 
@@ -492,8 +527,9 @@ This is the simplest request a client in any language can produce. `stash.php` w
 | Status | `code` | Meaning |
 |---|---|---|
 | 400 | `bad_request`, `bad_payload`, `incomplete_payload` | A field is missing or not of the right type |
+| 400 | `unknown_field` | A field the API does not know, named in `error` |
 | 400 | `bad_reads` | `max_reads` is not a whole number from 1 to 100, or contradicts `burn` |
-| 400 | `unknown_expiration`, `bad_expiry` | `expire` is not on offer, or `expires_at` is past |
+| 400 | `unknown_expiration`, `bad_expiry` | `expire` is not on offer, or `expires_at` is past, or sent without `"expire": "custom"` |
 | 401 | `bad_token` | Unknown, expired or revoked token |
 | 401 | `bad_credentials`, `unauthorized` | Wrong username or password; nothing sent at all |
 | 403 | `encryption_disabled` | `secret` was sent, and `server_encryption` is off |
@@ -559,7 +595,8 @@ src/                shared code, one file per domain, loaded by bootstrap.php
 └── health.php, html.php, i18n.php  health checks; shared markup; language
 src/db/             one file per database engine on offer (sqlite.php, mysql.php, pgsql.php)
 src/lang/           one file per language on offer (fr.php is the reference)
-clients/stash.php   creates a secret from a script; stands on its own
+clients/            stash.py, stash.ps1 and stash.php: create a secret from a
+                    script or a terminal; each stands on its own
 bin/user.php        account management from the CLI
 bin/directory.php   tells whether the company directory can be used
 bin/sso.php         tells whether single sign-on can be used

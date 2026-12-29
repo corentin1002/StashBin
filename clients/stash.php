@@ -7,13 +7,18 @@
 //   php stash.php --file=report.pdf [--file=key.pem] < /dev/null
 //   printf %s "$secret" | php stash.php --encrypt [--expire=1d] [--burn] [--reads=3] > secret.json
 //
-//   --expire=KEY   1h, 1d, 1w, 1m or never (the instance decides otherwise)
+//   --expire=WHEN  1h, 1d, 1w, 1m or never (the instance decides otherwise), or
+//                  a date, a time and its zone: 2027-01-31T18:00+01:00
 //   --burn         destroyed as soon as it is read
 //   --reads=N      destroyed at the Nth reading, from 1 to 100
 //   --file=PATH    attaches this file, up to 50 of them; the text may then be empty
 //   --json         prints {"link", "delete_link"} rather than the link alone
 //   --encrypt      sends nothing: prints the request for curl to send, and on
 //                  the error output the key, which goes after the # of the link
+//   --help         prints this
+//
+// In a terminal, the link comes with its QR code, for a phone to scan. A program
+// that reads the output gets the link alone.
 //
 // Without a token, STASHBIN_USER and STASHBIN_PASS name an account instead.
 //
@@ -23,7 +28,7 @@
 //
 // The secret is encrypted here, files and their names included: the server never
 // receives them, nor the key. This file stands on its own, so that it can be
-// copied anywhere PHP is.
+// copied anywhere PHP is. stash.py and stash.ps1 do the same without PHP.
 declare(strict_types=1);
 
 const ITERATIONS = 600000;
@@ -79,6 +84,31 @@ function attach(string $path): array
     return ['name' => $name, 'bytes' => $bytes];
 }
 
+// What the banner of this file says: a single source.
+function help(): string
+{
+    preg_match('~^(?://.*\n)+~m', (string) file_get_contents(__FILE__), $m);
+    return (string) preg_replace('~^// ?~m', '', $m[0]);
+}
+
+// The lifetime asked for, as the API takes it. The zone is required: PHP does not
+// know the one of the machine, and a guess could be hours off.
+function lifetime(string $when): array
+{
+    if (preg_match('/^\d{4}-/', $when) !== 1) {
+        return ['expire' => $when];
+    }
+    $form = '/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)(:\d\d)?(Z|[+-]\d\d:\d\d)$/D';
+    $at = preg_match($form, $when, $m) === 1
+        ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:sP', "$m[1] $m[2]" . ($m[3] ?: ':00') . $m[4])
+        : false;
+    // PHP reads the 31st of February as a day of March: written back, it differs.
+    if ($at === false || $at->format('Y-m-d H:i') !== "$m[1] $m[2]") {
+        throw new RuntimeException('A date is written with its time and zone: --expire=2027-01-31T18:00+01:00');
+    }
+    return ['expire' => 'custom', 'expires_at' => $at->getTimestamp()];
+}
+
 // @return array{int,array} status, and the decoded answer
 function send(string $url, string $authorization, array $body): array
 {
@@ -102,15 +132,191 @@ function send(string $url, string $authorization, array $body): array
     return [(int) ($m[1] ?? 0), is_array($answer) ? $answer : []];
 }
 
+// By version of QR code, starting at 1, at error correction level L: bytes of data,
+// bytes of correction in each block, blocks, and where the small marks are.
+const QR = [
+    1 => [19, 7, 1, []], [34, 10, 1, [6, 18]], [55, 15, 1, [6, 22]], [80, 20, 1, [6, 26]], [108, 26, 1, [6, 30]],
+    [136, 18, 2, [6, 34]], [156, 20, 2, [6, 22, 38]], [194, 24, 2, [6, 24, 42]], [232, 30, 2, [6, 26, 46]], [274, 18, 4, [6, 28, 50]],
+];
+const QR_VERSION = [7 => 0x07C94, 0x085BC, 0x09A99, 0x0A4D3];
+const QR_FORMAT = 0x77C4; // level L, mask 0
+
+// In GF(256), modulo x^8 + x^4 + x^3 + x^2 + 1.
+function multiply(int $a, int $b): int
+{
+    for ($product = 0; $b > 0; $b >>= 1) {
+        $product ^= $b & 1 ? $a : 0;
+        $a = ($a << 1) ^ ($a & 0x80 ? 0x11D : 0);
+    }
+    return $product;
+}
+
+function qr_correction(array $block, int $size): array
+{
+    $divisor = [...array_fill(0, $size - 1, 0), 1];
+    for ($i = 0, $root = 1; $i < $size; $i++, $root = multiply($root, 2)) {
+        foreach ($divisor as $j => $term) {
+            $divisor[$j] = multiply($term, $root) ^ ($divisor[$j + 1] ?? 0);
+        }
+    }
+    $rest = array_fill(0, $size, 0);
+    foreach ($block as $byte) {
+        $factor = $byte ^ array_shift($rest);
+        $rest[] = 0;
+        foreach ($divisor as $j => $by) {
+            $rest[$j] ^= multiply($by, $factor);
+        }
+    }
+    return $rest;
+}
+
+// The QR code of a text, two rows to a line, or nothing if it is too long.
+//
+// A smaller version of public/assets/js/qr.js: the lowest level of correction, for
+// the code to fit a terminal, and always the same mask, which the random part of a
+// link makes as good as another.
+//
+// @return list<string>
+function qr_lines(string $text): array
+{
+    $version = 1;
+    while (isset(QR[$version]) && strlen($text) + ($version < 10 ? 2 : 3) > QR[$version][0]) {
+        $version++;
+    }
+    if (!isset(QR[$version])) {
+        return [];
+    }
+    [$room, $correction, $count, $marks] = QR[$version];
+    $bits = '0100' . sprintf($version < 10 ? '%08b' : '%016b', strlen($text));
+    foreach (unpack('C*', $text) as $byte) {
+        $bits .= sprintf('%08b', $byte);
+    }
+    $filled = array_map('bindec', str_split($bits . '0000', 8));
+    for ($i = 0; count($filled) < $room; $i++) {
+        $filled[] = $i % 2 === 0 ? 0xEC : 0x11;
+    }
+    $blocks = [];
+    for ($i = $start = 0; $i < $count; $i++) {
+        $length = intdiv($room, $count) + ($i >= $count - $room % $count ? 1 : 0);
+        $blocks[] = array_slice($filled, $start, $length);
+        $start += $length;
+    }
+    $stream = '';
+    foreach ([$blocks, array_map(static fn (array $block): array => qr_correction($block, $correction), $blocks)] as $rows) {
+        foreach (array_keys(end($rows)) as $i) {
+            foreach ($rows as $row) {
+                $stream .= isset($row[$i]) ? sprintf('%08b', $row[$i]) : '';
+            }
+        }
+    }
+
+    $size = $version * 4 + 17;
+    $grid = [];
+    $put = static function (int $x, int $y, bool $dark) use (&$grid, $size): void {
+        if ($x >= 0 && $y >= 0 && $x < $size && $y < $size) {
+            $grid[$y][$x] = $dark;
+        }
+    };
+    for ($i = 0; $i < $size; $i++) {
+        $put(6, $i, $i % 2 === 0);
+        $put($i, 6, $i % 2 === 0);
+    }
+    foreach ([[3, 3], [$size - 4, 3], [3, $size - 4]] as [$cx, $cy]) {
+        for ($dx = -4; $dx <= 4; $dx++) {
+            for ($dy = -4; $dy <= 4; $dy++) {
+                $put($cx + $dx, $cy + $dy, !in_array(max(abs($dx), abs($dy)), [2, 4], true));
+            }
+        }
+    }
+    foreach ($marks as $cx) {
+        foreach ($marks as $cy) {
+            // The three corners that already hold a larger mark.
+            if (in_array([$cx, $cy], [[6, 6], [6, end($marks)], [end($marks), 6]], true)) {
+                continue;
+            }
+            for ($dx = -2; $dx <= 2; $dx++) {
+                for ($dy = -2; $dy <= 2; $dy++) {
+                    $put($cx + $dx, $cy + $dy, max(abs($dx), abs($dy)) !== 1);
+                }
+            }
+        }
+    }
+    for ($i = 0; $i < 15; $i++) {
+        $dark = (QR_FORMAT >> $i & 1) === 1;
+        $put($i < 8 ? 8 : ($i === 8 ? 7 : 14 - $i), $i < 8 ? ($i < 6 ? $i : $i + 1) : 8, $dark);
+        $put($i < 8 ? $size - 1 - $i : 8, $i < 8 ? 8 : $size - 15 + $i, $dark);
+    }
+    $put(8, $size - 8, true);
+    for ($i = 0; $i < 18 && isset(QR_VERSION[$version]); $i++) {
+        $dark = (QR_VERSION[$version] >> $i & 1) === 1;
+        $put($size - 11 + $i % 3, intdiv($i, 3), $dark);
+        $put(intdiv($i, 3), $size - 11 + $i % 3, $dark);
+    }
+
+    $used = 0;
+    foreach ([...range($size - 1, 8, -2), 5, 3, 1] as $right) {
+        for ($step = 0; $step < $size; $step++) {
+            $y = (($right + 1) & 2) === 0 ? $size - 1 - $step : $step;
+            foreach ([$right, $right - 1] as $x) {
+                if (!isset($grid[$y][$x])) {
+                    $grid[$y][$x] = (($stream[$used++] ?? '0') === '1') !== (($x + $y) % 2 === 0);
+                }
+            }
+        }
+    }
+
+    $lines = [];
+    // Four empty modules all around, which readers need.
+    for ($y = -4; $y < $size + 4; $y += 2) {
+        $line = '';
+        for ($x = -4; $x < $size + 4; $x++) {
+            $line .= [' ', "\u{2580}", "\u{2584}", "\u{2588}"][($grid[$y][$x] ?? false ? 1 : 0) + ($grid[$y + 1][$x] ?? false ? 2 : 0)];
+        }
+        $lines[] = $line;
+    }
+    return $lines;
+}
+
+// Black on white whatever the colours of the terminal, or phones would not read it.
+function show_code(string $link): void
+{
+    $lines = qr_lines($link);
+    $columns = PHP_OS_FAMILY !== 'Windows' && preg_match('/^\d+ ([1-9]\d*)$/', trim((string) @shell_exec('stty size 2>/dev/null </dev/tty')), $m) === 1
+        ? (int) $m[1]
+        : 80;
+    if ($lines === [] || preg_match_all('/./u', $lines[0]) > $columns) {
+        return;
+    }
+    echo "\n";
+    foreach ($lines as $line) {
+        echo "\e[38;5;16;48;5;231m$line\e[0m\n";
+    }
+}
+
 function main(array $arguments): int
 {
     $body = $paths = [];
     $json = $encryptOnly = false;
-    foreach ($arguments as $argument) {
-        if ($argument === '--burn') {
+    while ($arguments !== []) {
+        $argument = array_shift($arguments);
+        // "--reads 3" is the same as "--reads=3".
+        if (in_array($argument, ['--expire', '--reads', '--file'], true)) {
+            if ($arguments === []) {
+                throw new RuntimeException("$argument needs a value.");
+            }
+            $argument .= '=' . array_shift($arguments);
+        }
+        if ($argument === '--help' || $argument === '-h') {
+            echo help();
+            return 0;
+        } elseif ($argument === '--burn') {
             $body['burn'] = true;
-        } elseif (preg_match('/^--reads=(\d{1,3})$/D', $argument, $m) === 1) {
-            $body['max_reads'] = (int) $m[1];
+        } elseif (str_starts_with($argument, '--reads=')) {
+            $reads = substr($argument, strlen('--reads='));
+            if (preg_match('/^([1-9]\d?|100)$/D', $reads) !== 1) {
+                throw new RuntimeException('--reads takes a whole number, from 1 to 100.');
+            }
+            $body['max_reads'] = (int) $reads;
         } elseif ($argument === '--json') {
             $json = true;
         } elseif ($argument === '--encrypt') {
@@ -118,9 +324,9 @@ function main(array $arguments): int
         } elseif (str_starts_with($argument, '--file=')) {
             $paths[] = substr($argument, strlen('--file='));
         } elseif (str_starts_with($argument, '--expire=')) {
-            $body['expire'] = substr($argument, strlen('--expire='));
+            $body = lifetime(substr($argument, strlen('--expire='))) + $body;
         } else {
-            throw new RuntimeException("Unknown option: $argument");
+            throw new RuntimeException("Unknown option: $argument. See --help.");
         }
     }
 
@@ -135,6 +341,9 @@ function main(array $arguments): int
     }
     $files = array_map('attach', $paths);
     // At a keyboard, nobody would know that a text is being waited for.
+    if ($files === [] && stream_isatty(STDIN)) {
+        fwrite(STDERR, "Type the secret, press Enter, then Ctrl-D.\n");
+    }
     $text = $files !== [] && stream_isatty(STDIN) ? '' : (string) stream_get_contents(STDIN);
     if (($text === '' && $files === []) || !preg_match('//u', $text)) {
         throw new RuntimeException('The secret is read from standard input, as UTF-8 text.');
@@ -147,7 +356,10 @@ function main(array $arguments): int
         fwrite(STDERR, base64url($urlKey) . "\n");
         return 0;
     }
-    $token = (string) getenv('STASHBIN_TOKEN');
+    $token = trim((string) getenv('STASHBIN_TOKEN'));
+    if (preg_match('/[^!-~]/', $token) === 1) {
+        throw new RuntimeException('STASHBIN_TOKEN holds a character that no token has.');
+    }
     $authorization = $token !== ''
         ? "Bearer $token"
         : 'Basic ' . base64_encode(getenv('STASHBIN_USER') . ':' . getenv('STASHBIN_PASS'));
@@ -160,6 +372,9 @@ function main(array $arguments): int
     echo $json
         ? json_encode(['link' => $link, 'delete_link' => "$url/delete.php?id={$answer['id']}#{$answer['delete_token']}"], JSON_UNESCAPED_SLASHES)
         : $link, "\n";
+    if (!$json && stream_isatty(STDOUT)) {
+        show_code($link);
+    }
     return 0;
 }
 
