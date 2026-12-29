@@ -279,6 +279,8 @@ createForm.addEventListener('submit', async (ev) => {
   }
 });
 
+document.getElementById('submit-btn').disabled = false;
+
 document.getElementById('new-paste').addEventListener('click', () => {
   secret.value = '';
   chosen = [];

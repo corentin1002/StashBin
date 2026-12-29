@@ -27,6 +27,7 @@ for (const part of [
   'phone',
   'about',
   'administration',
+  'scenarios',
 ]) {
   await import(`./browser/${part}.mjs`);
 }

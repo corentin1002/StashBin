@@ -133,7 +133,9 @@ $expirations = config()['expirations'];
 
     <p class="error hidden" id="create-error" role="alert"></p>
     <div class="actions">
-      <button type="submit" id="submit-btn" class="wide"><?= e(t('create.submit')) ?></button>
+      <!-- Enabled by the script: pressed before it is there, on a slow network,
+           the browser would load the page again and lose the text. -->
+      <button type="submit" id="submit-btn" class="wide" disabled><?= e(t('create.submit')) ?></button>
     </div>
   </form>
 
