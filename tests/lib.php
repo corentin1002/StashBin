@@ -180,10 +180,11 @@ function run_cli(string $script, array $arguments = [], string $stdin = '', arra
 
 // A second instance over the same database, with other environment variables: the
 // settings are read at startup. A null value removes the variable.
-function with_instance(array $env, callable $use): void
+// What it writes in its log goes to $log.
+function with_instance(array $env, callable $use, string $log = '/dev/null'): void
 {
     $port = 8099;
-    $silent = ['file', '/dev/null', 'w'];
+    $silent = ['file', $log, 'w'];
     $server = proc_open(
         [PHP_BINARY, '-S', "127.0.0.1:$port", '-t', ROOT . '/public'],
         [1 => $silent, 2 => $silent],

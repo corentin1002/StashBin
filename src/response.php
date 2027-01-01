@@ -2,6 +2,13 @@
 // Headers and JSON answers. HTML pages are drawn by html.php.
 declare(strict_types=1);
 
+// What an administrator of the server may have to go back to: who did what to an
+// account, and who was refused. Never anything about a secret.
+function log_event(string $what): void
+{
+    error_log('StashBin: ' . preg_replace('/[[:cntrl:]]+/', ' ', $what));
+}
+
 // Every page starts here, which is why the way to HTTPS does too.
 function security_headers(): void
 {

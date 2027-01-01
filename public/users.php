@@ -19,6 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($name === null || !manage_account($self, $target, $action)) {
         leave_notice('users', 'users.nothing_done', refused: true);
     }
+    log_event("\"{$user['username']}\" did \"$action\" on the account \"$name\"");
     leave_notice('users', "users.done_$action", ['user' => $name]);
 }
 

@@ -113,6 +113,7 @@ function sign_in(string $username, string $password): array|int|null
     $buckets = login_buckets($username, client_ip());
     $attempt = claim_attempts($buckets);
     if ($attempt === null) {
+        log_lock($username, $buckets);
         header('Retry-After: ' . login_window());
         return login_window();
     }
@@ -134,6 +135,28 @@ function sign_in(string $username, string $password): array|int|null
         header("Retry-After: $user");
     } elseif ($user !== null) {
         note_login((int) $user['id']);
+    } else {
+        log_event('sign-in refused for ' . loggable_name($username) . ' from ' . (client_ip() ?? 'an unknown address'));
     }
     return $user;
+}
+
+// Once for as long as failures count: whoever insists would fill the log.
+function log_lock(string $username, array $buckets): void
+{
+    $marks = array_fill_keys(array_map(static fn (string $bucket): string => hash('sha256', "logged:$bucket"), array_keys($buckets)), 1);
+    if (claim_attempts($marks) !== null) {
+        log_event('too many failed sign-ins: ' . loggable_name($username) . ' is turned away from ' . (client_ip() ?? 'an unknown address'));
+    }
+}
+
+// A name that belongs to nobody is not written down: people type their password there.
+function loggable_name(string $username): string
+{
+    if (str_contains($username, "\0") || !preg_match('//u', $username)) {
+        return 'a name unknown here';
+    }
+    $stmt = db()->prepare('SELECT COUNT(*) FROM users WHERE username = ?');
+    $stmt->execute([$username]);
+    return (int) $stmt->fetchColumn() > 0 ? '"' . $username . '"' : 'a name unknown here';
 }

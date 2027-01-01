@@ -156,6 +156,30 @@ test('choosing a password by invitation needs the CSRF token', function () use (
 });
 
 // ---------------------------------------------------------------------------
+group('What administrators did');
+
+test('each action on an account is in the log of the server, with who did it', function () use ($user, $pass) {
+    $log = (string) tempnam(sys_get_temp_dir(), 'log');
+    with_instance([], static function (string $at) use ($user, $pass): void {
+        $admin = new Http($at);
+        $admin->login($user, $pass);
+        $admin->submit('/invitations.php', ['action' => 'create', 'username' => 'sec-logged']);
+        $id = (int) db()->query("SELECT id FROM users WHERE username = 'sec-logged'")->fetchColumn();
+        foreach (['invite', 'revoke'] as $action) {
+            $admin->submit('/invitations.php', ['action' => $action, 'id' => $id]);
+        }
+        foreach (['promote', 'demote', 'disable', 'enable', 'delete'] as $action) {
+            $admin->submit('/users.php', ['action' => $action, 'id' => $id]);
+        }
+    }, $log);
+    $said = (string) file_get_contents($log);
+    unlink($log);
+    foreach (['created the account', 'issued a link', 'cancelled the link', '"promote"', '"demote"', '"disable"', '"enable"', '"delete"'] as $what) {
+        assert_matches('/"' . preg_quote($user, '/') . '" .*' . preg_quote($what, '/') . '.*"sec-logged"/', $said, $what);
+    }
+});
+
+// ---------------------------------------------------------------------------
 group('Changing one\'s own password');
 
 test('the current password is required, and failures count as failed sign-ins', function () use ($account) {

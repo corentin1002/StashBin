@@ -138,6 +138,26 @@ test('ten failures on one account close it for that address, and for nobody else
     $forgive();
 });
 
+test('refusals and locks are in the log, without the names that belong to nobody', function () use ($user, $forgive) {
+    $forgive();
+    $log = (string) tempnam(sys_get_temp_dir(), 'log');
+    $before = ini_set('error_log', $log);
+    $_SERVER['REMOTE_ADDR'] = '192.0.2.7';
+    for ($i = 0; $i < config()['login_max_failures'] + 3; $i++) {
+        sign_in($user, 'wrong');
+    }
+    sign_in('my-password-by-mistake', 'x');
+    unset($_SERVER['REMOTE_ADDR']);
+    ini_set('error_log', (string) $before);
+    $said = (string) file_get_contents($log);
+    unlink($log);
+    $forgive();
+    assert_eq(config()['login_max_failures'], substr_count($said, "sign-in refused for \"$user\" from 192.0.2.7"), $said);
+    assert_eq(1, substr_count($said, 'too many failed sign-ins'), 'once, however much they insist');
+    assert_contains('a name unknown here', $said, 'somebody else');
+    assert_not_contains('my-password-by-mistake', $said, 'who may have typed a password there');
+});
+
 test('an address that keeps failing is turned away, even with the right password', function () use ($base, $user, $pass, $forgive, $failed) {
     $forgive();
     $anon = new Http($base);

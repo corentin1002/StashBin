@@ -33,6 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             delete_account($id);
             leave_notice('invitations', 'users.nothing_done', refused: true);
         }
+        log_event("\"{$user['username']}\" created the account \"$name\"" . ($action === 'create-admin' ? ', an administrator' : ''));
         leave_notice('invitations', 'users.created', ['user' => $name], token: $token);
     }
 
@@ -55,11 +56,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($name !== null && $action === 'invite') {
         $token = invite_account($self, $target);
         if ($token !== null) {
+            log_event("\"{$user['username']}\" issued a link to choose the password of \"$name\"");
             leave_notice('invitations', 'users.invited', ['user' => $name], token: $token);
         }
     }
     // One's own link included: a reset somebody else asked for can be refused.
     if ($name !== null && $action === 'revoke' && revoke_invitation($target)) {
+        log_event("\"{$user['username']}\" cancelled the link of \"$name\"");
         leave_notice('invitations', 'invitations.revoked', ['user' => $name]);
     }
     leave_notice('invitations', 'users.nothing_done', refused: true);

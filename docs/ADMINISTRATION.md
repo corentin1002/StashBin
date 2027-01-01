@@ -12,6 +12,8 @@ When updating an instance that has a single account, that account becomes the ad
 
 **Sending the link by email** — set `mail_from` to the sender's address. The page that shows a new link then offers to send it, in any language on offer. Messages go through the mail program PHP is set up with (`sendmail_path`), which a container usually lacks: install `msmtp` or the like there. The recipient's address is not stored. Whoever can read that mailbox can use the link, once, until it expires.
 
+**The server's log says who did what**: each action on an account, with the administrator who took it, each refused sign-in and each address turned away. Lines start with `StashBin:`, in the log PHP writes its errors to. A name that belongs to no account is left out, since people type their password there; nothing is ever said of a secret.
+
 The command line does the same, and is the way back in when nobody can administer the instance any more:
 
 ```bash

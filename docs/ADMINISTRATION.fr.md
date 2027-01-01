@@ -12,6 +12,8 @@ Le premier compte se crée en ligne de commande — la page de connexion dit com
 
 **Envoyer le lien par email** — renseignez dans `mail_from` l'adresse d'expédition. La page qui affiche un nouveau lien propose alors de l'envoyer, dans l'une des langues offertes. Les messages passent par le programme de messagerie réglé dans PHP (`sendmail_path`), souvent absent d'un conteneur : installez-y `msmtp` ou un équivalent. L'adresse du destinataire n'est pas enregistrée. Qui peut lire cette boîte peut utiliser le lien, une fois, jusqu'à son expiration.
 
+**Le journal du serveur dit qui a fait quoi** : chaque action sur un compte, avec l'administrateur qui l'a faite, chaque connexion refusée et chaque adresse écartée. Les lignes commencent par `StashBin:`, dans le journal où PHP écrit ses erreurs. Un nom qui n'est celui d'aucun compte n'y figure pas, parce qu'on y tape parfois son mot de passe ; rien n'y est jamais dit d'un secret.
+
 La ligne de commande fait la même chose, et sert de recours quand plus personne ne peut administrer l'instance :
 
 ```bash

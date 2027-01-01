@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `public_url`, the address of the site, for the links the server writes itself behind a proxy that changes it. Nothing to set otherwise.
 - Once a secret is created, the page says until when it can be read and how many times.
 - Files can be dropped onto the creation page. One that was used to open in its place, and the text was lost.
+- The server's log says what administrators do to accounts, which sign-ins are refused, and which addresses are turned away.
 
 ### Fixed
 
