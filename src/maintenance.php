@@ -22,6 +22,20 @@ function purge_expired(): int
     });
 }
 
+// Wipes what was kept for readers who never came back. Nobody could be given it since
+// its time ran out: see resumes_reading().
+function purge_readings(): int
+{
+    return atomically(static function (): int {
+        $orphans = db()->prepare('DELETE FROM pastes WHERE reading_until < ? AND gone IS NOT NULL AND owner_id IS NULL');
+        $orphans->execute([time()]);
+        $owned = db()->prepare("UPDATE pastes SET payload = '', pwd = 0, reading_hash = NULL, reading_until = NULL
+             WHERE reading_until < ? AND gone IS NOT NULL");
+        $owned->execute([time()]);
+        return $orphans->rowCount() + $owned->rowCount();
+    });
+}
+
 // Forgets who read what, once it is old enough: the address and the browser go,
 // the date and the outcome stay. Deleting the row instead would turn "read
 // once" back into "never read", which is a lie the creator would act upon.
@@ -45,7 +59,7 @@ function forget_readers(?int $days): int
 // @return array{int,int} secrets wiped, readers forgotten
 function run_purge(string $by): array
 {
-    $done = [purge_expired(), forget_readers(config()['access_log_days'] ?? null)];
+    $done = [purge_expired() + purge_readings(), forget_readers(config()['access_log_days'] ?? null)];
     db()->prepare('DELETE FROM remembered_logins WHERE expires <= ?')->execute([time()]);
     milestone('purge_' . $by);
     return $done;

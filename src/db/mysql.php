@@ -144,6 +144,8 @@ return [
             pwd TINYINT NOT NULL DEFAULT 0,
             reads_left SMALLINT NULL,
             link_hash VARCHAR(64) NULL,
+            reading_hash VARCHAR(64) NULL,
+            reading_until BIGINT NULL,
             PRIMARY KEY (id),
             UNIQUE KEY pastes_seq (seq),
             CONSTRAINT pastes_owner FOREIGN KEY (owner_id) REFERENCES users (id) ON DELETE SET NULL
@@ -168,12 +170,15 @@ return [
         }
         $column('pastes', 'reads_left', 'SMALLINT NULL');
         $column('pastes', 'link_hash', 'VARCHAR(64) NULL');
+        $column('pastes', 'reading_hash', 'VARCHAR(64) NULL');
+        $column('pastes', 'reading_until', 'BIGINT NULL');
         $index('pastes', 'pastes_by_owner', 'owner_id, created');
         $index('paste_reads', 'paste_reads_by_reader', 'ip, at');
 
         // What purge_expired() looks for, on every creation: see sqlite.php.
         $index('pastes', 'pastes_by_expiry', 'gone, expires');
         $index('pastes', 'pastes_orphans', 'owner_id, expires');
+        $index('pastes', 'pastes_being_read', 'reading_until');
 
         // What an account needs to be managed from the interface: see sqlite.php,
         // including for who becomes an administrator. The nested SELECT is there

@@ -2,7 +2,7 @@
 // address carries after its "#".
 import './common.js';
 import { isRisky, open } from './content.js';
-import { canDecrypt, decryptPayload, isLinkKey } from './crypto.js';
+import { b64encode, canDecrypt, decryptPayload, isLinkKey } from './crypto.js';
 import { hide, setText, show } from './dom.js';
 import { humanBytes, saveFile } from './files.js';
 import { request, t } from './i18n.js';
@@ -15,6 +15,11 @@ const id = params.get('id');
 // Without the full stop or the bracket a sentence left behind the link: whatever no
 // key could hold, after one that is whole.
 const urlKey = window.location.hash.slice(1).replace(/^([\w-]{43})[^\w-].*$/, '$1');
+
+// How the server knows this page again, when its answer never arrived. Kept through a
+// reload, and no further than this tab.
+const reading = window.history.state?.reading ?? b64encode(crypto.getRandomValues(new Uint8Array(32)));
+window.history.replaceState({ reading }, '');
 
 // The first format held a text and nothing else. Programs still write it.
 async function openPayload(payload, password) {
@@ -47,6 +52,8 @@ function showFiles(files) {
 let data = null;
 let asked = false;
 let headers = {};
+// Whether reading it uses it up, wholly or in part.
+let counts = false;
 const askFirst = (ev) => ev.preventDefault();
 
 async function fetchSecret(burns) {
@@ -55,14 +62,20 @@ async function fetchSecret(burns) {
   asked = true;
   // Before asking: from here on, leaving can lose what nobody has read.
   if (burns) window.addEventListener('beforeunload', askFirst);
+  const ask = () => receive('api.php?id=' + encodeURIComponent(id) + '&v=3', { headers }, (share) => {
+    setText('status', t('receiving', { percent: Math.floor(share * 100) }));
+  });
   try {
-    data = await receive('api.php?id=' + encodeURIComponent(id) + '&v=3', { headers }, (share) => {
-      setText('status', t('receiving', { percent: Math.floor(share * 100) }));
+    data = await ask().catch(async (err) => {
+      if (err.code !== 'network') throw err;
+      // The same reading, which the server recognises: it costs nothing more.
+      await new Promise((done) => { setTimeout(done, 1000); });
+      return ask();
     });
   } catch (err) {
     window.removeEventListener('beforeunload', askFirst);
     asked = false;
-    throw err;
+    throw counts && err.code === 'network' ? Object.assign(err, { code: 'cut' }) : err;
   }
   sayStatus(t('decrypting'));
   hide('burn-confirm');
@@ -85,6 +98,10 @@ async function reveal(password) {
   show('content');
   // The button that was pressed to get here is gone: see create.js.
   document.getElementById('content').focus();
+  // It is here: nothing has to be kept for us any longer.
+  if (counts) {
+    fetch('api.php?done=1&id=' + encodeURIComponent(id), { method: 'POST', headers, keepalive: true }).catch(() => {});
+  }
 }
 
 // A password loses nothing by being tried again without the space picked up when it
@@ -127,7 +144,7 @@ function askPassword(burns) {
       await revealWith(field.value);
     } catch (err) {
       // Nothing has come: the form stays, and sends again.
-      if (err.code === 'network') fail(said(err));
+      if (isCut(err)) fail(said(err));
       // Another password would open the same thing.
       else if (data === null || err.code === 'damaged') showError(err);
       else {
@@ -181,10 +198,12 @@ window.addEventListener('hashchange', () => {
     return;
   }
   try {
-    headers = { 'X-Link-Proof': await linkProof(urlKey) };
+    headers = { 'X-Link-Proof': await linkProof(urlKey), 'X-Reading': reading };
     const meta = await request('api.php?id=' + encodeURIComponent(id) + '&meta=1', { headers });
 
-    const counted = meta.burn || meta.left > 1;
+    counts = meta.burn || meta.left !== undefined;
+    // Already confirmed, when this page was asking before it was loaded again.
+    const counted = !meta.resumed && (meta.burn || meta.left > 1);
     if (counted) {
       // Every reading counts, and one opened by mistake is one less.
       if (!meta.burn) {
@@ -208,11 +227,11 @@ window.addEventListener('hashchange', () => {
           showError(err);
           // The request may never have arrived: asking again costs nothing, and
           // says so if the secret is gone.
-          if (err.code === 'network') show('burn-confirm');
+          if (isCut(err)) show('burn-confirm');
         });
       });
     } else {
-      await fetchAndReveal(false);
+      await fetchAndReveal(meta.burn);
     }
   } catch (err) {
     showError(err);
@@ -220,7 +239,9 @@ window.addEventListener('hashchange', () => {
 })();
 
 // What is said in full; anything else is an "Error: ..." line.
-const SAID = { not_found: 'not_found', invalid_id: 'missing_key', wrong_link: 'wrong_key', wrong_key: 'wrong_key', damaged: 'damaged_content', network: 'network_error' };
+const SAID = { not_found: 'not_found', invalid_id: 'missing_key', wrong_link: 'wrong_key', wrong_key: 'wrong_key', damaged: 'damaged_content', network: 'network_error', cut: 'reading_cut' };
+
+const isCut = (err) => err.code === 'network' || err.code === 'cut';
 
 const said = (err) => (SAID[err.code] ? t(SAID[err.code]) : t('error', { error: err.message }));
 

@@ -33,7 +33,7 @@ test('adds the missing columns to an older database', function () use ($legacy) 
     $pdo = $legacy();
     migrate_schema($pdo);
     $cols = array_column($pdo->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
-    foreach (['owner_id', 'gone', 'gone_cause', 'pwd', 'reads_left', 'link_hash'] as $col) {
+    foreach (['owner_id', 'gone', 'gone_cause', 'pwd', 'reads_left', 'link_hash', 'reading_hash', 'reading_until'] as $col) {
         assert_true(in_array($col, $cols, true), "\"$col\" added");
     }
 });

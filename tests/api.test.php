@@ -24,6 +24,7 @@ foreach (parts('api', [
     'tokens',
     'rules', 'closed',
     'reading',
+    'interrupted',
     'deletion',
     'ownership',
     'races',

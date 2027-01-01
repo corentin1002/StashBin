@@ -476,7 +476,7 @@ await test('a single-use secret asks for its password before it is destroyed, an
   await p.fill('#paste-password', 'sesame');
   await context.setOffline(true);
   await p.keyboard.press('Enter');
-  await statusSays(p, 'Vérifiez votre connexion');
+  await statusSays(p, 'n’est pas perdu');
   assertTrue(await p.isVisible('#burn-warning') && await p.inputValue('#paste-password') === 'sesame', 'nothing to start over');
   await context.setOffline(false);
   await p.click('#password-form button[type="submit"]');

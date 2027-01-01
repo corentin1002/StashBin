@@ -15,7 +15,7 @@ $collide = static function (string $id, array $calls) use ($owner): array {
     return at_once('[, , , $id, $me, $call] = $argv; $me = (int) $me; $_SERVER["REMOTE_ADDR"] = "192.0.2.1";
         echo $call, ":", (int) match ($call) {
             "claim" => claim_burned($id), "delete" => delete_owned($me, $id), "forget" => forget_owned($me, $id),
-            "clear" => clear_finished($me), "purge" => purge_expired(), "read" => record_read($id, "gone") ?? 0,
+            "clear" => clear_finished($me), "purge" => purge_expired() + purge_readings(), "read" => record_read($id, "gone") ?? 0,
         };', $arguments);
 };
 

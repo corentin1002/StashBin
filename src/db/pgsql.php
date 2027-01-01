@@ -96,10 +96,13 @@ return [
             )');
             $pdo->exec('ALTER TABLE pastes ADD COLUMN IF NOT EXISTS reads_left SMALLINT');
             $pdo->exec('ALTER TABLE pastes ADD COLUMN IF NOT EXISTS link_hash TEXT');
+            $pdo->exec('ALTER TABLE pastes ADD COLUMN IF NOT EXISTS reading_hash TEXT');
+            $pdo->exec('ALTER TABLE pastes ADD COLUMN IF NOT EXISTS reading_until BIGINT');
             $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_owner ON pastes (owner_id, created, seq)');
             // What purge_expired() looks for, on every creation: see sqlite.php.
             $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_expiry ON pastes (gone, expires)');
             $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_orphans ON pastes (owner_id, expires)');
+            $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_being_read ON pastes (reading_until)');
 
             // One row per access to a secret's payload. Deleting the secret for
             // good takes its log with it.

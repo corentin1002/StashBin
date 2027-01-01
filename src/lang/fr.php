@@ -466,6 +466,7 @@ return [
     'js.not_found'            => 'Ce secret n’existe pas ou plus (expiré, supprimé, ou déjà lu). Demandez-en un nouveau à l’expéditeur.',
     'js.error'                => 'Erreur : {error}',
     'js.network_error'        => 'Le serveur n’a pas répondu comme prévu. Vérifiez votre connexion et réessayez.',
+    'js.reading_cut'          => 'La connexion a été coupée. Le secret n’est pas perdu : réessayez depuis cette page, dans les dix minutes.',
     'js.session_expired'      => 'Votre session a expiré. Copiez votre texte, rechargez la page, puis ajoutez à nouveau vos fichiers s’il y en avait.',
 
     // --- API messages -------------------------------------------------------

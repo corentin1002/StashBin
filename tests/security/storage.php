@@ -19,7 +19,7 @@ test('the payload is stored as-is, with no decryption possible', function () use
 test('the database has no room for a key, a password or a description', function () {
     // An exact list: a column added here has to be justified here. "seq" is
     // MariaDB's insertion order.
-    $known = ['burn', 'created', 'delete_hash', 'expires', 'gone', 'gone_cause', 'id', 'link_hash', 'owner_id', 'payload', 'pwd', 'reads_left'];
+    $known = ['burn', 'created', 'delete_hash', 'expires', 'gone', 'gone_cause', 'id', 'link_hash', 'owner_id', 'payload', 'pwd', 'reading_hash', 'reading_until', 'reads_left'];
     $columns = array_values(array_diff(table_columns(db(), 'pastes'), ['seq']));
     sort($columns);
     assert_eq($known, $columns, 'what is kept about a secret');

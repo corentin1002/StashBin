@@ -52,7 +52,8 @@ src/                shared code, one file per domain, loaded by bootstrap.php
 ├── oidc.php, sso.php               asking an OpenID Connect provider; signing in with it
 ├── accounts.php, inventory.php     accounts; a creator's own secrets
 ├── tokens.php                      API tokens
-├── pastes.php, maintenance.php     the life of a secret; purging
+├── pastes.php, reading.php         a secret stored, deleted; read
+├── maintenance.php                 purging
 ├── rules.php                       what the administrator asks of new secrets
 ├── encryption.php                  encrypting for a program, when allowed
 ├── theme.php                       light or dark

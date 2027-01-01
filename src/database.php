@@ -26,7 +26,7 @@ function schema_ready(PDO $pdo): bool
 {
     try {
         $pdo->query(
-            'SELECT p.pwd, p.reads_left, p.link_hash, r.token_hash, a.bucket, u.is_admin, u.invite_by, u.session_epoch, u.source,
+            'SELECT p.pwd, p.reads_left, p.link_hash, p.reading_hash, p.reading_until, r.token_hash, a.bucket, u.is_admin, u.invite_by, u.session_epoch, u.source,
                     u.external_id, u.verified, m.at, t.last_used, g.asked
                FROM pastes p, remembered_logins r, login_attempts a, users u, milestones m,
                     api_tokens t, sso_grants g LIMIT 0'

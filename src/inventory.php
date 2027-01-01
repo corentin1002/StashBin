@@ -14,7 +14,7 @@ function delete_owned(int $owner, string $id): bool
     }
     return atomically(static function () use ($owner, $id): bool {
         $stmt = db()->prepare(
-            "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'deleted'
+            "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'deleted', reading_hash = NULL, reading_until = NULL
              WHERE id = ? AND owner_id = ? AND gone IS NULL"
         );
         $stmt->execute([time(), $id, $owner]);

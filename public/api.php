@@ -7,6 +7,18 @@ language_headers();
 
 $method = $_SERVER['REQUEST_METHOD'];
 
+// --- Read (public) ----------------------------------------------------------
+// The page has shown the secret, and no longer needs it kept. Only whoever holds the
+// token of that reading can say so.
+if ($method === 'POST' && isset($_GET['done'])) {
+    $id = field($_GET, 'id');
+    $paste = valid_paste_id($id) ? find_paste($id) : null;
+    if ($paste !== null && resumes_reading($paste, reading_token())) {
+        finish_reading($id);
+    }
+    json_out(200, []);
+}
+
 // --- Reading (public) -------------------------------------------------------
 if ($method === 'GET') {
     $id = field($_GET, 'id');
@@ -34,10 +46,24 @@ if ($method === 'GET') {
     // next creation to sweep the table.
     if ($paste['expires'] !== null && $paste['expires'] < time() && $paste['gone'] === null) {
         entomb($id, 'expired');
-        $paste['gone'] = time();
+        $paste = ['gone' => time(), 'payload' => ''] + $paste;
+    }
+
+    // Not another reading: the same one, whose answer never arrived.
+    $again = static fn (array $paste): array => [
+        'burn' => $paste['gone'] !== null,
+    ] + ($paste['reads_left'] === null ? [] : ['left' => $paste['gone'] !== null ? 0 : $paste['reads_left']]);
+    $reading = reading_token();
+    if (resumes_reading($paste, $reading)) {
+        json_out(200, (isset($_GET['meta'])
+            ? ['pwd' => (bool) $paste['pwd'], 'resumed' => true]
+            : ['payload' => json_decode($paste['payload'], true)]) + $again($paste));
     }
 
     if ($paste['gone'] !== null) {
+        if ($paste['reading_hash'] !== null && $paste['reading_until'] < time()) {
+            finish_reading($id);
+        }
         // A read attempt on a spent secret is worth recording: that is how a
         // creator learns their link was replayed after the fact. The metadata
         // probe counts here, and only here: view.php sends it before anything
@@ -78,8 +104,13 @@ if ($method === 'GET') {
     // hand it on. Whoever loses the race is told what a late arrival is told.
     $left = null;
     if ($paste['burn'] || $limited) {
-        $left = $limited ? claim_read($id) : (claim_burned($id) ? 0 : null);
+        $left = $limited ? claim_read($id, $reading) : (claim_burned($id, $reading) ? 0 : null);
         if ($left === null) {
+            // Lost to this very reader, perhaps: a browser may send a request twice.
+            $paste = find_paste($id);
+            if ($paste !== null && resumes_reading($paste, $reading)) {
+                json_out(200, ['payload' => $payload] + $again($paste));
+            }
             record_read($id, 'gone');
             json_error(404, 'not_found');
         }

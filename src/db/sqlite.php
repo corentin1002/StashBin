@@ -83,6 +83,9 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         'reads_left' => 'INTEGER',
         // Null for a secret whose creator gave no proof of its link: see opens_link().
         'link_hash'  => 'TEXT',
+        // Who is reading it, and until when they may ask again: see claim_burned().
+        'reading_hash'  => 'TEXT',
+        'reading_until' => 'INTEGER',
     ];
     foreach ($added as $column => $definition) {
         if (!in_array($column, $existing, true)) {
@@ -101,6 +104,7 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
     // table, ciphertexts included, since the date is stored after them.
     $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_expiry ON pastes (gone, expires)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_orphans ON pastes (owner_id, expires)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_being_read ON pastes (reading_until)');
 
     // Everything the inventory lists, so that it never opens a row: the
     // ciphertext sits in the middle of it, and SQLite has to go through

@@ -458,6 +458,7 @@ return [
     'js.not_found'            => 'Dieses Geheimnis existiert nicht mehr (abgelaufen, gelöscht oder bereits gelesen). Bitten Sie den Absender um ein neues.',
     'js.error'                => 'Fehler: {error}',
     'js.network_error'        => 'Der Server hat nicht wie erwartet geantwortet. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
+    'js.reading_cut'          => 'Die Verbindung wurde unterbrochen. Das Geheimnis ist nicht verloren: Versuchen Sie es auf dieser Seite innerhalb von zehn Minuten erneut.',
     'js.session_expired'      => 'Ihre Sitzung ist abgelaufen. Kopieren Sie Ihren Text, laden Sie die Seite neu und fügen Sie gegebenenfalls Ihre Dateien erneut hinzu.',
 
     // --- API messages -------------------------------------------------------

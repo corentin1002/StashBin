@@ -382,13 +382,13 @@ final class Http
      *
      * @return list<array{status:int,body:string}>
      */
-    public function parallelGet(string $path, int $times): array
+    public function parallelGet(string $path, int $times, ?callable $headers = null): array
     {
         $multi = curl_multi_init();
         $handles = [];
         for ($i = 0; $i < $times; $i++) {
             $ch = curl_init($this->base . $path);
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30]);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => $headers === null ? [] : $headers($i)]);
             curl_multi_add_handle($multi, $ch);
             $handles[] = $ch;
         }
