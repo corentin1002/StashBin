@@ -113,6 +113,7 @@ test('the size limit is exact: max_size passes, one byte more is refused (413)',
     assert_eq(201, $sized($max), 'at the limit');
     assert_eq(413, $sized($max + 1), 'just above');
     assert_eq(413, $sized($max + 5000), 'well above');
+    assert_eq(413, $sized(ini_bytes('17M')), 'past what PHP itself accepts, which then hands over nothing');
 });
 
 test('the largest secret allowed comes back whole', function () use ($http, $token) {

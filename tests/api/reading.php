@@ -185,6 +185,19 @@ test('a browser with an unreadable name does not cost the secret', function () u
     assert_contains('Odd??', (string) $agent, 'and logged as best it can be');
 });
 
+test('a log that cannot be written does not cost the secret', function () use ($http, $token) {
+    // By then it is already destroyed: an error would be the only copy lost.
+    $id = $http->createSecret(['burn' => true], $token)->json()['id'];
+    db()->exec('ALTER TABLE paste_reads RENAME TO paste_reads_away');
+    try {
+        $res = $http->get("/api.php?id=$id");
+    } finally {
+        db()->exec('ALTER TABLE paste_reads_away RENAME TO paste_reads');
+    }
+    assert_eq(200, $res->status, 'served all the same');
+    assert_true(isset($res->json()['payload']['ct']), 'whole');
+});
+
 test('a single-use secret is served to exactly one of twenty simultaneous readers', function () use ($http, $token) {
     // Reading the row, serving it, then destroying it leaves a window a whole
     // request wide, and every reader arriving inside it used to receive a copy
@@ -206,6 +219,8 @@ test('a single-use secret is served to exactly one of twenty simultaneous reader
         assert_true(!str_contains($r['body'], 'internal_error'), 'and none reported as a server error');
         assert_true(in_array($r['status'], [200, 404], true), "unexpected status {$r['status']}");
     }
+    $log = db()->query('SELECT outcome, COUNT(*) AS n FROM paste_reads WHERE paste_id = ' . db()->quote($id) . ' GROUP BY outcome')->fetchAll(PDO::FETCH_KEY_PAIR);
+    assert_eq([1, 19], [(int) ($log['served'] ?? 0), (int) ($log['gone'] ?? 0)], 'the nineteen others are in the log too');
 });
 
 test('the access log stops growing once a secret has been read its fill', function () use ($http, $token) {

@@ -59,6 +59,8 @@ test('the session identifier changes on sign-in (anti-fixation)', function () us
     preg_match('/stashbin=([^;]+)/', (string) $res->header('Set-Cookie'), $m2);
     assert_true(isset($m1[1], $m2[1]), 'two session identifiers observed');
     assert_true($m1[1] !== $m2[1], 'identifier regenerated after authentication');
+    $file = static fn (string $id): string => (session_save_path() ?: sys_get_temp_dir()) . "/sess_$id";
+    assert_eq([false, true], [file_exists($file($m1[1])), file_exists($file($m2[1]))], 'and nothing is left of the first session');
 });
 
 test('the CSRF token changes on sign-in too', function () use ($base, $user, $pass) {

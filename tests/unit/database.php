@@ -65,6 +65,35 @@ test('a row already there is told from any other failure, on every engine', func
     assert_true(!is_duplicate($refused('HY000')), 'and so is a database that is down');
 });
 
+test('a transaction the engine cancelled is played again, any other failure is not', function () {
+    $refused = static function (string $state, ?int $own = null): PDOException {
+        $e = new PDOException('refused');
+        (new ReflectionProperty(Exception::class, 'code'))->setValue($e, $state);
+        $e->errorInfo = [$state, $own, 'refused'];
+        return $e;
+    };
+    $count = static fn (): int => (int) db()->query("SELECT COUNT(*) FROM milestones WHERE name LIKE 'try-%'")->fetchColumn();
+    foreach (['40001' => null, '40P01' => null, 'HY000' => 1020] as $state => $own) {
+        $tries = 0;
+        atomically(static function () use (&$tries, $refused, $state, $own): void {
+            db()->prepare('INSERT INTO milestones (name, at) VALUES (?, 1)')->execute(['try-' . ++$tries]);
+            if ($tries < 3) {
+                throw $refused((string) $state, $own);
+            }
+        });
+        assert_eq([3, 1], [$tries, $count()], "$state: played again, and what the cancelled ones wrote is gone");
+        db()->exec("DELETE FROM milestones WHERE name LIKE 'try-%'");
+    }
+    $tries = 0;
+    assert_throws(static function () use (&$tries, $refused): void {
+        atomically(static function () use (&$tries, $refused): void {
+            db()->prepare('INSERT INTO milestones (name, at) VALUES (?, 1)')->execute(['try-' . ++$tries]);
+            throw $refused('HY000');
+        });
+    }, 'the failure is passed on');
+    assert_eq([1, 0], [$tries, $count()], 'once, and nothing is left half done');
+});
+
 test('an unknown engine stops everything rather than starting without storage', function () {
     assert_throws(fn () => load_db_driver('oracle'), 'an engine with no file is refused');
     // The name becomes a file path: a traversal must not find its way there.
