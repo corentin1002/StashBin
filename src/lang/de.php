@@ -9,6 +9,8 @@ return [
     'theme.light'    => 'Hell',
     'theme.dark'     => 'Dunkel',
 
+    'page.unfinished' => 'Diese Seite wurde nicht vollständig geladen. Prüfen Sie Ihre Verbindung und laden Sie sie neu.',
+
     // --- Creation page ------------------------------------------------------
     'create.page_title'          => 'StashBin — Neues Geheimnis',
     'create.heading'             => 'Neues Geheimnis',

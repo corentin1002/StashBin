@@ -44,6 +44,14 @@ a { color: var(--accent); }
 /* Both outrank whatever display a component sets for itself. */
 .hidden, [hidden] { display: none !important; }
 
+/* Shown on its own after a while: see unfinished_notice() in src/html.php. */
+.late { position: absolute; visibility: hidden; animation: late 1ms 8s forwards; }
+@keyframes late { to { position: static; visibility: visible; } }
+@media (scripting: none) { .late { animation: none; } }
+
+/* Pulling the page down loads it again on a phone, and some never ask first. */
+html:has(#create-form, #burn-confirm) { overscroll-behavior-y: contain; }
+
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* A column whose children keep the same distance, whatever they are. */

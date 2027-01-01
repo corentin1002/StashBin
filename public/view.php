@@ -16,6 +16,8 @@ theme_headers();
     <p class="warn"><?= e(t('view.noscript')) ?></p>
   </noscript>
 
+  <?= unfinished_notice() ?>
+
   <section id="burn-confirm" class="card stack hidden">
     <p class="warn hidden" id="limited-warning"></p>
     <p class="warn" id="burn-warning"><?= t_html('view.burn_warning', [

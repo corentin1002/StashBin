@@ -11,6 +11,7 @@ import { clearPassword } from './password.js';
 import { chosenFiles, filesProblem, forgetFiles, maxSize, readFiles, tooLarge, whenFilesChange } from './picked.js';
 import { showResult } from './result.js';
 import { upload } from './upload.js';
+import './arrived.js';
 
 const createForm = document.getElementById('create-form');
 const secret = document.getElementById('secret');

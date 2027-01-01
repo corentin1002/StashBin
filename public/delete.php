@@ -45,6 +45,7 @@ $retry = $outcome === 'bad_csrf';
     <p class="warn"><?= e(t('delete.noscript')) ?></p>
   </noscript>
   <?php endif; ?>
+  <?= $retry ? '' : unfinished_notice() ?>
   <form id="delete-form" method="post" action="delete.php<?= e(lang_param()) ?>"<?= $retry ? '' : ' data-hash-token="missing_token"' ?> class="stack">
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <input type="hidden" name="id" value="<?= e($id) ?>">

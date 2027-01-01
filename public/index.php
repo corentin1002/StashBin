@@ -34,7 +34,11 @@ $counts = reads_on_offer($rules['reads']);
     <p class="warn"><?= e(t('create.noscript')) ?></p>
   </noscript>
 
-  <form id="create-form" class="card stack">
+  <?= unfinished_notice() ?>
+
+  <!-- Not to be kept by the browser, which writes what is typed to its disk to open
+       its tabs again. -->
+  <form id="create-form" class="card stack" autocomplete="off">
     <p class="muted hidden" id="either"><?= e(t('create.either')) ?></p>
     <label><?= e(t('create.secret_label')) ?>
       <textarea id="secret" rows="10" required placeholder="<?= e(t('create.secret_placeholder')) ?>"></textarea>

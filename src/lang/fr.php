@@ -17,6 +17,8 @@ return [
     'theme.light'    => 'Clair',
     'theme.dark'     => 'Sombre',
 
+    'page.unfinished' => 'Cette page n’a pas fini de se charger. Vérifiez votre connexion, puis rechargez-la.',
+
     // --- Creation page ------------------------------------------------------
     'create.page_title'          => 'StashBin — Nouveau secret',
     'create.heading'             => 'Nouveau secret',

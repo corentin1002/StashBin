@@ -9,6 +9,7 @@ import { request, t } from './i18n.js';
 import { offerLanguages } from './languages.js';
 import { linkProof } from './link.js';
 import { receive } from './receive.js';
+import './arrived.js';
 
 const params = new URLSearchParams(window.location.search);
 const id = params.get('id');

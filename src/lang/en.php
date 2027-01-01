@@ -10,6 +10,8 @@ return [
     'theme.light'    => 'Light',
     'theme.dark'     => 'Dark',
 
+    'page.unfinished' => 'This page has not finished loading. Check your connection, then reload it.',
+
     // --- Creation page ------------------------------------------------------
     'create.page_title'          => 'StashBin — New secret',
     'create.heading'             => 'New secret',
