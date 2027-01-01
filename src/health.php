@@ -164,7 +164,7 @@ function health_checks(array $f): array
 function worst_level(array $checks): string
 {
     $levels = array_column($checks, 'level');
-    foreach (['critical', 'error', 'warn'] as $level) {
+    foreach (LEVELS as $level) {
         if (in_array($level, $levels, true)) {
             return $level;
         }
@@ -214,4 +214,15 @@ function visible_settings(): array
     $settings['sso'] = $provider === null ? 'null' : $provider['issuer'];
     $settings['expirations'] = implode(', ', array_keys(config()['expirations']));
     return $settings;
+}
+
+// From what cannot wait to what can.
+const LEVELS = ['critical', 'error', 'warn'];
+
+// What cannot wait comes first.
+function by_severity(array $checks): array
+{
+    uasort($checks, static fn (array $a, array $b): int
+        => array_search($a['level'], LEVELS, true) <=> array_search($b['level'], LEVELS, true));
+    return $checks;
 }

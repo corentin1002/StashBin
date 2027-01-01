@@ -572,6 +572,7 @@ await test('the right link pasted over a damaged one opens, and nothing already 
   const p = await context.newPage();
   await p.goto(share.slice(0, -3));
   await statusSays(p, 'Lien abîmé');
+  assertTrue(!(await p.isVisible('#log-notice')), 'nothing was asked of the server: nothing is recorded');
   await p.goto(share);
   await p.click('#reveal-btn');
   await p.waitForSelector('#content:not(.hidden)');

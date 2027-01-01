@@ -293,4 +293,27 @@ await test('a phone held sideways still shows more than the text area', async ()
   await landscape.close();
 });
 
+
+await test('a chosen date comes right after the list it belongs to, for the eye and for the keyboard', async () => {
+  await author.goto(`${BASE}/index.php`);
+  await author.selectOption('#expire', 'custom');
+  const tops = await author.evaluate(() => ['expire', 'expire-date', 'expire-time', 'reads'].map((id) => document.getElementById(id).getBoundingClientRect().top));
+  assertEq(tops.toSorted((a, b) => a - b).join(), tops.join(), 'from top to bottom');
+  await author.selectOption('#expire', '1h');
+});
+
+await test('the button that copies a long text stays within reach, and is not printed', async () => {
+  const { share } = await createSecret(author, { text: 'line\n'.repeat(300) });
+  await reader.goto(share);
+  await reader.waitForSelector('#content:not(.hidden)');
+  const copy = reader.locator('#text-content .copy');
+  const box = await copy.boundingBox();
+  assertTrue(box.y + box.height <= 640, `seen without scrolling: ${box.y}`);
+  await reader.emulateMedia({ media: 'print', colorScheme: 'dark' });
+  assertTrue(!(await copy.isVisible()), 'on paper there is nothing to press');
+  const shade = await reader.evaluate(() => getComputedStyle(document.getElementById('secret-text')).color.match(/\d+/g).slice(0, 3).map(Number));
+  assertTrue(Math.max(...shade) < 110, `dark on white: ${shade}`);
+  await reader.emulateMedia({ media: null, colorScheme: null });
+});
+
 await phone.close();

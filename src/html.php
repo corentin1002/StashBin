@@ -47,7 +47,7 @@ function human_bytes(int|float $bytes): string
 function language_menu(array $query): string
 {
     $html = '<details name="menu" class="menu" id="languages"><summary aria-label="' . e(t('language.label') . ', ' . language_name(locale()))
-        . '"><span>' . e(language_name(locale())) . '</span></summary><div>';
+        . '" data-code="' . e(strtoupper(locale())) . '"><span>' . e(language_name(locale())) . '</span></summary><div>';
     foreach (available_locales() as $locale) {
         $html .= '<a href="?' . e(http_build_query(['lang' => $locale] + $query)) . '" lang="' . e($locale) . '"'
             . ($locale === locale() ? ' aria-current="true"' : '') . '>' . e(language_name($locale)) . '</a>';

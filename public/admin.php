@@ -44,7 +44,7 @@ $csrf = csrf_token();
     <p id="verdict" class="verdict <?= $worst ?>"><?= e(t('admin.verdict_' . $worst)) ?></p>
     <?php $passed = array_filter($checks, static fn (array $check): bool => $check['level'] === 'ok'); ?>
     <?php if (count($passed) < count($checks)): ?>
-    <?= check_list(array_diff_key($checks, $passed)) ?>
+    <?= check_list(by_severity(array_diff_key($checks, $passed))) ?>
     <?php endif; ?>
     <?php if ($passed !== []): ?>
     <details class="fold">

@@ -184,14 +184,19 @@ window.addEventListener('hashchange', () => {
   // Said here rather than in the HTML: without this script there is nothing
   // to wait for, and a page that says "Loading…" for ever explains nothing.
   setText('status', t('loading'));
+  // Nothing is asked of the server then, so nothing is recorded.
+  const incomplete = (message) => {
+    document.getElementById('log-notice')?.classList.add('hidden');
+    fail(message);
+  };
   if (!id || !urlKey) {
-    fail(t('missing_key'));
+    incomplete(t('missing_key'));
     return;
   }
   // Both checks come before any request. Failing after the payload has been
   // fetched would destroy a single-use secret nobody got to read.
   if (!isLinkKey(urlKey)) {
-    fail(t('damaged_key'));
+    incomplete(t('damaged_key'));
     return;
   }
   if (!canDecrypt()) {

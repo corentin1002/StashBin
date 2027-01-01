@@ -35,7 +35,8 @@ function theme_headers(): void
 // element carries data-scheme, by which theme.js finds it to say the same.
 function scheme_media(string $scheme, string $theme): string
 {
-    $media = $theme === 'auto' ? "(prefers-color-scheme: $scheme)" : ($theme === $scheme ? 'all' : 'not all');
+    // On a screen only: on paper, light text is hardly there.
+    $media = $theme === 'auto' ? "screen and (prefers-color-scheme: $scheme)" : ($theme === $scheme ? 'screen' : 'not all');
     return 'data-scheme="' . $scheme . '" media="' . $media . '"';
 }
 

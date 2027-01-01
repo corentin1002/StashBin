@@ -19,8 +19,8 @@ function apply(chosen) {
   // The same rule as scheme_media() in src/theme.php.
   for (const el of document.querySelectorAll('[data-scheme]')) {
     const { scheme } = el.dataset;
-    if (theme === 'auto') el.media = `(prefers-color-scheme: ${scheme})`;
-    else el.media = theme === scheme ? 'all' : 'not all';
+    if (theme === 'auto') el.media = `screen and (prefers-color-scheme: ${scheme})`;
+    else el.media = theme === scheme ? 'screen' : 'not all';
   }
   for (const a of menu.querySelectorAll('a')) a.removeAttribute('aria-current');
   chosen.setAttribute('aria-current', 'true');

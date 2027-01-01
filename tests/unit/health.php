@@ -155,3 +155,8 @@ test('rules that apply are said to, and one that makes no sense is a problem', f
     assert_eq(['error', 'rules_invalid'], $verdict('rules', ['rules' => 'invalid']), 'not understood');
     assert_eq('ok', rules_state(['max_reads' => 1] + config()), 'one is enough');
 });
+
+test('what cannot wait is listed first', function () {
+    $levels = by_severity(['a' => ['level' => 'warn'], 'b' => ['level' => 'critical'], 'c' => ['level' => 'warn'], 'd' => ['level' => 'error']]);
+    assert_eq(['b', 'd', 'a', 'c'], array_keys($levels), 'and the rest stays in order');
+});

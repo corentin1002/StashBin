@@ -106,6 +106,9 @@
   .menu summary { padding-inline: 0.45rem; }
   #themes summary { justify-content: center; min-width: 44px; }
   #themes summary::after { display: none; }
+  /* Its code, which leaves room for the name of the account. */
+  #languages summary span { display: none; }
+  #languages summary::before { content: attr(data-code); }
 }
 
 /* Name and menu on one line, the tabs on the next. */
