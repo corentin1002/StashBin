@@ -38,12 +38,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if (is_array($user)) {
             // Whoever this browser was kept signed in as is not who signs in now.
+            $next = wanted_page();
             forget_login();
             open_session($user);
             if (field($_POST, 'remember') === '1') {
                 remember_login($user);
             }
-            header('Location: index.php' . lang_param());
+            header("Location: $next.php" . lang_param());
             exit;
         }
         if (is_int($user)) {
@@ -83,7 +84,7 @@ $empty = !directory_enabled() && sso_settings(config()) === null && count_accoun
   <form method="post" action="login.php<?= e(lang_param()) ?>" class="card stack">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <label><?= e(t('login.username')) ?>
-      <input type="text" name="username" value="<?= e($name) ?>" required <?= $name === '' && $sso === null ? 'autofocus' : '' ?> autocomplete="username">
+      <input type="text" name="username" value="<?= e($name) ?>" required <?= $name === '' && $sso === null ? 'autofocus' : '' ?> autocomplete="username" autocapitalize="none" spellcheck="false">
     </label>
     <label><?= e(t('login.password')) ?>
       <input type="password" name="password" required <?= $name === '' ? '' : 'autofocus' ?> autocomplete="current-password">
@@ -95,5 +96,8 @@ $empty = !directory_enabled() && sso_settings(config()) === null && count_accoun
     </label>
     <button type="submit"<?= $sso === null ? '' : ' class="quiet"' ?>><?= e(t('login.submit')) ?></button>
   </form>
+  <?php if (!directory_enabled()): ?>
+  <p class="muted"><?= e(t('login.forgotten')) ?></p>
+  <?php endif; ?>
   <?php endif; ?>
 <?= page_end('common') ?>

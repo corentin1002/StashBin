@@ -415,6 +415,7 @@ return [
     'login.remember'        => 'Stay signed in',
     'login.remember_help'   => 'For {days} days in this browser. Best avoided on a shared computer.',
     'login.submit'          => 'Sign in',
+    'login.forgotten'       => 'Forgotten password? An administrator can give you a link to choose a new one.',
     'login.expired'         => 'Session expired, try again.',
     'login.no_cookie'       => 'Your browser did not send back the cookie of this page. Allow cookies for this site, then try again.',
     'login.bad_credentials' => 'Incorrect credentials.',

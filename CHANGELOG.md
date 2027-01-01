@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Once a secret is created, the page says until when it can be read and how many times.
 - Files can be dropped onto the creation page. One that was used to open in its place, and the text was lost.
 - The server's log says what administrators do to accounts, which sign-ins are refused, and which addresses are turned away.
+- Signing in leads to the page that asked for it, and the sign-in page says what to do about a forgotten password.
 
 ### Fixed
 
@@ -46,6 +47,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Ten wrong passwords no longer lock a whole office out.** They were counted for the address, which everybody there may share: a script left with an old password was enough. They now count for the account from that address, and fifty are needed for the address itself (`login_max_failures_address`). A new password, chosen by a link, opens the account at once.
 - The button to sign out, on a page opened before signing in again, did nothing and said nothing. It now says that you are still signed in.
 - A browser that refuses cookies is told so when signing in, rather than "session expired" for ever. One whose cookie is damaged gets another.
+- A phone no longer adds a capital to the name typed on the sign-in page.
 
 ### Security
 

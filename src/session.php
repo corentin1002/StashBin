@@ -195,10 +195,20 @@ function require_login(): ?array
     }
     $user = current_user();
     if ($user === null) {
+        $_SESSION['wanted'] = basename((string) $_SERVER['SCRIPT_NAME'], '.php');
         header('Location: login.php' . lang_param());
         exit;
     }
     return $user;
+}
+
+// Where to go once signed in: the page that asked for it, if it is one to go back to.
+// Asked before open_session(), which forgets everything.
+function wanted_page(): string
+{
+    start_session();
+    $wanted = $_SESSION['wanted'] ?? '';
+    return in_array($wanted, ['secrets', 'account', 'tokens', 'admin', 'users', 'invitations'], true) ? $wanted : 'index';
 }
 
 // The administration pages. Without accounts there is nobody to be one: an open

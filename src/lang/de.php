@@ -414,6 +414,7 @@ return [
     'login.remember'        => 'Angemeldet bleiben',
     'login.remember_help'   => '{days} Tage lang in diesem Browser. Auf einem gemeinsam genutzten Computer nicht empfohlen.',
     'login.submit'          => 'Anmelden',
+    'login.forgotten'       => 'Passwort vergessen? Ein Administrator kann Ihnen einen Link geben, um ein neues zu wählen.',
     'login.expired'         => 'Sitzung abgelaufen, bitte erneut versuchen.',
     'login.no_cookie'       => 'Ihr Browser hat das Cookie dieser Seite nicht zurückgeschickt. Erlauben Sie Cookies für diese Website und versuchen Sie es erneut.',
     'login.bad_credentials' => 'Benutzername oder Passwort falsch.',

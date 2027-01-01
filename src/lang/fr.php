@@ -422,6 +422,7 @@ return [
     'login.remember'        => 'Rester connecté',
     'login.remember_help'   => 'Pendant {days} jours sur ce navigateur. À éviter sur un ordinateur partagé.',
     'login.submit'          => 'Se connecter',
+    'login.forgotten'       => 'Mot de passe oublié ? Un administrateur peut vous donner un lien pour en choisir un nouveau.',
     'login.expired'         => 'Session expirée, réessayez.',
     'login.no_cookie'       => 'Votre navigateur n’a pas renvoyé le cookie de cette page. Autorisez les cookies pour ce site, puis réessayez.',
     'login.bad_credentials' => 'Identifiants incorrects.',

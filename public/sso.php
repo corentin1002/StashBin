@@ -29,6 +29,7 @@ if (is_string($outcome)) {
     leave_notice('login', "sso.$outcome", ['label' => $settings['label']], refused: true);
 }
 // Whoever this browser was kept signed in as is not who signs in now.
+$next = wanted_page();
 forget_login();
 open_session($outcome);
-header('Location: index.php' . lang_param());
+header("Location: $next.php" . lang_param());

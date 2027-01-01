@@ -167,6 +167,22 @@ test('a browser that keeps no cookie is told so, and one with a damaged cookie g
     assert_not_contains('Warning', $res->body, 'and no error shown');
 });
 
+test('signing in leads to the page that asked for it, if it is one of ours', function () use ($base, $user, $pass) {
+    foreach (['secrets' => 'secrets', 'users' => 'users', 'index' => 'index'] as $wanted => $reached) {
+        $c = new Http($base);
+        $c->get("/$wanted.php");
+        $res = $c->attemptLogin($user, $pass);
+        assert_matches("~^$reached\.php~", (string) $res->header('Location'), $wanted);
+    }
+    assert_matches('~^index\.php~', (string) (new Http($base))->attemptLogin($user, $pass)->header('Location'), 'nothing asked for');
+});
+
+test('the sign-in page says what to do about a forgotten password, and leaves the name as typed', function () use ($base) {
+    $page = (new Http($base))->get('/login.php')->body;
+    assert_contains('Mot de passe oublié', $page, 'whom to ask');
+    assert_matches('/name="username"[^>]*autocapitalize="none" spellcheck="false"/', $page, 'a phone adds no capital');
+});
+
 test('nobody can be signed out by a link, or by another site', function () use ($base, $user, $pass) {
     $c = new Http($base);
     $c->login($user, $pass);
