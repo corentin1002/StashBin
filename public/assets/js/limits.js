@@ -16,17 +16,17 @@ function chosenInstant() {
   return Math.floor(new Date(`${expireDate.value}T${expireTime.value}`).getTime() / 1000);
 }
 
-/** Between one and two minutes from now: the fields have no seconds, and what is
- *  offered must still be ahead once the form is sent. */
-function nextMinute() {
-  const d = new Date(Date.now() + 120000);
-  d.setSeconds(0, 0);
-  return d;
-}
-
 // The longest a secret may last here, in seconds, or NaN when nothing says so.
 const longest = Number(expire.dataset.longest ?? NaN);
 const latest = () => new Date(Date.now() + longest * 1000);
+
+/** Tomorrow at this time, or the longest allowed when that is sooner. Sent without
+ *  changing anything, the secret must outlive the time it takes to be opened. */
+function tomorrow() {
+  const d = new Date(Date.now() + 1000 * Math.min(longest || Infinity, 86400));
+  d.setSeconds(0, 0);
+  return d;
+}
 
 function syncExpiry() {
   // Read off the option: config.php names the lifetimes, "never" included.
@@ -37,13 +37,11 @@ function syncExpiry() {
   expireDate.required = custom;
   expireTime.required = custom;
   if (!custom) return;
-  // Filled with the time it is, so that only what matters has to be changed,
-  // and refreshed whenever the fields are empty or already behind the clock:
-  // a form left open for an hour must not offer an instant already past.
-  const soon = nextMinute();
+  // Refreshed whenever the fields are empty or already behind the clock: a form left
+  // open must not offer an instant already past.
   if (!(chosenInstant() > Date.now() / 1000)) {
-    expireDate.value = dateValue(soon);
-    expireTime.value = timeValue(soon);
+    expireDate.value = dateValue(tomorrow());
+    expireTime.value = timeValue(tomorrow());
   }
   expireDate.min = dateValue(soon);
   if (longest) expireDate.max = dateValue(latest());
