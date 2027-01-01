@@ -96,6 +96,9 @@ try {
 
         test('nonsense is refused without a crash', function () use ($at, $answer, $discovery, $enter, $is_in, $message) {
             $say = 'Other ne répond pas, ou refuse';
+            $replayed = $enter($at, ['sub' => 'x', 'preferred_username' => 'x', 'nonce' => 'of another attempt']);
+            assert_eq(false, $is_in($replayed), 'a token made for another attempt');
+            assert_contains($say, $message($replayed), 'and it is said');
             foreach ([['id_token' => ['x']], ['id_token' => ''], ['id_token' => 'a.b.c']] as $tokens) {
                 $browser = $enter($at, ['sub' => 'x', 'preferred_username' => 'x'], $tokens);
                 assert_eq(false, $is_in($browser), json_encode($tokens));

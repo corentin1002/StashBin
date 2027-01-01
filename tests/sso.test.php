@@ -166,6 +166,31 @@ test('whatever comes back in the address is refused politely', function () use (
     }
 });
 
+test('an answer in the name of another provider, or that took too long, is refused with a good code', function () use ($base, $at_provider, $path, $is_in) {
+    $answered = static function () use ($base, $at_provider, $path): array {
+        $browser = new Http($base);
+        return [$browser, $path($at_provider((string) $browser->get('/sso.php')->header('Location'), 'alice', 'Alice-pass-1'))];
+    };
+    [$browser, $back] = $answered();
+    assert_contains('iss=', $back, 'the provider says who it is');
+    $browser->get((string) preg_replace('/iss=[^&]*/', 'iss=' . urlencode('https://elsewhere'), $back));
+    assert_eq(false, $is_in($browser), 'not from elsewhere');
+
+    [$browser, $back] = $answered();
+    $file = session_save_path() ?: sys_get_temp_dir();
+    $attempts = array_filter(glob("$file/sess_*"), static fn (string $one): bool => str_contains((string) file_get_contents($one), '"verifier"'));
+    assert_true($attempts !== [], 'the attempt is in a session');
+    foreach ($attempts as $one) {
+        file_put_contents($one, preg_replace_callback('/"at";i:(\d+)/', static fn (array $m): string => '"at";i:' . ((int) $m[1] - SSO_ATTEMPT - 5), (string) file_get_contents($one)));
+    }
+    $browser->get($back);
+    assert_eq(false, $is_in($browser), 'nor a quarter of an hour later');
+
+    [$browser, $back] = $answered();
+    $browser->get($back);
+    assert_true($is_in($browser), 'the same, left alone, signs in');
+});
+
 test('somebody disabled here stays out', function () use ($sign_in, $is_in, $row) {
     [, $alice] = $sign_in('alice');
     change_account((int) $row('alice')['id'], 'disable');
@@ -298,12 +323,19 @@ test('our own accounts still sign in, and nobody is thrown out by a mistake', fu
         'no name given' => ['STASHBIN_SSO_NAME' => 'missing'],
         'in the clear' => ['STASHBIN_SSO_ISSUER' => 'http://sso:8080/realms/example'],
     ] as $what => $env) {
+        // The last answer holds whether the provider was refused or believed: only
+        // this tells which, and it is what an administrator runs.
+        [$code, $said] = run_cli('sso.php', [], '', $env);
+        assert_eq($what === 'no name given' ? 0 : 1, $code, "$what: bin/sso.php, $said");
+        assert_true($what !== 'unknown authority' || str_contains(strtolower($said), 'certificate'), "the certificate is what is wrong: $said");
         with_instance($env, static function (string $at) use ($create, $token, $age, $what, $user, $pass): void {
             $age('alice', 1000);
             assert_eq(400, $create($token, $at), "$what: the last answer holds");
             assert_eq(302, (new Http($at))->attemptLogin($user, $pass)->status, "$what: ours sign in");
         });
     }
+    [$code, $said] = run_cli('sso.php');
+    assert_eq([0, true], [$code, str_contains($said, 'It accepts the client secret.')], "as it is set up: $said");
     with_instance(['STASHBIN_SSO_ISSUER' => 'https://127.0.0.1:1/x'], static function (string $at) use ($create, $token, $age, $message): void {
         $age('alice', 90000);
         assert_eq(401, $create($token, $at), 'but not for more than a day');
