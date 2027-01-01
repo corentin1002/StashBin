@@ -56,7 +56,7 @@ await test('within the rules, the secret is created and opens with its password'
   await p.fill('#password', 'typed by hand');
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  const given = p.locator('#result').getByLabel('Mot de passe', { exact: true });
+  const given = p.locator('#result').getByRole('textbox', { name: 'Mot de passe', exact: true });
   assertEq('password typed by hand', `${await given.getAttribute('type')} ${await given.inputValue()}`, 'given next to the link, hidden');
   await p.locator('#result').getByRole('button', { name: 'Afficher' }).click();
   assertEq('text', await given.getAttribute('type'), 'shown on demand');

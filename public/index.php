@@ -107,7 +107,7 @@ $counts = reads_on_offer($rules['reads']);
     <p class="warn hidden" id="forever-warning" role="status"><?= e(t('create.forever_warning')) ?></p>
 
     <div>
-      <label for="password"><?= e(t('create.password_label')) ?></label>
+      <label for="password" id="password-label"><?= e(t('create.password_label')) ?></label>
       <!-- A password typed once and never shown locks a secret nobody can
            open any more: the reader is told to enter one, not which one. -->
       <div class="field-row">
@@ -117,7 +117,7 @@ $counts = reads_on_offer($rules['reads']);
       <div class="buttons">
         <button type="button" id="password-new" class="quiet"><?= e(t('create.password_new')) ?></button>
         <!-- Once there is something to copy, typed or made up. -->
-        <button type="button" id="password-copy" class="copy quiet hidden" data-copy="password"><?= e(t('create.copy')) ?></button>
+        <?= copy_button('password', 'quiet hidden') ?>
       </div>
       <!-- Shown along with the password it made up, which follows every change. -->
       <div id="password-options" class="hidden" role="group" aria-label="<?= e(t('create.password_options')) ?>">
@@ -151,10 +151,10 @@ $counts = reads_on_offer($rules['reads']);
   <section id="result" class="card stack hidden">
     <p class="ok" id="created" tabindex="-1"><strong><?= e(t('create.done_title')) ?></strong> <?= e(t('create.done_note')) ?></p>
     <div>
-      <label for="share-link"><?= e(t('create.share_link')) ?></label>
+      <label for="share-link" id="share-link-label"><?= e(t('create.share_link')) ?></label>
       <div class="copy-row">
-        <input type="text" id="share-link" readonly>
-        <button type="button" class="copy" data-copy="share-link"><?= e(t('create.copy')) ?></button>
+        <input type="text" id="share-link" readonly autocomplete="off">
+        <?= copy_button('share-link') ?>
         <button type="button" class="share quiet hidden" data-share="share-link"><?= e(t('create.share')) ?></button>
       </div>
       <!-- Folded: whoever sees the code has the link. Black on white in both
@@ -169,19 +169,19 @@ $counts = reads_on_offer($rules['reads']);
       </details>
     </div>
     <div id="password-result" class="hidden">
-      <label for="password-used"><?= e(t('view.password_label')) ?></label>
+      <label for="password-used" id="password-used-label"><?= e(t('view.password_label')) ?></label>
       <div class="copy-row">
         <input type="password" id="password-used" readonly aria-describedby="password-apart" autocomplete="off">
         <?= reveal_button('password-used') ?>
-        <button type="button" class="copy quiet" data-copy="password-used"><?= e(t('create.copy')) ?></button>
+        <?= copy_button('password-used', 'quiet') ?>
       </div>
       <p class="muted" id="password-apart"><?= e(t('create.password_apart')) ?></p>
     </div>
     <div>
-      <label for="delete-link"><?= e(t(auth_enabled() ? 'create.delete_link_auth' : 'create.delete_link')) ?></label>
+      <label for="delete-link" id="delete-link-label"><?= e(t(auth_enabled() ? 'create.delete_link_auth' : 'create.delete_link')) ?></label>
       <div class="copy-row">
-        <input type="text" id="delete-link" readonly>
-        <button type="button" class="copy quiet" data-copy="delete-link"><?= e(t('create.copy')) ?></button>
+        <input type="text" id="delete-link" readonly autocomplete="off">
+        <?= copy_button('delete-link', 'quiet') ?>
       </div>
     </div>
     <div class="actions">

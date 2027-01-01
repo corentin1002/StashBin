@@ -200,16 +200,35 @@ function confirm_dialog(string $id, string $title, string $text, string $confirm
         . e(t('nav.cancel')) . '</button>' . $confirm . "</div></dialog>\n";
 }
 
+// Copies what a field holds. Its name ends with that of the field, whose label has to
+// carry the identifier "$field-label": several buttons of a page would otherwise all
+// be announced as "Copy".
+function copy_button(string $field, string $class = ''): string
+{
+    return '<button type="button" id="' . $field . '-copy" class="copy ' . $class . '" data-copy="' . $field
+        . '" aria-labelledby="' . $field . '-copy ' . $field . '-label">' . e(t('create.copy')) . '</button>';
+}
+
+// What to say when the script of a page that needs one never runs, because something
+// of it did not arrive. The stylesheet shows it after a while, and the script, once
+// there, removes it: see assets/js/arrived.js.
+function unfinished_notice(): string
+{
+    return '<p class="warn late" id="unfinished">' . e(t('page.unfinished')) . "</p>\n";
+}
+
 // The eye that shows what a password field holds. An icon rather than a word: it
 // shares the line with the field, on a screen with little room for either. Both its
 // names live under "js.", because the script swaps them. The two glyphs are both
 // here and the stylesheet picks one from aria-pressed: nothing is drawn that the
-// accessible name does not already say.
+// accessible name does not already say, which ends with that of the field, as for
+// copy_button().
 function reveal_button(string $field): string
 {
     $name = e(t('js.show_password'));
     return <<<HTML
-    <button type="button" class="quiet reveal" data-reveal="$field" aria-pressed="false" aria-label="$name" title="$name">
+    <button type="button" id="$field-reveal" class="quiet reveal" data-reveal="$field" aria-pressed="false" aria-label="$name"
+            aria-labelledby="$field-reveal $field-label" title="$name">
       <svg class="icon-show" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>

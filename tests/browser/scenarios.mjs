@@ -42,7 +42,7 @@ const entry = (p, link) => p.getByRole('article', { name: identifier(link), exac
 async function signIn(p, name, password) {
   await p.goto(`${BASE}/`);
   await p.getByLabel('Utilisateur').fill(name);
-  await p.getByLabel('Mot de passe').fill(password);
+  await p.getByRole('textbox', { name: 'Mot de passe' }).fill(password);
   await press(p, 'Se connecter');
 }
 
@@ -60,14 +60,14 @@ async function hire(name) {
   await follow(admin, 'Invitations');
   await admin.getByRole('textbox', { name: 'Utilisateur' }).fill(name);
   await press(admin, 'Créer l’utilisateur');
-  const invitation = await admin.getByLabel(`Lien à transmettre à ${name}`).inputValue();
+  const invitation = await admin.getByRole('textbox', { name: `Lien à transmettre à ${name}` }).inputValue();
 
   const p = await somebody();
   await choosePassword(p, invitation, FIRST_PASSWORD);
   await see(p, `Connectez-vous avec le nom d’utilisateur «\u00A0${name}\u00A0»`);
   await follow(p, 'Se connecter');
   await p.getByLabel('Utilisateur').fill(name);
-  await p.getByLabel('Mot de passe').fill(FIRST_PASSWORD);
+  await p.getByRole('textbox', { name: 'Mot de passe' }).fill(FIRST_PASSWORD);
   await press(p, 'Se connecter');
   await p.getByRole('heading', { name: 'Nouveau secret' }).waitFor();
   return { p, admin };
@@ -75,8 +75,8 @@ async function hire(name) {
 
 async function choosePassword(p, invitation, password) {
   await p.goto(invitation);
-  await p.getByLabel('Nouveau mot de passe').fill(password);
-  await p.getByLabel('Confirmer le mot de passe').fill(password);
+  await p.getByRole('textbox', { name: 'Nouveau mot de passe' }).fill(password);
+  await p.getByRole('textbox', { name: 'Confirmer le mot de passe' }).fill(password);
   await press(p, 'Enregistrer le mot de passe');
 }
 
@@ -84,14 +84,14 @@ async function choosePassword(p, invitation, password) {
 async function send(p, text, { reads = null, password = null, file = null } = {}) {
   await p.getByRole('textbox', { name: 'Texte' }).fill(text);
   if (reads) await p.getByLabel('Nombre de lectures').first().selectOption({ label: reads });
-  if (password) await p.getByLabel('Mot de passe (optionnel)').fill(password);
+  if (password) await p.getByRole('textbox', { name: 'Mot de passe (optionnel)' }).fill(password);
   if (file) {
     const [chooser] = await Promise.all([p.waitForEvent('filechooser'), press(p, 'Ajouter des fichiers')]);
     await chooser.setFiles(file);
   }
   await press(p, 'Chiffrer et créer le lien');
   await see(p, 'Secret créé.');
-  return p.getByLabel('Lien de partage', { exact: true }).inputValue();
+  return p.getByRole('textbox', { name: 'Lien de partage', exact: true }).inputValue();
 }
 
 async function account(admin, name) {
@@ -138,10 +138,10 @@ await scenario('a colleague at the next desk scans the code and mistypes the pas
   const neighbour = await somebody(phone);
   await neighbour.goto(scanned);
   await see(neighbour, 'détruit dès sa lecture');
-  await neighbour.getByLabel('Mot de passe').fill('dit a voix haute');
+  await neighbour.getByRole('textbox', { name: 'Mot de passe' }).fill('dit a voix haute');
   await press(neighbour, 'Afficher le secret');
   await see(neighbour, 'Mot de passe incorrect.');
-  await neighbour.getByLabel('Mot de passe').fill('dit à voix haute');
+  await neighbour.getByRole('textbox', { name: 'Mot de passe' }).fill('dit à voix haute');
   await press(neighbour, 'Afficher le secret');
   await see(neighbour, 'code du coffre : 7319');
 
@@ -260,7 +260,7 @@ await scenario('somebody who uses no mouse signs in, sends a secret and copies i
   await reach('Copier');
   await reach('QR code, pour quelqu’un à côté de vous');
   await helene.keyboard.press('Enter');
-  const link = await helene.getByLabel('Lien de partage', { exact: true }).inputValue();
+  const link = await helene.getByRole('textbox', { name: 'Lien de partage', exact: true }).inputValue();
   assertEq(link, await scan(helene), 'the code opens from the keyboard too');
 });
 
@@ -273,11 +273,11 @@ await scenario('a password made up for a customer: it goes by another way than t
   await karim.getByLabel('Symboles').check();
   await press(karim, 'Chiffrer et créer le lien');
   await see(karim, 'Secret créé.');
-  const link = await karim.getByLabel('Lien de partage', { exact: true }).inputValue();
+  const link = await karim.getByRole('textbox', { name: 'Lien de partage', exact: true }).inputValue();
 
-  // The second button: the first one copies the link. Pasted into a message.
+  // Pasted into a message.
   await see(karim, 'Envoyez-le par un autre moyen que le lien');
-  await karim.getByRole('button', { name: 'Copier', exact: true }).nth(1).click();
+  await karim.getByRole('button', { name: 'Copier Mot de passe', exact: true }).click();
   await see(karim, 'Copié ✔');
   const message = await karim.context().newPage();
   await message.setContent('<textarea aria-label="SMS"></textarea>');
@@ -289,14 +289,14 @@ await scenario('a password made up for a customer: it goes by another way than t
 
   const intruder = await somebody();
   await intruder.goto(link);
-  await intruder.getByLabel('Mot de passe').fill('123456');
+  await intruder.getByRole('textbox', { name: 'Mot de passe' }).fill('123456');
   await press(intruder, 'Afficher le secret');
   await see(intruder, 'Mot de passe incorrect.');
   assertTrue(!(await intruder.content()).includes('saule-19'), 'the link alone opens nothing');
 
   const customer = await somebody(phone);
   await customer.goto(link);
-  await customer.getByLabel('Mot de passe').fill(received);
+  await customer.getByRole('textbox', { name: 'Mot de passe' }).fill(received);
   await press(customer, 'Afficher le secret');
   await see(customer, 'accès au serveur : saule-19');
 });
@@ -316,7 +316,7 @@ await scenario('a script sends secrets for Lina: the customer reads one, she fin
 
   const customer = await somebody(phone);
   await customer.goto(link);
-  await customer.getByLabel('Mot de passe').fill(sent.stderr.trim().split(': ').pop());
+  await customer.getByRole('textbox', { name: 'Mot de passe' }).fill(sent.stderr.trim().split(': ').pop());
   await press(customer, 'Afficher le secret');
   await see(customer, 'sauvegarde : pin-parasol');
 
@@ -339,7 +339,7 @@ await scenario('a forgotten password: the administrator hands out a link, and th
 
   await account(admin, 'ines');
   await press(admin, 'Réinitialiser le mot de passe');
-  const reset = await admin.getByLabel('Lien à transmettre à ines').inputValue();
+  const reset = await admin.getByRole('textbox', { name: 'Lien à transmettre à ines' }).inputValue();
   await choosePassword(ines, reset, 'celui-ci je le retiens');
   await see(ines, 'Mot de passe enregistré');
   await signIn(ines, 'ines', 'celui-ci je le retiens');

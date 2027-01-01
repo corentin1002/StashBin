@@ -53,10 +53,10 @@ $csrf = csrf_token();
 
   <?php if ($new !== null): ?>
   <section id="new-token" class="card">
-    <label for="token"><?= e(t('tokens.new', $notice['vars'])) ?></label>
+    <label for="token" id="token-label"><?= e(t('tokens.new', $notice['vars'])) ?></label>
     <div class="copy-row">
       <input type="text" id="token" readonly value="<?= e($new) ?>">
-      <button type="button" class="copy" data-copy="token"><?= e(t('create.copy')) ?></button>
+      <?= copy_button('token') ?>
     </div>
     <p class="muted"><?= e(t('tokens.once')) ?></p>
   </section>

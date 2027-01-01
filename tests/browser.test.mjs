@@ -18,6 +18,7 @@ import { browser, summary } from './browser/setup.mjs';
 const parts = [
   'crypto',
   'journeys',
+  'writing',
   'reading',
   'rules',
   'proxy',

@@ -30,7 +30,7 @@ theme_headers();
     <form id="password-form" class="stack">
       <p><?= e(t('view.password_required')) ?></p>
       <div>
-        <label for="paste-password"><?= e(t('view.password_label')) ?></label>
+        <label for="paste-password" id="paste-password-label"><?= e(t('view.password_label')) ?></label>
         <div class="field-row">
           <input type="password" id="paste-password" required autocomplete="off" autocapitalize="off" spellcheck="false">
           <?= reveal_button('paste-password') ?>

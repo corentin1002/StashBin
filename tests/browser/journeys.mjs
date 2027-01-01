@@ -81,9 +81,9 @@ await test('the reader sees the password they type, and a space or an accent fro
   const { share } = await createSecret(page, { text: 'fermé', password: 'Hqv7Pn3dKt' });
   const p = await context.newPage();
   await p.goto(share);
-  const field = p.getByLabel('Mot de passe', { exact: true });
+  const field = p.getByRole('textbox', { name: 'Mot de passe', exact: true });
   await field.fill('hqv7Pn3dKt');
-  await p.getByRole('button', { name: 'Afficher', exact: true }).click();
+  await p.getByRole('button', { name: 'Afficher Mot de passe', exact: true }).click();
   assertEq('text', await field.getAttribute('type'), 'shown by its eye');
   await p.click('#password-form button[type="submit"]');
   await p.waitForSelector('#decrypt-error:not(.hidden)');
@@ -331,8 +331,8 @@ await test('the password given with the link is the one that locked the secret',
   await p.fill('#secret', 'locked');
   await p.fill('#password', 'the first one');
   await Promise.all([p.waitForRequest('**/api.php'), p.click('#submit-btn')]);
-  // The form is still there while the answer is awaited.
-  await p.fill('#password', 'typed too late');
+  // As in a browser where the form can still be changed meanwhile.
+  await p.evaluate(() => { document.getElementById('password').value = 'typed too late'; });
   release();
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
   assertEq('the first one', await p.inputValue('#password-used'), 'not what the field holds now');
@@ -501,8 +501,8 @@ await test('what appears is announced to a screen reader, and fields are named w
   const role = (p, id) => p.getAttribute(`#${id}`, 'role');
   await page.goto(`${BASE}/index.php`);
   assertEq('alert', await role(page, 'create-error'), 'a failed creation');
-  assertEq(1, await page.getByLabel('Mot de passe (optionnel)', { exact: true }).count(), 'the password field');
-  assertEq(1, await page.getByLabel('Lien de partage', { exact: true }).count(), 'the link to share');
+  assertEq(1, await page.getByRole('textbox', { name: 'Mot de passe (optionnel)', exact: true }).count(), 'the password field');
+  assertEq(1, await page.getByRole('textbox', { name: 'Lien de partage', exact: true, includeHidden: true }).count(), 'the link to share');
   await page.goto(`${BASE}/view.php`);
   assertEq('status', await role(page, 'status'), 'the state of a reading');
   assertEq('alert', await role(page, 'decrypt-error'), 'a wrong password');

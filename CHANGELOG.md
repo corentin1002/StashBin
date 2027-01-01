@@ -26,6 +26,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - "How to use one", on the tokens page, leads to the API documentation again.
 - **Status says what the proxy is missing**, with the line to add, instead of advising to turn `trust_proxy` on and off at once. It notices two proxies in a row, which make all visitors share one address, and shows yours as StashBin sees it. The deployment guide now shows how to set the proxy.
 - Behind a proxy that does not say that visitors are on HTTPS, pages no longer redirect to themselves for ever.
+- "Create another secret" starts from the usual lifetime as well, and no longer from "Never" when that was the last choice. The form can no longer be changed while it is being sent, which changed nothing of what was. An old browser unable to draw the QR code still gives the link.
+- A page whose script did not arrive says so, rather than staying empty. On a phone, pulling the page down no longer loads it again over a secret.
+- To a screen reader, each button that copies or shows says what.
 
 ### Security
 
