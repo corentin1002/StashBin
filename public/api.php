@@ -131,8 +131,10 @@ if ($method === 'POST') {
 
     // The announced length too: past post_max_size, PHP hands over an empty body.
     $max = max_size();
-    $raw = file_get_contents('php://input', length: $max + 4096);
-    if (strlen($raw) > $max || (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $max) {
+    $announced = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+    // No more than that is asked for: PHP 8.1 sets the memory aside before it reads.
+    $raw = $announced > $max ? '' : file_get_contents('php://input', length: ($announced > 0 ? $announced : $max) + 4096);
+    if ($announced > $max || strlen($raw) > $max) {
         json_error(413, 'too_large');
     }
     $body = json_decode($raw, true);
