@@ -12,6 +12,28 @@ test('a password is neither too short nor longer than bcrypt reads', function ()
     assert_eq('password_long', password_problem("abcdefgh\0ijk"), 'a null byte ends it for bcrypt');
 });
 
+test('everything drawn at random comes from the generator of the system', function () {
+    // The others can be worked out from a few of their results: nothing would
+    // look wrong, and every key and token would be there for the guessing.
+    $weak = [
+        'php' => '/\b(mt_rand|rand|mt_srand|srand|uniqid|lcg_value|str_shuffle|shuffle|array_rand)\s*\(/',
+        'js'  => '/Math\s*\.\s*random/',
+        'py'  => '/^\s*(import|from)\s+random\b|\brandom\.\w+\(/m',
+        'ps1' => '/Get-Random\b|System\.Random\b/',
+    ];
+    $checked = 0;
+    foreach (['bin', 'clients', 'public', 'src'] as $folder) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(ROOT . "/$folder", FilesystemIterator::SKIP_DOTS)) as $file) {
+            $pattern = $weak[$file->getExtension()] ?? null;
+            if ($pattern !== null) {
+                assert_eq(0, preg_match($pattern, (string) file_get_contents((string) $file), $m), "$folder/{$file->getFilename()}: " . ($m[0] ?? ''));
+                $checked++;
+            }
+        }
+    }
+    assert_true($checked > 60, "files were actually read: $checked");
+});
+
 test('a name that could not be typed again is refused', function () {
     foreach (['alice', 'Zoé Dupont', 'a@b.example'] as $name) {
         assert_true(valid_username($name), $name);

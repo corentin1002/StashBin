@@ -156,4 +156,10 @@ await login(page);
 // evaluate() can call it.
 export const lab = await context.newPage();
 await lab.goto(`${BASE}/login.php`);
-await lab.evaluate(async () => Object.assign(globalThis, await import('/assets/js/crypto.js')));
+await lab.evaluate(async () => {
+  Object.assign(globalThis, await import('/assets/js/crypto.js'));
+  const { seal, open } = await import('/assets/js/content.js');
+  // A text alone, through the very functions the pages call.
+  globalThis.encrypt = (text, password) => seal({ text, files: [] }, password);
+  globalThis.decrypt = async (payload, urlKey, password) => (await open(payload, urlKey, password)).text;
+});

@@ -148,7 +148,7 @@ Un détail à connaître en montant depuis PHP 8.3 : à partir de 8.4, le coût 
 
 Le lanceur démarre une instance neuve, joue les sept suites et détruit tout : rien à préparer, rien à nettoyer. Le code de sortie vaut `0` si et seulement si tout passe.
 
-Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `encryptText`, `decryptPayload` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
+Les tests navigateur exercent la partie que rien d'autre ne couvre — `deriveKey`, `seal`, `open` — et vérifient qu'un chiffré altéré d'un seul bit est rejeté. L'ensemble est éprouvé par mutation : chaque fonctionnalité est cassée volontairement, et un test doit s'en apercevoir. Voir [`tests/README.md`](tests/README.md).
 
 ## 📄 Licence
 

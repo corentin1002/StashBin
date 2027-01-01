@@ -30,6 +30,22 @@ test('it encrypts exactly as the browser does', function () {
     assert_eq(0, encrypt_secret('x', '')[0]['pwd'], 'no password: the reader must not be asked for one');
 });
 
+test('clients/stash.php draws everything again for each secret', function () {
+    $once = static function (): array {
+        $process = proc_open([PHP_BINARY, ROOT . '/clients/stash.php', '--encrypt'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+        fwrite($pipes[0], 'same text');
+        fclose($pipes[0]);
+        $payload = json_decode((string) stream_get_contents($pipes[1]), true)['payload'];
+        $key = trim((string) stream_get_contents($pipes[2]));
+        assert_eq([0, 43], [proc_close($process), strlen($key)], 'encrypted');
+        return ['iv' => $payload['iv'], 'salt' => $payload['salt'], 'ct' => $payload['ct'], 'key' => $key];
+    };
+    [$one, $two] = [$once(), $once()];
+    foreach ($one as $part => $value) {
+        assert_true($value !== $two[$part], "$part is new");
+    }
+});
+
 test('one call gives a link that opens the secret, and nothing of it is kept', function () use ($asking, $encrypting) {
     $encrypting(static function (string $address) use ($asking): void {
         $secret = 'MARKER-éà "quoted" ' . bin2hex(random_bytes(8));
@@ -76,6 +92,7 @@ test('visitors are told when the server may encrypt, and only then', function ()
 
 test('what cannot be encrypted without a trace, or at all, is refused', function () use ($asking, $encrypting) {
     $encrypting(static function (string $address) use ($asking): void {
+        assert_true(CLEAR_REQUEST_MAX < 16384, 'well under what PHP keeps in memory');
         $size = CLEAR_REQUEST_MAX - strlen(json_encode(['secret' => '']));
         assert_eq(201, $asking($address, ['secret' => str_repeat('a', $size)])->status, 'at the limit');
         assert_eq(413, $asking($address, ['secret' => str_repeat('a', $size + 1)])->status, 'above it, PHP could use a file');

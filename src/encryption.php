@@ -21,8 +21,8 @@ function to_base64url(string $bytes): string
     return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
 }
 
-// What encryptText() does in public/assets/js/crypto.js. The random values are
-// arguments only so that a test can check the result byte for byte.
+// The first format, which decryptPayload() opens in public/assets/js/crypto.js. The
+// random values are arguments only so that a test can check the result byte for byte.
 //
 // @return array{array,string} the payload, and the key that goes into the link
 function encrypt_secret(string $text, string $password, ?string $urlKey = null, ?string $salt = null, ?string $iv = null): array

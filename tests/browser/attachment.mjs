@@ -63,7 +63,11 @@ await test('one format cannot be passed off as the other', async () => {
   const refused = await lab.evaluate(async () => {
     const fails = (promise) => promise.then(() => false, () => true);
     const two = await bundle.seal({ text: 'x', files: [] }, '');
-    const one = await encryptText('x', '');
+    // The first format, as a program writes it.
+    const raw = (n) => crypto.getRandomValues(new Uint8Array(n));
+    const [k, salt, iv] = [raw(32), raw(16), raw(12)];
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveKey(k, '', salt, 1), new TextEncoder().encode('x'));
+    const one = { urlKey: b64encode(k), payload: { v: 1, iv: b64encode(iv), salt: b64encode(salt), iter: 1, pwd: 0, ct: b64encode(ct) } };
     return [await fails(decryptPayload(two.payload, two.urlKey, '')), await fails(bundle.open(one.payload, one.urlKey, '')),
       await fails(bundle.open({ ...two.payload, v: 2 }, two.urlKey, ''))];
   });
@@ -192,6 +196,9 @@ await test('a file needs no text, takes a password, and can be read only once', 
   await p.click('#password-form button[type="submit"]');
   await p.waitForSelector('#decrypt-error:not(.hidden)');
   assertTrue(await p.isHidden('#file-content'), 'nothing of the file before the password');
+  const asked = p.waitForEvent('dialog', { timeout: 5000 }).then((d) => d.dismiss().then(() => d.type()), () => 'nothing');
+  await p.evaluate(() => setTimeout(() => location.reload(), 0));
+  assertEq('beforeunload', await asked, 'leaving now would lose it: the browser asks');
   await p.fill('#paste-password', 'phrase');
   await p.click('#password-form button[type="submit"]');
   await p.waitForSelector('#content:not(.hidden)');
@@ -308,6 +315,15 @@ await test('several files are picked in several goes, and each is saved under it
   await chooser.setFiles([file('a.txt', 1), file('b.exe', 2, 2)]);
   await page.setInputFiles('#file', [file('c.txt', 3), file('d.txt', 4)]);
   assertEq('a.txt,b.exe,c.txt,d.txt', (await page.locator('#files .file-name').allTextContents()).join(), 'added to the first ones');
+  await page.evaluate(() => {
+    const twice = new DataTransfer();
+    for (let i = 0; i < 2; i++) twice.items.add(new File(['same'], 'twice.txt', { lastModified: 1 }));
+    const field = document.getElementById('file');
+    field.files = twice.files;
+    field.dispatchEvent(new Event('change'));
+  });
+  assertEq(1, await page.locator('#files .file-name', { hasText: 'twice.txt' }).count(), 'the same one twice is one file');
+  await page.getByRole('button', { name: 'Retirer twice.txt' }).click();
   await page.getByRole('button', { name: 'Retirer c.txt' }).click();
   assertTrue((await page.textContent('#file-limit')).includes('4 o de fichiers'), 'what they take together');
   await page.click('#submit-btn');

@@ -148,7 +148,7 @@ One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the defa
 
 The runner starts a fresh instance, plays the seven suites and tears everything down: nothing to set up, nothing to clean. The exit code is `0` if and only if everything passes.
 
-The browser tests exercise the part nothing else covers — `deriveKey`, `encryptText`, `decryptPayload` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
+The browser tests exercise the part nothing else covers — `deriveKey`, `seal`, `open` — and check that a ciphertext altered by a single bit is rejected. The whole set is validated by mutation: each feature is broken on purpose, and a test has to notice. See [`tests/README.md`](tests/README.md).
 
 ## 📄 Licence
 

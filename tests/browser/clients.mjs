@@ -64,6 +64,16 @@ await test('each client encrypts exactly as the browser does', async () => {
   }
 });
 
+await test('each client draws everything again for each secret', async () => {
+  for (const [name, command] of Object.entries(clients)) {
+    const [one, two] = await Promise.all([0, 1].map(() => run(command(['encrypt']), 'same text')));
+    const parts = ({ out, err }) => { const { payload } = JSON.parse(out); return [payload.iv, payload.salt, payload.ct, ...err.split('\n')]; };
+    const [a, b] = [parts(one), parts(two)];
+    assertTrue(a.length === 4 && a[3].length === 43, `${name}: ${one.err}`);
+    a.forEach((value, rank) => assertTrue(value !== b[rank], `${name}: ${['iv', 'salt', 'ct', 'key'][rank]} is new`));
+  }
+});
+
 // As if the package were not installed, then the library neither.
 const NO_PACKAGE = "import sys; sys.modules['cryptography'] = None\n";
 const NO_LIBRARY = `${NO_PACKAGE}import ctypes
