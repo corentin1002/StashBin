@@ -101,6 +101,16 @@ test('signing out closes the session', function () use ($base, $user, $pass) {
     assert_eq(302, $c->get('/index.php')->status, 'session closed');
 });
 
+test('the button of an older page says that one is still signed in, and offers another', function () use ($base, $user, $pass) {
+    $c = new Http($base);
+    $c->login($user, $pass);
+    $res = $c->post('/logout.php', ['csrf' => str_repeat('0', 64)]);
+    assert_contains("toujours connecté sur ce navigateur", $res->body, 'not in silence');
+    preg_match_all('/name="csrf" value="([^"]+)"/', $res->body, $m);
+    $c->post('/logout.php', ['csrf' => end($m[1])]);
+    assert_eq(302, $c->get('/index.php')->status, 'and that one works');
+});
+
 test('a form sent by another site never takes the place of a session', function () use ($base) {
     $ours = static fn (Response $res): array => preg_grep('/^(__Host-)?stashbin=/', $res->headerAll('Set-Cookie'));
     foreach (['/login.php', '/logout.php', '/api.php', '/delete.php', '/invite.php', '/index.php'] as $page) {

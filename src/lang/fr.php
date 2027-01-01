@@ -433,6 +433,9 @@ return [
     'sso.refused' => '{label} vous a reconnu, mais vous n’avez pas accès à StashBin. Demandez-le à votre administrateur.',
     'sso.down' => '{label} ne répond pas, ou refuse les réglages de StashBin. Réessayez dans quelques minutes.',
     'login.throttled'       => 'Trop de tentatives échouées. Réessayez dans {minutes} minutes.',
+    'logout.page_title'     => 'StashBin — Déconnexion',
+    'logout.heading'        => 'Vous êtes toujours connecté',
+    'logout.still'          => 'Cette page datait d’avant votre dernière connexion : {user} est toujours connecté sur ce navigateur.',
 
     // --- JavaScript strings -------------------------------------------------
     'js.encrypting'           => 'Chiffrement…',

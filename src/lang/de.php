@@ -425,6 +425,9 @@ return [
     'sso.refused' => '{label} hat Sie erkannt, aber Sie haben keinen Zugang zu StashBin. Wenden Sie sich an Ihren Administrator.',
     'sso.down' => '{label} antwortet nicht oder lehnt die Einstellungen von StashBin ab. Versuchen Sie es in einigen Minuten erneut.',
     'login.throttled'       => 'Zu viele Fehlversuche. Versuchen Sie es in {minutes} Minuten erneut.',
+    'logout.page_title'     => 'StashBin — Abmelden',
+    'logout.heading'        => 'Sie sind noch angemeldet',
+    'logout.still'          => 'Jene Seite war älter als Ihre letzte Anmeldung: {user} ist in diesem Browser noch angemeldet.',
 
     // --- JavaScript strings -------------------------------------------------
     'js.encrypting'           => 'Wird verschlüsselt…',

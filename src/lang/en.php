@@ -426,6 +426,9 @@ return [
     'sso.refused' => '{label} recognised you, but you do not have access to StashBin. Ask your administrator.',
     'sso.down' => '{label} is not answering, or rejects the settings of StashBin. Try again in a few minutes.',
     'login.throttled'       => 'Too many failed attempts. Try again in {minutes} minutes.',
+    'logout.page_title'     => 'StashBin — Sign out',
+    'logout.heading'        => 'You are still signed in',
+    'logout.still'          => 'That page was older than your last sign-in: {user} is still signed in on this browser.',
 
     // --- JavaScript strings -------------------------------------------------
     'js.encrypting'           => 'Encrypting…',
