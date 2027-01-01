@@ -16,11 +16,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $target = (int) field($_POST, 'id');
     // Read first: a deleted account no longer has a name to report.
     $name = account_name($target);
+    $waiting = in_array($action, ['demote', 'disable', 'delete', 'delete-all'], true) ? invited_by($target) : [];
     if ($name === null || !manage_account($self, $target, $action)) {
         leave_notice('users', 'users.nothing_done', refused: true);
     }
     log_event("\"{$user['username']}\" did \"$action\" on the account \"$name\"");
-    leave_notice('users', 'users.done_' . strtr($action, '-', '_'), ['user' => $name]);
+    leave_notice(
+        'users',
+        'users.done_' . strtr($action, '-', '_'),
+        ['user' => $name],
+        also: $waiting === [] ? [] : ['users.links_withdrawn', ['names' => implode(', ', $waiting)]]
+    );
 }
 
 $notice = take_notice('users');

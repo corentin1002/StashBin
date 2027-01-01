@@ -312,6 +312,20 @@ test('disabling an account that has tokens asks first, since they do not come ba
     delete_account($id);
 });
 
+test('whoever loses their rights takes their invitations with them, and the page says which', function () use ($http) {
+    foreach (['demote', 'disable', 'delete'] as $action) {
+        $issuer = create_account('adm-issuer', 'x', admin: true);
+        $guest = create_account('adm-guest');
+        $token = issue_invitation($guest, $issuer);
+        $http->submit('/users.php', ['action' => $action, 'id' => $issuer]);
+        $page = $http->get('/users.php')->body;
+        assert_matches('/id="notice".*ne fonctionnent plus.*adm-guest/', $page, $action);
+        assert_eq(null, find_invitation($token), "$action: and they do not");
+        delete_account($guest);
+        delete_account($issuer);
+    }
+});
+
 test('each action does what its button says', function () use ($http, $find) {
     $id = create_account('adm-target', 'x');
     foreach ([['promote', 'is_admin', 1], ['demote', 'is_admin', 0], ['disable', 'disabled', 1], ['enable', 'disabled', 0]]

@@ -289,6 +289,7 @@ return [
     'users.done_enable'     => 'Compte {user} réactivé.',
     'users.done_delete'     => 'Compte {user} supprimé.',
     'users.done_delete_all' => 'Compte {user} supprimé, avec tous ses secrets.',
+    'users.links_withdrawn' => 'Les liens d’invitation émis par ce compte ne fonctionnent plus. En créer de nouveaux pour : {names}.',
 
     'invitations.page_title'  => 'StashBin — Invitations',
     'invitations.create'      => 'Créer l’utilisateur',

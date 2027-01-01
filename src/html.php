@@ -185,7 +185,8 @@ function check_list(array $checks): string
 function notice_line(?array $notice): string
 {
     return $notice === null ? '' : '<p class="' . ($notice['refused'] ? 'error' : 'ok')
-        . '" id="notice" role="status">' . e(t($notice['message'], $notice['vars'])) . "</p>\n";
+        . '" id="notice" role="status">' . e(t($notice['message'], $notice['vars']))
+        . (($notice['also'] ?? []) === [] ? '' : ' ' . e(t(...$notice['also']))) . "</p>\n";
 }
 
 // A question asked before acting. It is opened by a button carrying

@@ -282,6 +282,7 @@ return [
     'users.done_enable'     => 'Account {user} enabled again.',
     'users.done_delete'     => 'Account {user} deleted.',
     'users.done_delete_all' => 'Account {user} deleted, with all its secrets.',
+    'users.links_withdrawn' => 'The invitation links this account issued no longer work. Create new ones for: {names}.',
 
     'invitations.page_title'  => 'StashBin — Invitations',
     'invitations.create'      => 'Create the user',

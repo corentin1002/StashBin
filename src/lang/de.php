@@ -281,6 +281,7 @@ return [
     'users.done_enable'       => 'Konto {user} wieder aktiviert.',
     'users.done_delete'       => 'Konto {user} gelöscht.',
     'users.done_delete_all'   => 'Konto {user} mit allen Geheimnissen gelöscht.',
+    'users.links_withdrawn'   => 'Die von diesem Konto ausgestellten Einladungslinks funktionieren nicht mehr. Erstellen Sie neue für: {names}.',
 
     'invitations.page_title'     => 'StashBin — Einladungen',
     'invitations.create'         => 'Benutzer anlegen',

@@ -133,6 +133,7 @@ switch ($command) {
             fwrite(STDERR, "The administrators among these accounts are the members of \"admin_group\": change it there.\n");
             exit(1);
         }
+        $waiting = $command === 'promote' || $command === 'enable' ? [] : invited_by($id);
         if ($command === 'del') {
             delete_or_ask($id, $username, $extra[0] ?? null);
         } else {
@@ -146,6 +147,9 @@ switch ($command) {
             'enable'  => 'is enabled',
         ][$command];
         echo "User \"$username\" $done.\n";
+        if ($waiting !== []) {
+            echo 'The links it issued no longer work: ' . implode(', ', $waiting) . ".\n";
+        }
         break;
 
     case 'link':

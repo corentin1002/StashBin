@@ -240,17 +240,18 @@ function check_csrf(string $token): bool
 
 // Sends the browser back to a page with a word to show there, once. The token
 // of an invitation goes the same way rather than through the address: it opens
-// an account.
+// an account. $also is a second sentence: its key, then its variables.
 function leave_notice(
     string $page,
     string $message,
     array $vars = [],
     bool $refused = false,
     ?string $token = null,
-    array $query = []
+    array $query = [],
+    array $also = []
 ): never {
     start_session();
-    $_SESSION['notices'][$page] = compact('message', 'vars', 'refused', 'token');
+    $_SESSION['notices'][$page] = compact('message', 'vars', 'refused', 'token', 'also');
     $query = http_build_query($query);
     header("Location: $page.php" . ($query === '' ? lang_param() : "?$query" . lang_param('&')));
     exit;

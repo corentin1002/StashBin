@@ -186,6 +186,16 @@ function readable_secrets(?int $owner = null): array
     return $counts;
 }
 
+// The accounts waiting on a link this one issued, which stops working with its rights.
+//
+// @return list<string>
+function invited_by(int $issuer): array
+{
+    $stmt = db()->prepare('SELECT username FROM users WHERE invite_by = ? AND invite_expires >= ? ORDER BY username');
+    $stmt->execute([$issuer, time()]);
+    return $stmt->fetchAll(PDO::FETCH_COLUMN);
+}
+
 function account_name(int $id): ?string
 {
     $stmt = db()->prepare('SELECT username FROM users WHERE id = ?');
