@@ -31,6 +31,7 @@ function health_facts(): array
         'post_max'      => ini_bytes((string) ini_get('post_max_size')),
         'max_size'      => config()['max_size'],
         'misunderstood' => config()['misunderstood'],
+        'clock_doubt'   => last_milestone('clock_doubt'),
         'cron'          => last_milestone('purge_cron'),
         'mail_from'     => trim((string) (config()['mail_from'] ?? '')),
         'mail_function' => function_exists('mail'),
@@ -94,6 +95,9 @@ function health_checks(array $f): array
 
     if ($f['cron'] === null) {
         $cron = $verdict('warn', 'cron_never');
+    } elseif ($f['cron'] > $f['now'] + 300) {
+        // Left by a clock that ran ahead: it would say "fine" until that day.
+        $cron = $verdict('error', 'cron_ahead');
     } else {
         // Over a day rather than over the interval suggested: an operator is
         // free to run it once a night.
@@ -148,6 +152,7 @@ function health_checks(array $f): array
             $f['post_max'] > 0 && $f['post_max'] < $f['max_size'] => $verdict('warn', 'size_capped'),
             default => $verdict('ok', 'size_ok'),
         },
+        'clock'    => $f['clock_doubt'] === null ? $verdict('ok', 'clock_ok') : $verdict('warn', 'clock_jumped'),
         'cron'     => $cron,
         'mail'     => $mail,
         'directory' => $company('directory'),

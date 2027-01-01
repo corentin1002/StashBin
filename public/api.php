@@ -45,7 +45,9 @@ if ($method === 'GET') {
     // An expired secret is laid to rest on the spot rather than waiting for the
     // next creation to sweep the table.
     if ($paste['expires'] !== null && $paste['expires'] < time() && $paste['gone'] === null) {
-        entomb($id, 'expired');
+        if (clock_trusted(time())) {
+            entomb($id, 'expired');
+        }
         $paste = ['gone' => time(), 'payload' => ''] + $paste;
     }
 
@@ -268,7 +270,7 @@ if ($method === 'POST') {
     if ($expireKey === 'custom') {
         $expires = custom_expiry($body['expires_at'] ?? null, time());
         if ($expires === null) {
-            json_error(400, 'bad_expiry');
+            json_error(400, 'bad_expiry', message: $program ? null : 'past_expiry');
         }
     } elseif (!is_string($expireKey) || !array_key_exists($expireKey, $expirations)) {
         json_error(400, 'unknown_expiration', ['choices' => implode(', ', [...array_keys($rules['lifetimes']), 'custom'])]);

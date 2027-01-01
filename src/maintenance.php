@@ -52,6 +52,34 @@ function forget_readers(?int $days): int
     });
 }
 
+// Whether the clock can be believed enough to erase what it says has expired. When it
+// moves three days at once, either nobody came or the server is mistaken: nothing is
+// erased for a day, or until the clock comes back. An expired secret stays unreadable
+// all the same.
+const CLOCK_JUMP = 3 * 86400;
+
+function clock_trusted(int $now): bool
+{
+    $last = last_milestone('clock');
+    $doubt = last_milestone('clock_doubt');
+    if ($doubt === null && $last !== null && $now - $last > CLOCK_JUMP) {
+        milestone('clock_doubt', $now);
+        error_log('StashBin: the clock moved by more than three days since the last visit. Nothing that expired is erased for a day.');
+        return false;
+    }
+    if ($doubt !== null && $now >= $doubt - 3600 && $now - $doubt < 86400) {
+        return false;
+    }
+    trust_clock($now);
+    return true;
+}
+
+function trust_clock(int $now): void
+{
+    db()->exec("DELETE FROM milestones WHERE name = 'clock_doubt'");
+    milestone('clock', $now);
+}
+
 // Wipes and forgets everything that is due, and remembers who asked: "cron" for
 // bin/purge.php, "web" for a visit. That is how the administration page can tell
 // a background job that runs from one that was never set up, or has stopped.
@@ -59,8 +87,11 @@ function forget_readers(?int $days): int
 // @return array{int,int} secrets wiped, readers forgotten
 function run_purge(string $by): array
 {
-    $done = [purge_expired() + purge_readings(), forget_readers(config()['access_log_days'] ?? null)];
-    db()->prepare('DELETE FROM remembered_logins WHERE expires <= ?')->execute([time()]);
+    $done = [purge_readings(), 0];
+    if (clock_trusted(time())) {
+        $done = [$done[0] + purge_expired(), forget_readers(config()['access_log_days'])];
+        db()->prepare('DELETE FROM remembered_logins WHERE expires <= ?')->execute([time()]);
+    }
     milestone('purge_' . $by);
     return $done;
 }
@@ -69,15 +100,16 @@ function run_purge(string $by): array
 // nothing to update, an upsert being spelled differently by every engine. MySQL
 // also reports no change for a row already holding the same second, hence the
 // duplicate that is expected and ignored.
-function milestone(string $name): void
+function milestone(string $name, ?int $at = null): void
 {
+    $at ??= time();
     $stmt = db()->prepare('UPDATE milestones SET at = ? WHERE name = ?');
-    $stmt->execute([time(), $name]);
+    $stmt->execute([$at, $name]);
     if ($stmt->rowCount() > 0) {
         return;
     }
     try {
-        db()->prepare('INSERT INTO milestones (name, at) VALUES (?, ?)')->execute([$name, time()]);
+        db()->prepare('INSERT INTO milestones (name, at) VALUES (?, ?)')->execute([$name, $at]);
     } catch (PDOException $e) {
         if (!is_duplicate($e)) {
             throw $e;

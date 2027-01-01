@@ -49,6 +49,27 @@ test('looks expired secrets up instead of reading the whole table', function () 
     }
 });
 
+test('nothing is erased on the word of a clock that has just jumped', function () use ($seed, $exists) {
+    db()->exec("DELETE FROM milestones WHERE name IN ('clock', 'clock_doubt')");
+    $now = time();
+    assert_true(clock_trusted($now), 'the first time it is asked');
+    assert_true(clock_trusted($now + 2 * 86400), 'a weekend without anybody');
+    $ahead = $now + 30 * 86400;
+    assert_eq([false, false], [clock_trusted($ahead), clock_trusted($ahead + 3600)], 'a month at once');
+    assert_true(clock_trusted($now + 2 * 86400 + 60), 'the clock is set right: nothing was lost');
+    assert_eq(null, last_milestone('clock_doubt'), 'and nothing is left of it');
+    assert_true(!clock_trusted($ahead), 'again');
+    assert_true(clock_trusted($ahead + 86400), 'a day later, it was the site that nobody visited');
+
+    $seed('purge-jump', time() - 60);
+    milestone('clock', time() - 30 * 86400);
+    run_purge('web');
+    assert_true($exists('purge-jump'), 'the purge holds back');
+    trust_clock(time());
+    run_purge('web');
+    assert_true(!$exists('purge-jump'), 'until somebody vouches for the time');
+});
+
 test('an owned secret leaves a headstone instead of a hole', function () use ($exists) {
     // Its creator has a list to look at: the row stays so that it can say what
     // became of the secret, stripped of the ciphertext.

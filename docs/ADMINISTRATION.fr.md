@@ -48,6 +48,8 @@ Personne ne peut lire un secret après son expiration, mais son chiffré n'est e
 ```
 
 La page d'administration donne la ligne exacte pour votre serveur, à coller dans `crontab -e`, et signale une tâche qui ne s'exécute plus.
+**Quand l'horloge du serveur saute de plus de trois jours**, rien de ce qui a expiré n'est effacé pendant un jour : une horloge mal réglée pendant une heure détruisait des secrets encore valables. Ils restent illisibles en attendant. **État** le dit, et **Purger maintenant** confirme que l'heure est juste. Un site que personne n'a visité pendant trois jours, sans tâche cron, affiche le même message.
+
 **Quand le disque d'une base SQLite se remplit**, la création de secrets est refusée (`507`) tant qu'il reste encore la place de trois des plus gros : se connecter, lire et supprimer écrivent aussi, et s'arrêteraient sinon tous ensemble. **État** montre ce qu'il reste, et `php bin/user.php space` quels comptes en prennent le plus. Supprimer des secrets rend leur place au fichier, qui la réutilise ; il ne rétrécit pas.
 
 ## Configuration

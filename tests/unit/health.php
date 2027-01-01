@@ -9,7 +9,7 @@ $healthy = [
     'forwarded_for' => null, 'trust_proxy' => false,
     'document_root' => '/srv/stashbin/public', 'project_root' => '/srv/stashbin',
     'database' => 'ok', 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2, 'largest' => 2 * 1024 ** 2, 'memory' => 128 * 1024 ** 2,
-    'room' => ['disk' => 1024 ** 4, 'reusable' => 0], 'misunderstood' => [],
+    'room' => ['disk' => 1024 ** 4, 'reusable' => 0], 'misunderstood' => [], 'clock_doubt' => null,
     'cron' => 1_000_000 - 900, 'mail_from' => '', 'mail_function' => true, 'mailer' => false,
     'public_url' => null, 'directory' => 'off', 'sso' => 'off', 'rules' => 'none',
 ];
@@ -69,6 +69,7 @@ test('a php.ini limit below max_size is pointed out', function () use ($verdict)
 test('a cron job never set up is advice, one that stopped is a problem', function () use ($verdict) {
     assert_eq(['warn', 'cron_never'], $verdict('cron', ['cron' => null]), 'never');
     assert_eq('ok', $verdict('cron', ['cron' => 1_000_000 - 25 * 3600])[0], 'once a night is enough');
+    assert_eq(['error', 'cron_ahead'], $verdict('cron', ['cron' => 1_000_000 + 30 * 86400]), 'a date to come says nothing');
     assert_eq(['error', 'cron_stopped'], $verdict('cron', ['cron' => 1_000_000 - 27 * 3600]), 'stopped');
 });
 
@@ -83,8 +84,9 @@ test('a disk that fills up is announced, and closes creation while there is stil
     assert_eq(['ok', 'space_unknown'], $verdict('space', ['room' => null]), 'a database server');
 });
 
-test('a setting nobody can read is reported', function () use ($verdict) {
-    assert_eq(['error', 'settings_wrong', ['names' => 'max_size']], $verdict('settings', ['misunderstood' => ['max_size']]), 'by name');
+test('a clock that jumped is reported, and so is a setting nobody can read', function () use ($verdict) {
+    assert_eq(['warn', 'clock_jumped'], $verdict('clock', ['clock_doubt' => 999_000]), 'the clock');
+    assert_eq(['error', 'settings_wrong', ['names' => 'max_size']], $verdict('settings', ['misunderstood' => ['max_size']]), 'the setting, by name');
 });
 
 test('every verdict has its text', function () {

@@ -303,3 +303,10 @@ test('the answer says what was understood', function () use ($http, $token, $min
     assert_eq(null, $answer(['expire' => '1d'])['max_reads'], 'no limit');
     assert_eq(1, $answer(['burn' => true])['max_reads'], 'single use');
 });
+
+test('a date already past for the server is explained to a person, not to a programmer', function () use ($http, $token) {
+    $res = $http->createSecret(['expire' => 'custom', 'expires_at' => time() - 60], $token);
+    assert_eq([400, 'bad_expiry'], [$res->status, $res->json()['code']], 'refused');
+    assert_contains('Vérifiez l’heure de votre appareil', $res->json()['error'], 'what to look at');
+    assert_not_contains('expires_at', $res->json()['error'], 'without the name of a field');
+});

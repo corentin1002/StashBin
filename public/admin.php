@@ -11,6 +11,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
         leave_notice('admin', 'users.expired', refused: true);
     }
+    // Whoever presses the button has seen the time of the server just above it.
+    trust_clock(time());
     [$wiped] = run_purge('web');
     leave_notice('admin', 'admin.purged', ['count' => $wiped]);
 }
@@ -70,6 +72,7 @@ $csrf = csrf_token();
     </div>
     <?php endif; ?>
     <ul class="facts muted">
+      <li id="clock"><?= t_html('admin.clock', ['{date}' => time_tag(time())]) ?></li>
       <li><?= t_html('admin.last_cron', ['{date}' => $cron === null ? e(t('admin.never')) : time_tag($cron)]) ?></li>
       <li><?= t_html('admin.last_web', ['{date}' => $web === null ? e(t('admin.never')) : time_tag($web)]) ?></li>
       <li id="overdue"><?= e(t('admin.overdue', ['count' => count_overdue()])) ?></li>
