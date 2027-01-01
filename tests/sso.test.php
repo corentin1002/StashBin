@@ -375,7 +375,7 @@ test('our own accounts still sign in, and nobody is thrown out by a mistake', fu
     assert_eq([0, true], [$code, str_contains($said, 'It accepts the client secret.')], "as it is set up: $said");
     with_instance(['STASHBIN_SSO_ISSUER' => 'https://127.0.0.1:1/x'], static function (string $at) use ($create, $token, $age, $message): void {
         $age('alice', 90000);
-        assert_eq(401, $create($token, $at), 'but not for more than a day');
+        assert_eq(503, $create($token, $at), 'but not for more than a day, without calling the token revoked');
         $browser = new Http($at);
         assert_eq('login.php', $browser->get('/sso.php')->header('Location'), 'the button comes back');
         assert_contains('Keycloak ne répond pas', $message($browser), 'and says why');

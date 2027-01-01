@@ -143,7 +143,11 @@ if ($method === 'POST') {
         if (!sent_json()) {
             json_error(415, 'json_expected');
         }
-        $user = auth_enabled() ? token_owner($bearer) : null;
+        $user = auth_enabled() ? token_owner($bearer, $unknown) : null;
+        if ($user === null && auth_enabled() && $unknown === true) {
+            // Called revoked, it would be replaced for nothing.
+            json_error(503, 'directory_down');
+        }
         if ($user === null && auth_enabled()) {
             header('WWW-Authenticate: Bearer realm="StashBin", error="invalid_token"');
             json_error(401, 'bad_token');

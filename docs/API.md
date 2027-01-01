@@ -147,7 +147,7 @@ This is the simplest request a client in any language can produce. The clients w
 | 400 | `unknown_field` | A field the API does not know, named in `error` |
 | 400 | `bad_reads` | `max_reads` is not a whole number from 1 to 100, or contradicts `burn` |
 | 400 | `unknown_expiration`, `bad_expiry` | `expire` is not on offer, or `expires_at` is past, or sent without `"expire": "custom"` |
-| 401 | `bad_token` | Unknown, expired or revoked token |
+| 401 | `bad_token` | Unknown, expired or revoked token, or one whose owner the company no longer vouches for: it works again once they sign in |
 | 401 | `bad_credentials`, `unauthorized` | Wrong username or password; nothing sent at all |
 | 403 | `api_closed` | The API is not open on this instance |
 | 403 | `encryption_disabled` | `secret` was sent, and `server_encryption` is off |
@@ -160,7 +160,7 @@ This is the simplest request a client in any language can produce. The clients w
 | 413 | `too_large` | Over `max_size`, or over 8 KiB with `secret` |
 | 415 | `json_expected` | `Content-Type: application/json` is missing |
 | 429 | `throttled` | Too many failed sign-ins, or several calls at once with a username and password. Tokens have no such limit |
-| 503 | `directory_down` | With a username and password only: the company directory does not answer |
+| 503 | `directory_down` | The company directory, or the single sign-on provider, does not answer, and its last word about this account is too old. Keep the token, and try again later |
 | 507 | `storage_full` | The server has no room left: nothing was created, and a secret being read was not touched |
 
 Under Apache with PHP-FPM, add `CGIPassAuth On` to the `<Directory>` block, or PHP never sees the token and answers `unauthorized`. On an open instance, any credentials will do, but they must be sent.

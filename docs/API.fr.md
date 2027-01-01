@@ -147,7 +147,7 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 | 400 | `unknown_field` | Un champ que l'API ne connaît pas, nommé dans `error` |
 | 400 | `bad_reads` | `max_reads` n'est pas un entier de 1 à 100, ou contredit `burn` |
 | 400 | `unknown_expiration`, `bad_expiry` | `expire` n'est pas proposé, ou `expires_at` est passé, ou envoyé sans `"expire": "custom"` |
-| 401 | `bad_token` | Token inconnu, expiré ou révoqué |
+| 401 | `bad_token` | Token inconnu, expiré ou révoqué, ou dont l'entreprise ne répond plus du propriétaire : il remarche quand celui-ci se reconnecte |
 | 401 | `bad_credentials`, `unauthorized` | Mauvais identifiant ou mot de passe ; rien n'a été envoyé |
 | 403 | `api_closed` | L'API n'est pas ouverte sur cette instance |
 | 403 | `encryption_disabled` | `secret` a été envoyé, et `server_encryption` est désactivé |
@@ -160,7 +160,7 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 | 413 | `too_large` | Au-delà de `max_size`, ou de 8 Kio avec `secret` |
 | 415 | `json_expected` | Il manque `Content-Type: application/json` |
 | 429 | `throttled` | Trop d'échecs de connexion, ou plusieurs appels à la fois avec un identifiant et un mot de passe. Les tokens n'ont pas cette limite |
-| 503 | `directory_down` | Avec un identifiant et un mot de passe seulement : l'annuaire de l'entreprise ne répond pas |
+| 503 | `directory_down` | L'annuaire de l'entreprise, ou le fournisseur de connexion unique, ne répond pas, et son dernier mot sur ce compte est trop ancien. Gardez le token, et réessayez plus tard |
 | 507 | `storage_full` | Le serveur n'a plus de place : rien n'a été créé, et un secret en cours de lecture n'a pas été touché |
 
 Sous Apache avec PHP-FPM, ajoutez `CGIPassAuth On` au bloc `<Directory>`, sinon PHP ne voit jamais le token et répond `unauthorized`. Sur une instance ouverte, n'importe quels identifiants conviennent, mais il faut en envoyer.

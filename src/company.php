@@ -154,9 +154,11 @@ function directory_stamp(array $person): string
 // somebody leaves.
 //
 // The company is asked again once its last answer is old enough. While it is out
-// of reach that answer holds, but not for ever.
-function still_welcome(array $user): ?array
+// of reach that answer holds, but not for ever: $unknown is then true, for nobody said
+// that they left.
+function still_welcome(array $user, ?bool &$unknown = null): ?array
 {
+    $unknown = false;
     if ($user['source'] === 'local') {
         return $user;
     }
@@ -180,6 +182,7 @@ function still_welcome(array $user): ?array
         if (!$e instanceof RecordUnclear && !$e instanceof DirectoryResting) {
             milestone(breakdown($user['source']));
         }
+        $unknown = $trusted === null && $user['left_at'] === null;
         return $trusted;
     } catch (AccessSuspended) {
         suspend_access((int) $user['id']);

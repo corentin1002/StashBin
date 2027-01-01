@@ -474,7 +474,7 @@ test('its last answer holds for a day, and no more', function () use ($sign_in, 
         $age('alice', 3600);
         assert_eq(400, $try(), 'an hour later');
         $age('alice', 90000);
-        assert_eq(401, $try(), 'a day later');
+        assert_eq([503, 503], [$try(), $try()], 'a day later, without calling it revoked');
     });
     $age('alice', 90000);
     assert_true(token_owner($token) !== null, 'nothing was lost once it answers again');
