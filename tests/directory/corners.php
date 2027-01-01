@@ -201,6 +201,23 @@ test('the second server takes over from the first', function () {
     assert_eq(0, $code, $said);
 });
 
+test('a server that is switched off is waited for once a minute, not at each connection', function () use ($sign_in, $is_in) {
+    // Nobody has this address, and nothing says so.
+    with_instance(['STASHBIN_LDAP_URI' => 'ldaps://192.0.2.1 ldaps://directory'], static function (string $at) use ($sign_in, $is_in): void {
+        $took = static function () use ($sign_in, $is_in, $at): float {
+            $started = microtime(true);
+            assert_true($is_in($sign_in('alice', 'Alice-pass-1', at: $at)[1]), 'the other one answers');
+            return microtime(true) - $started;
+        };
+        $first = $took();
+        assert_true($first < 3.5, sprintf('once for the two connections it takes: %.1f s', $first));
+        assert_true($took() < 1, 'then not at all');
+        db()->exec("UPDATE milestones SET at = at - 61 WHERE name LIKE 'server:%'");
+        assert_true($took() > 1, 'and it is given another chance after a minute');
+    });
+    db()->exec("DELETE FROM milestones WHERE name LIKE 'server:%'");
+});
+
 test('a server under another name than its certificate is refused', function () {
     $address = gethostbyname('directory');
     [$code, $said] = run_cli('directory.php', [], env: ['STASHBIN_LDAP_URI' => "ldaps://$address"]);

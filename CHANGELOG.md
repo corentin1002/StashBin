@@ -67,6 +67,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `php bin/user.php` refuses words it does not understand: `add boss --admin` created an ordinary account without a word. `unlink` no longer replaces the password of a local account.
 - Mistyping your current password in **My account** while the directory is down no longer ends in an internal error.
 - **While the company directory or the single sign-on provider is down, the site no longer slows down for everybody**, people reading a secret included. One visitor a minute waits for it, two seconds at most, and the others are told at once. An incomplete entry in the directory no longer passes for a breakdown.
+- With two directory servers, losing the first one no longer adds ten seconds to every sign-in.
 
 ### Security
 

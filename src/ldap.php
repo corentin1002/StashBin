@@ -19,6 +19,9 @@ class RecordUnclear extends DirectoryUnavailable
 {
 }
 
+// How long a server has to accept a connection, in seconds.
+const LDAP_PATIENCE = 2;
+
 // What each kind of directory calls things. Any of it can be given in the "ldap"
 // setting instead.
 //
@@ -103,6 +106,31 @@ function ldap_problem(array $settings): ?string
     return null;
 }
 
+// The servers of the "uri" setting, the first that accepts a connection first. Each that
+// is switched off would otherwise be waited for at every connection, and a sign-in
+// opens two. One that did not answer is tried last for a minute.
+function ldap_servers(array $settings): string
+{
+    $servers = preg_split('/\s+/', trim($settings['uri']));
+    if (count($servers) === 1) {
+        return $servers[0];
+    }
+    $mark = static fn (string $uri): string => 'server:' . substr(hash('sha256', $uri), 0, 16);
+    $failed = static fn (string $uri): bool => abs(time() - (last_milestone($mark($uri)) ?? 0)) < 60;
+    $late = array_filter($servers, $failed);
+    foreach ([...array_diff($servers, $late), ...$late] as $uri) {
+        $at = parse_url($uri);
+        $port = $at['port'] ?? (strtolower($at['scheme'] ?? '') === 'ldaps' ? 636 : 389);
+        $connection = @fsockopen($at['host'] ?? '', $port, $code, $message, LDAP_PATIENCE);
+        if ($connection !== false) {
+            fclose($connection);
+            return implode(' ', [$uri, ...array_diff($servers, [$uri])]);
+        }
+        milestone($mark($uri));
+    }
+    throw new DirectoryUnreachable('none of the servers can be reached');
+}
+
 // A connection that is encrypted, to a server whose certificate was checked, and
 // that nobody has signed in to yet.
 function ldap_dial(array $settings): LDAP\Connection
@@ -119,13 +147,13 @@ function ldap_dial(array $settings): LDAP\Connection
         }
         ldap_set_option(null, LDAP_OPT_X_TLS_CACERTFILE, $settings['ca']);
     }
-    $ldap = @ldap_connect(trim($settings['uri']));
+    $ldap = @ldap_connect(ldap_servers($settings));
     if ($ldap === false) {
         throw new DirectoryUnavailable('the address of the directory is malformed');
     }
     ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
     ldap_set_option($ldap, LDAP_OPT_REFERRALS, 0);
-    ldap_set_option($ldap, LDAP_OPT_NETWORK_TIMEOUT, 2);
+    ldap_set_option($ldap, LDAP_OPT_NETWORK_TIMEOUT, LDAP_PATIENCE);
     ldap_set_option($ldap, LDAP_OPT_TIMELIMIT, 5);
     // The two above do not cover a server that takes the call and then says
     // nothing: STARTTLS would wait for it for ever.
