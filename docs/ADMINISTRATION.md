@@ -154,12 +154,13 @@ People can sign in with the password they already have in **Active Directory** o
 ```
 
 - **Accounts open by themselves** at the first sign-in, for the members of `group` — or for everybody in the directory without it. The password is checked by the directory and never stored here. Secrets are encrypted in the browser as always: the directory says who may create one, not what is in it.
-- **`admin_group` names the administrators.** Without it, they are named from the users page. In Active Directory, groups inside groups count; the *primary* group of an account (usually "Domain Users") does not.
-- **Leaving closes everything.** The directory is asked again every 15 minutes (`recheck`) about whoever is using a session or an API token. Somebody who was deleted, disabled or taken out of the group loses both. If the directory does not answer, its last answer holds for a day (`grace`).
+- **`admin_group` names the administrators.** Without it, they are named from the users page. In Active Directory, groups inside groups count; the *primary* group of an account (usually "Domain Users") does not. A group that shows no member is taken for a mistake in the setting: nobody gets in, and nobody is thrown out.
+- **Leaving closes everything.** The directory is asked again every 15 minutes (`recheck`) about whoever is using a session or an API token. Somebody who was deleted, disabled or taken out of the group is signed out, and their API tokens stop until they are back. The users page says so. What they shared can still be opened: delete the account with its secrets to end that too. If the directory does not answer, its last answer holds for a day (`grace`).
 - **The connection must be encrypted**, and the certificate valid: `ldaps://`, or `ldap://` with `'starttls' => true`. `ca` is only needed when the machine does not know the authority already.
 - **`bind_dn` is an account that can read the directory**, and should be able to do nothing else. It needs to see the people, their groups and whether they are disabled.
 - **Two numbers keep a stranger from locking people out of their computers**, if your directory locks accounts after some wrong passwords. `max_failures` (4) is how many StashBin passes on for one person before it stops asking: keep it below your lockout threshold. `lockout_reset` (30) is how many minutes without a failure your directory takes to start counting again ("Reset account lockout counter after" in Windows): do not set it any shorter than that. Somebody who used up their attempts waits for the product of the two, two hours by default. The right password, typed before that, clears the count.
-- **Keep an administrator created here**: they get in when the directory is down. An account created here is never opened by its namesake in the directory.
+- **Keep an administrator created here**: they get in when the directory is down. An account created here is never opened by its namesake in the directory: on the day you turn the directory on, those who already had one go on with their old password until you hand it over (`link`, below).
+- **Turned away with the right password?** The page cannot say so without telling a stranger that the password is right. The server's log does: not in the group, password to be changed first, account created here under the same name.
 
 `php bin/directory.php` says whether the setting works and why not; `php bin/directory.php alice` what the directory says of somebody. To hand an existing account over with its secrets, `php bin/user.php link alice`; `unlink` takes it back.
 
@@ -186,16 +187,16 @@ At the provider, declare StashBin as a **web application** with the return addre
 
 - **Accounts open by themselves** at the first sign-in, for the members of `group` — or for everybody the provider lets through without it. StashBin sees no password.
 - **Groups have to be in the ID token**, in the claim named by `groups_claim` (`groups`). Entra ID gives object IDs rather than names, and stops listing them past 200: declare *app roles* there and set `'groups_claim' => 'roles'`. Okta may need `'scope' => 'openid profile email groups'`.
-- **Google gives no groups, and its `issuer` is shared by every Google account.** To let your company in and nobody else, set `'groups_claim' => 'hd', 'group' => 'example.com'`, with your Workspace domain.
-- **Leaving closes everything.** The provider is asked again every 15 minutes (`recheck`) about whoever is using a session or an API token. Taken out of the group, they lose both. When the provider only says that the access has ended, sessions close and API tokens stop until the next sign-in. If it does not answer, its last answer holds for a day (`grace`).
-- **This relies on offline access** (`offline_access`), requested when the provider lists it. Without it, or with `'offline' => false`, people may have to sign in again every day, and an API token stops a day after its owner's last sign-in.
+- **Google gives no groups, and its `issuer` is shared by every Google account in the world.** Single sign-on stays off until you say whom to let in: `'groups_claim' => 'hd', 'group' => 'example.com'`, with your Workspace domain.
+- **Leaving closes everything.** The provider is asked again every 15 minutes (`recheck`) about whoever is using a session or an API token. Taken out of the group, or disabled there, they are signed out and their API tokens stop until they are back. What they shared can still be opened. If it does not answer, its last answer holds for a day (`grace`).
+- **This relies on offline access** (`offline_access`), requested when the provider lists it, and in its own way from Google. Without it, or with `'offline' => false`, people may have to sign in again every day, and an API token stops a day after its owner's last sign-in.
 - **`issuer` has to be your company's own address.** One shared by all, such as Entra ID's `common`, is refused: it would let anybody in.
 - **Keep an administrator created here**: they get in when the provider is down.
 - **Existing accounts are not taken over by themselves.** Whoever has the same name as an account already here gets a new one, with a mark after the name. To give them their old one back, with the secrets and tokens of both, have them sign in once, then `php bin/user.php link alice alice~3f2a1b`. Programs use an [API token](API.md), not a password.
 
 People are named after `preferred_username`, or their email address without it; `'name'` picks another claim. A link issued by an administrator from the provider stops working when they leave.
 
-`php bin/sso.php` says whether the setting works and why not. Signing out of StashBin does not sign out of the provider.
+`php bin/sso.php` says whether the setting works and why not, and **Status** notices a client secret that ran out. When somebody is turned away, the server's log says why, with how many groups the provider sent. Signing out of StashBin does not sign out of the provider.
 
 The tests run against Keycloak, not against Entra ID, Google or Okta. SAML is not supported.
 
