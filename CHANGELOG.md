@@ -76,6 +76,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A mistake in the `group` of the company directory no longer passes for an empty group.** Everybody was signed out within a quarter of an hour, and their API tokens deleted, while **Status** said that all was well.
 - **Status** notices a client secret that is wrong or ran out at the single sign-on provider. It said that all was well while nobody could sign in.
 - An outage at the single sign-on provider is no longer told as "you do not have access", and the server's log says why somebody was turned away: not in the group, or a group the provider never sends.
+- With `'offline' => false`, people signed in through the provider stay for the day that is documented, and their API tokens as long. Access ended after half an hour without a visit.
 
 ### Security
 

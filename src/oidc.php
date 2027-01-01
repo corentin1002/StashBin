@@ -118,12 +118,17 @@ function sso_provider(array $settings): array
     return $provider;
 }
 
+// Whether we ask for what lets us ask again later, without the person being there.
+function sso_asks_offline(array $settings, array $provider): bool
+{
+    return $settings['offline'] && in_array('offline_access', (array) ($provider['scopes_supported'] ?? []), true);
+}
+
 // Where to send the visitor, for this attempt.
 function sso_address(array $settings, array $provider, array $attempt): string
 {
     $scope = $settings['scope'];
-    // What lets us ask again later, without the person being there.
-    if ($settings['offline'] && in_array('offline_access', (array) ($provider['scopes_supported'] ?? []), true)) {
+    if (sso_asks_offline($settings, $provider)) {
         $scope .= ' offline_access';
     }
     $address = $provider['authorization_endpoint'];

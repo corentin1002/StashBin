@@ -116,6 +116,28 @@ try {
             $answer('discovery', 200, $discovery);
         });
     });
+    test('a renewal that was not asked for is left alone', function () use ($enter, $row, $age, $other, $answer) {
+        $root = "    'sso' => null,";
+        foreach ($other as $key => $value) {
+            $before[$key] = getenv($key);
+            putenv($value === null ? $key : "$key=$value");
+        }
+        try {
+            with_config($root, "    'sso' => ['offline' => false],", static function (string $at) use ($enter, $row, $age, $answer): void {
+                $browser = $enter($at, ['sub' => 'lena', 'preferred_username' => 'lena']);
+                assert_eq(0, (int) db()->query('SELECT COUNT(*) FROM sso_grants WHERE user_id = ' . (int) $row('lena')['id'])->fetchColumn(), 'not kept');
+                $answer('renew-lena', 400, ['error' => 'invalid_grant']);
+                $age('lena', 20 * 3600);
+                assert_eq(200, $browser->get('/secrets.php')->status, 'she stays for the day that is promised');
+                $age('lena', 25 * 3600);
+                assert_eq(302, $browser->get('/secrets.php')->status, 'and no longer');
+            });
+        } finally {
+            foreach ($before as $key => $value) {
+                putenv($value === false ? $key : "$key=$value");
+            }
+        }
+    });
 } finally {
     proc_terminate($provider);
     array_map('unlink', glob("$folder/*"));

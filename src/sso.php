@@ -57,7 +57,8 @@ function sso_finish(array $settings, array $answer): array|string
     if ($issuer !== '' && rtrim($issuer, '/') !== rtrim($settings['issuer'], '/')) {
         return 'expired';
     }
-    $tokens = sso_tokens($settings, reach('sso', static fn () => sso_provider($settings)), [
+    $provider = reach('sso', static fn () => sso_provider($settings));
+    $tokens = sso_tokens($settings, $provider, [
         'grant_type' => 'authorization_code',
         'code' => field($answer, 'code'),
         'redirect_uri' => $attempt['redirect'],
@@ -86,7 +87,9 @@ function sso_finish(array $settings, array $answer): array|string
         log_event("single sign-on turns $name away" . (valid_username($person['name']) ? ': the account is disabled here' : ''));
         return 'refused';
     }
-    keep_grant((int) $account['id'], $settings, $tokens['refresh_token'] ?? null);
+    // One we did not ask for ends with the visit to the provider, half an hour later
+    // maybe, and its end would pass for that of the person's access.
+    keep_grant((int) $account['id'], $settings, sso_asks_offline($settings, $provider) ? $tokens['refresh_token'] ?? null : null);
     note_login((int) $account['id']);
     return $account;
 }
@@ -99,6 +102,9 @@ function sso_finish(array $settings, array $answer): array|string
 // its answer is worth waiting for.
 function sso_again(array $user, array $settings, bool $wait): array|false
 {
+    if (!$settings['offline']) {
+        return false;
+    }
     // One request asks, the others make do with the last answer: some providers
     // take a refresh token used twice for a stolen one, and cancel everything.
     $stmt = db()->prepare('UPDATE sso_grants SET asked = ? WHERE user_id = ? AND (asked < ? OR asked > ?)');
