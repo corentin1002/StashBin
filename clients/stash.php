@@ -2,17 +2,19 @@
 <?php
 // Creates a secret from a script, and prints the link that reads it.
 //
-//   export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_…
+//   export STASHBIN_URL=https://stash.example.com
+//   read -rs STASHBIN_TOKEN; export STASHBIN_TOKEN # asks for it, out of the history
 //   printf %s "$secret" | php stash.php [--expire=1d] [--burn] [--reads=3] [--json]
 //   php stash.php --burn                           # asks for the secret, which shows
-//   php stash.php --file=report.pdf [--file=key.pem] < /dev/null
+//   php stash.php --file=report.pdf [--file=key.pem]
 //   printf %s "$secret" | php stash.php --encrypt [--expire=1d] [--burn] [--reads=3] > secret.json
 //
-//   --expire=WHEN  1h, 1d, 1w, 1m or never (the instance decides otherwise), or
+//   --expire=WHEN  1h, 1d, 1w or 1m (unless the instance decides otherwise), or
 //                  a date, a time and its zone: 2027-01-31T18:00+01:00
 //   --burn         destroyed as soon as it is read
 //   --reads=N      destroyed at the Nth reading, from 1 to 100
-//   --file=PATH    attaches this file, up to 50 of them; the text may then be empty
+//   --file=PATH    attaches this file, up to 50 of them; no text is then read
+//   --stdin        with --file, sends the text of the standard input as well
 //   --generate=N   makes up a password of N characters, from 12 to 64, which the reader
 //                  will have to type, and gives it with the link
 //   --json         prints {"link", "delete_link"} rather than the link alone, and
@@ -52,6 +54,9 @@ function base64url(string $bytes): string
 // @param list<array{name:string,bytes:string}> $files
 function encrypt(string $text, array $files, string $password, string $urlKey, string $salt, string $iv): array
 {
+    if (!function_exists('openssl_encrypt')) {
+        throw new RuntimeException('PHP cannot encrypt here: it needs its "openssl" extension.');
+    }
     $list = array_map(static fn (array $file): array => ['name' => $file['name'], 'size' => strlen($file['bytes'])], $files);
     $header = json_encode(['text' => $text, 'files' => $list], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $content = pack('N', strlen($header)) . $header . implode('', array_column($files, 'bytes'));
@@ -69,6 +74,13 @@ function encrypt(string $text, array $files, string $password, string $urlKey, s
         'pwd' => $password === '' ? 0 : 1,
         'ct' => base64url($ciphertext . $tag),
     ];
+}
+
+// Shows the server that one holds the link, without saying its key: a damaged link
+// then destroys nothing.
+function proof_of_link(string $urlKey): string
+{
+    return base64url(hash('sha256', 'stashbin:link' . $urlKey, true));
 }
 
 // @return array{name:string,bytes:string}
@@ -118,7 +130,13 @@ function lifetime(string $when): array
 // @return array{int,array} status, and the decoded answer
 function send_once(string $url, string $authorization, array $body): array
 {
-    $stream = @fopen($url, 'r', false, stream_context_create(['http' => [
+    // The first warning gives the cause; the last one, that it failed.
+    $cause = '';
+    set_error_handler(static function (int $level, string $message) use (&$cause): bool {
+        $cause = $cause !== '' ? $cause : trim((string) preg_replace('/^fopen\(.*?\): |\s+/', ' ', $message));
+        return true;
+    });
+    $stream = fopen($url, 'r', false, stream_context_create(['http' => [
         'method' => 'POST',
         'header' => [
             'Content-Type: application/json',
@@ -130,10 +148,16 @@ function send_once(string $url, string $authorization, array $body): array
         'follow_location' => 0,
         'timeout' => 120,
     ]]));
+    restore_error_handler();
     if ($stream === false) {
-        throw new RuntimeException("Could not reach $url.");
+        throw new RuntimeException("Could not reach $url: $cause");
     }
-    preg_match('/^HTTP\/\S+ (\d+)/', (string) (stream_get_meta_data($stream)['wrapper_data'][0] ?? ''), $m);
+    $headers = stream_get_meta_data($stream)['wrapper_data'] ?? [];
+    preg_match('/^HTTP\/\S+ (\d+)/', (string) ($headers[0] ?? ''), $m);
+    if (($m[1][0] ?? '') === '3') {
+        $to = trim(substr(implode('', preg_grep('/^Location:/i', $headers)), strlen('Location:')));
+        return [(int) $m[1], ['error' => "this address leads to $to, which STASHBIN_URL should name"]];
+    }
     $answer = json_decode((string) stream_get_contents($stream), true);
     return [(int) ($m[1] ?? 0), is_array($answer) ? $answer : []];
 }
@@ -329,11 +353,46 @@ function new_password(int $size): string
     return $made;
 }
 
+// @param bool $wanted the text is asked for, although there are files
+function read_text(bool $files, bool $wanted): string
+{
+    $typed = stream_isatty(STDIN);
+    if ($files && $typed) {
+        return '';
+    }
+    if ($files && !$wanted) {
+        // In a loop that reads a list, what is there is the rest of the list, and not
+        // for whoever receives this file.
+        [$read, $write, $except] = [[STDIN], null, null];
+        if (@stream_select($read, $write, $except, 5) === 0) {
+            fwrite(STDERR, "Waiting for the standard input to end. To leave it out: < /dev/null\n");
+        }
+        if ((string) fread(STDIN, 1) !== '') {
+            throw new RuntimeException('There is something on the standard input: --stdin sends it as the text, < /dev/null leaves it out.');
+        }
+        return '';
+    }
+    // At a keyboard, nobody would know that a text is being waited for.
+    if ($typed) {
+        fwrite(STDERR, "Type the secret, press Enter, then Ctrl-D.\n");
+    }
+    $text = (string) stream_get_contents(STDIN);
+    // Windows puts a mark before the text, which nobody sees and a password would keep.
+    if (str_starts_with($text, "\xEF\xBB\xBF")) {
+        $text = substr($text, 3);
+    }
+    if (!preg_match('//u', $text)) {
+        throw new RuntimeException('The secret is not UTF-8 text. To send it as it is, use --file.');
+    }
+    // The Enter that was asked for is not part of it.
+    return $typed ? (string) preg_replace('/\r?\n\z/', '', $text) : $text;
+}
+
 function main(array $arguments): int
 {
     $generate = null;
     $body = $paths = [];
-    $json = $encryptOnly = false;
+    $json = $encryptOnly = $stdin = false;
     while ($arguments !== []) {
         $argument = array_shift($arguments);
         // "--reads 3" is the same as "--reads=3".
@@ -361,6 +420,8 @@ function main(array $arguments): int
             }
         } elseif ($argument === '--json') {
             $json = true;
+        } elseif ($argument === '--stdin') {
+            $stdin = true;
         } elseif ($argument === '--encrypt') {
             $encryptOnly = true;
         } elseif (str_starts_with($argument, '--file=')) {
@@ -372,9 +433,9 @@ function main(array $arguments): int
         }
     }
 
-    $url = rtrim((string) getenv('STASHBIN_URL'), '/');
-    $local = preg_match('#^http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)#', $url) === 1;
-    if (!$encryptOnly && !$local && !str_starts_with($url, 'https://')) {
+    $url = rtrim(trim((string) getenv('STASHBIN_URL')), '/');
+    $local = preg_match('#^http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)#i', $url) === 1;
+    if (!$encryptOnly && !$local && stripos($url, 'https://') !== 0) {
         throw new RuntimeException('STASHBIN_URL must be an https:// address: a password is sent there.');
     }
 
@@ -393,17 +454,14 @@ function main(array $arguments): int
         throw new RuntimeException('Too many files: 50 at most.');
     }
     $files = array_map('attach', $paths);
-    // At a keyboard, nobody would know that a text is being waited for.
-    if ($files === [] && stream_isatty(STDIN)) {
-        fwrite(STDERR, "Type the secret, press Enter, then Ctrl-D.\n");
-    }
-    $text = $files !== [] && stream_isatty(STDIN) ? '' : (string) stream_get_contents(STDIN);
-    if (($text === '' && $files === []) || !preg_match('//u', $text)) {
+    $text = read_text($files !== [], $stdin);
+    if ($text === '' && $files === []) {
         throw new RuntimeException('The secret is read from standard input, as UTF-8 text.');
     }
 
     $urlKey = random_bytes(32);
     $body['idempotency_key'] = base64url(random_bytes(16));
+    $body['link_proof'] = proof_of_link($urlKey);
     $body['payload'] = encrypt($text, $files, $password, $urlKey, random_bytes(16), random_bytes(12));
     if ($encryptOnly) {
         echo json_encode($body, JSON_THROW_ON_ERROR), "\n";
@@ -438,9 +496,13 @@ function main(array $arguments): int
 }
 
 if (realpath((string) $_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    // A trace shows the arguments of each call: the secret, and its password.
+    ini_set('zend.exception_ignore_args', '1');
+    // A file is held several times over; the server says what is too large.
+    ini_set('memory_limit', '-1');
     try {
         exit(main(array_slice($argv, 1)));
-    } catch (RuntimeException $e) {
+    } catch (Throwable $e) {
         fwrite(STDERR, $e->getMessage() . "\n");
         exit(1);
     }

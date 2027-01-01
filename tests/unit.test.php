@@ -18,6 +18,7 @@ foreach (['DRIVER', 'HOST', 'PORT', 'NAME', 'USER', 'PASS', 'SOCKET', 'CHARSET']
     putenv("STASHBIN_DB_$detail");
 }
 putenv('STASHBIN_MAIL_FROM');
+putenv('STASHBIN_API');
 register_shutdown_function(static function () use ($dbPath) {
     foreach ([$dbPath, "$dbPath-wal", "$dbPath-shm"] as $f) {
         @unlink($f);
@@ -27,11 +28,12 @@ register_shutdown_function(static function () use ($dbPath) {
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 // The files below share the variables above, and run in this order.
-foreach ([
+foreach (parts('unit', [
     'html',
     'config',
     'database',
     'migration',
+    'creation',
     'pastes',
     'rules',
     'health',
@@ -45,8 +47,8 @@ foreach ([
     'i18n',
     'theme',
     'documentation',
-] as $part) {
-    require __DIR__ . "/unit/$part.php";
+]) as $part) {
+    require $part;
 }
 
 exit(summary('Unit tests'));

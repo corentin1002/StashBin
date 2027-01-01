@@ -17,6 +17,7 @@ TEST_VOLUME=stashbin-selftest-data
 IMAGE_PREFIX=stashbin        # images built here: stashbin:<version>-<server>
 PORT="${PORT:-8081}"
 AUTH="${AUTH:-1}"            # AUTH=0: open instance, without authentication
+API="${API:-0}"              # API=1: programs may create secrets
 DB="${DB:-sqlite}"           # DB=mariadb or postgresql: a database server beside the instance
 
 # Only used when DB is not sqlite. The application then reaches the server by
@@ -184,7 +185,7 @@ start() {
     local extra=(); mapfile -t extra < <(db_args)
     podman rm -f "$name" >/dev/null 2>&1 || true
     podman run -d --name "$name" -p "127.0.0.1:$port:80" \
-        -e "STASHBIN_AUTH=$auth" \
+        -e "STASHBIN_AUTH=$auth" -e "STASHBIN_API=$API" \
         ${extra[@]+"${extra[@]}"} \
         -v "$REPO:/var/www/stashbin:ro,z" \
         -v "$volume:/var/lib/stashbin:z" \
@@ -360,6 +361,11 @@ smoke() {
     # No "grep -q" behind curl: it stops reading at the first match, curl then
     # fails to write the rest, and pipefail reports a page that was right.
 
+    # Root would own the files it creates, and lock the site out.
+    if [[ $DB == sqlite ]] && podman exec "$2" php /var/www/stashbin/bin/user.php list >/dev/null 2>&1; then
+        fails+=("refusing to run as root")
+    fi
+
     # Nobody can sign in to an empty instance: it gives the command instead.
     curl -s "$b/login.php" | grep 'bin/user.php add' >/dev/null || fails+=("telling how to create the first account")
 
@@ -384,7 +390,7 @@ smoke() {
         | sed -n 's/.*csrf-token" content="\([^"]*\)".*/\1/p')
     local resp; resp=$(curl -s -b "$jar" -X POST "$b/api.php" \
         -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
-        -d '{"payload":{"v":1,"iv":"AAA","salt":"BBB","iter":310000,"pwd":false,"ct":"Q0lQSEVS"},"expire":"1h","burn":true}')
+        -d '{"payload":{"v":1,"iv":"AAAAAAAAAAAAAAAA","salt":"BBBBBBBBBBBBBBBBBBBBBB","iter":310000,"pwd":0,"ct":"CCCCCCCCCCCCCCCCCCCCCCCC"},"expire":"1h","burn":true}')
     local id; id=$(echo "$resp" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
     [[ -n $id ]] || fails+=("secret creation ($resp)")
 
@@ -392,7 +398,7 @@ smoke() {
     # follow the caller's Accept-Language. Matching "introuvable" here is
     # exactly what broke when the interface became multilingual.
     if [[ -n $id ]]; then
-        curl -s "$b/api.php?id=$id" | grep 'Q0lQSEVS' >/dev/null || fails+=("reading the secret back")
+        curl -s "$b/api.php?id=$id" | grep 'CCCCCCCC' >/dev/null || fails+=("reading the secret back")
         curl -s "$b/api.php?id=$id" | grep '"code":"not_found"' >/dev/null || fails+=("burn after reading")
     fi
 
@@ -490,6 +496,7 @@ ${BOLD}StashBin — multi-version test bench${OFF}
 Versions: ${VERSIONS[*]}        Servers: ${SERVERS[*]}
 Variables: PORT (default 8081), TEST_PORT (default 8099),
            AUTH (default 1; "AUTH=0 $0 up" opens creation to everyone),
+           API (default 0; "API=1 $0 up" lets programs create secrets),
            DB (default sqlite; "DB=mariadb $0 up" or
            "DB=postgresql $0 up" runs a database server beside it)
 EOF

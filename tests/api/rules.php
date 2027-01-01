@@ -9,14 +9,14 @@ $script = create_token((int) db()->query('SELECT id FROM users WHERE username = 
 $sending = static fn (string $at, array $body): Response => (new Http($at))->post('/api.php', json_encode($body), [
     'Authorization' => "Bearer $script", 'Content-Type' => 'application/json',
 ]);
-$sealed = static fn (int $pwd = 0): array => ['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => $pwd, 'ct' => 'C']];
+$sealed = static fn (int $pwd = 0): array => ['payload' => sealed_payload(['pwd' => $pwd])];
 
 test('past the longest lifetime, nothing is created, whichever way it is asked (403)', function () use ($ruling, $sending, $sealed) {
     $ruling(['STASHBIN_MAX_LIFETIME' => '86400'], static function (string $at) use ($sending, $sealed): void {
         $count = static fn (): int => (int) db()->query('SELECT COUNT(*) FROM pastes')->fetchColumn();
         $before = $count();
         $custom = static fn (int $in): array => ['expire' => 'custom', 'expires_at' => time() + $in];
-        foreach (['a week' => ['expire' => '1w'], 'never' => ['expire' => 'never'], 'a date' => $custom(90000)] as $what => $ask) {
+        foreach (['a week' => ['expire' => '1w'], 'a month' => ['expire' => '1m'], 'a date' => $custom(90000)] as $what => $ask) {
             foreach (['encrypted' => $sealed(), 'in the clear' => ['secret' => 'x']] as $how => $content) {
                 $res = $sending($at, $content + $ask);
                 assert_eq([403, 'against_rules'], [$res->status, $res->json()['code']], "$what, $how");
@@ -56,7 +56,7 @@ test('the page is held to the same rules as a program', function () use ($ruling
 });
 
 test('a new rule leaves the secrets already there as they are', function () use ($ruling, $sending, $sealed, $base) {
-    $id = $sending($base, $sealed() + ['expire' => 'never'])->json()['id'];
+    $id = $sending($base, $sealed() + ['expire' => '1m'])->json()['id'];
     $ruling(['STASHBIN_MAX_LIFETIME' => '3600', 'STASHBIN_MAX_READS' => '1'], static function (string $at) use ($id): void {
         foreach ([1, 2] as $time) {
             assert_eq(200, (new Http($at))->get("/api.php?id=$id")->status, "read $time");

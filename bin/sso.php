@@ -19,15 +19,12 @@ if ($settings === null) {
 try {
     $provider = sso_provider($settings);
     echo "The provider answers: {$provider['issuer']}\n";
-    // A renewal that cannot work. Being refused for that reason, and not for
-    // who is asking, means the client secret is right.
-    sso_tokens($settings, $provider, ['grant_type' => 'refresh_token', 'refresh_token' => 'none']);
+    sso_check_secret($settings, $provider);
     echo "It accepts the client secret.\n";
 } catch (DirectoryUnavailable $e) {
     fwrite(STDERR, ucfirst($e->getMessage()) . "\n");
     exit(1);
 }
-$offline = $settings['offline'] && in_array('offline_access', (array) ($provider['scopes_supported'] ?? []), true);
-echo $offline
+echo sso_asks_offline($settings, $provider)
     ? "It offers offline access: people who leave are noticed.\n"
     : "No offline access: people may have to sign in again every day.\n";

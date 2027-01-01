@@ -12,6 +12,7 @@
 //   sequence  a column ordering rows by insertion, to break a tie on a date
 //   version   what the engine calls itself, for the administration page
 //   size      bytes the database takes up, or null when it will not say
+//   room      bytes left for it, as storage_room() describes them, or null
 //
 // integer and sequence are SQL fragments interpolated into queries: they come from
 // this file and never from a request.
@@ -38,7 +39,8 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         session_epoch INTEGER NOT NULL DEFAULT 0,
         source TEXT NOT NULL DEFAULT 'local',
         external_id TEXT,
-        verified INTEGER
+        verified INTEGER,
+        left_at INTEGER
     )");
     // A secret whose owner's account is deleted keeps working: the links
     // handed out are still valid, they simply stop appearing in anyone's
@@ -81,6 +83,11 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         'gone_cause' => 'TEXT',
         // Null when reads are not counted, or for a single one: see claim_read().
         'reads_left' => 'INTEGER',
+        // Null for a secret whose creator gave no proof of its link: see opens_link().
+        'link_hash'  => 'TEXT',
+        // Who is reading it, and until when they may ask again: see claim_burned().
+        'reading_hash'  => 'TEXT',
+        'reading_until' => 'INTEGER',
     ];
     foreach ($added as $column => $definition) {
         if (!in_array($column, $existing, true)) {
@@ -99,6 +106,7 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
     // table, ciphertexts included, since the date is stored after them.
     $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_expiry ON pastes (gone, expires)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_orphans ON pastes (owner_id, expires)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_being_read ON pastes (reading_until)');
 
     // Everything the inventory lists, so that it never opens a row: the
     // ciphertext sits in the middle of it, and SQLite has to go through
@@ -119,6 +127,7 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         'source'         => "TEXT NOT NULL DEFAULT 'local'",
         'external_id'    => 'TEXT',
         'verified'       => 'INTEGER',
+        'left_at'        => 'INTEGER',
     ];
     foreach ($added as $column => $definition) {
         if (!in_array($column, $existing, true)) {
@@ -126,7 +135,7 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         }
     }
     // One account for one person of the directory, who is known by this and not
-    // by a name: see src/directory.php.
+    // by a name: see src/company.php.
     $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS users_by_person ON users (source, external_id)');
     // An account that is alone is the operator's. With several, nothing here
     // says which one is: bin/user.php promote does.
@@ -183,12 +192,18 @@ return [
         if (!is_dir($dir)) {
             mkdir($dir, 0770, true);
         }
+        // Some hosts let their customers read each other's files. An existing file
+        // keeps the access it has.
+        $before = umask(0077);
         $pdo = new PDO('sqlite:' . $path, null, null, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
         $pdo->exec('PRAGMA journal_mode = WAL');
+        umask($before);
         $pdo->exec('PRAGMA foreign_keys = ON');
+        // What is erased is overwritten, however the library was built.
+        $pdo->exec('PRAGMA secure_delete = ON');
         return $pdo;
     },
 
@@ -222,4 +237,13 @@ return [
 
     'size' => static fn (PDO $pdo): ?int
         => (int) $pdo->query('PRAGMA page_count')->fetchColumn() * (int) $pdo->query('PRAGMA page_size')->fetchColumn(),
+
+    'room' => static function (PDO $pdo): ?array {
+        $file = (string) ($pdo->query('PRAGMA database_list')->fetch()['file'] ?? '');
+        $free = $file !== '' && function_exists('disk_free_space') ? @disk_free_space(dirname($file)) : false;
+        return $free === false ? null : [
+            'disk' => (int) $free,
+            'reusable' => (int) $pdo->query('PRAGMA freelist_count')->fetchColumn() * (int) $pdo->query('PRAGMA page_size')->fetchColumn(),
+        ];
+    },
 ];

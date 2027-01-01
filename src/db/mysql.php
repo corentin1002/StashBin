@@ -93,6 +93,17 @@ return [
             }
         };
 
+        $drop = static function (string $on, string $name) use ($pdo): void {
+            try {
+                $pdo->exec("DROP INDEX $name ON $on");
+            } catch (PDOException $e) {
+                // Never there, or already gone: 1091.
+                if (($e->errorInfo[1] ?? null) !== 1091) {
+                    throw $e;
+                }
+            }
+        };
+
         // The same for a column. Says whether it had to be added.
         $column = static function (string $on, string $name, string $definition) use ($pdo): bool {
             $known = $pdo->prepare('SELECT COUNT(*) FROM information_schema.columns
@@ -143,6 +154,9 @@ return [
             gone_cause VARCHAR(32) NULL,
             pwd TINYINT NOT NULL DEFAULT 0,
             reads_left SMALLINT NULL,
+            link_hash VARCHAR(64) NULL,
+            reading_hash VARCHAR(64) NULL,
+            reading_until BIGINT NULL,
             PRIMARY KEY (id),
             UNIQUE KEY pastes_seq (seq),
             CONSTRAINT pastes_owner FOREIGN KEY (owner_id) REFERENCES users (id) ON DELETE SET NULL
@@ -166,12 +180,18 @@ return [
             $pdo->exec('UPDATE pastes SET pwd = 1 WHERE ' . $jsonBool('payload', '$.pwd') . ' = 1');
         }
         $column('pastes', 'reads_left', 'SMALLINT NULL');
-        $index('pastes', 'pastes_by_owner', 'owner_id, created');
+        $column('pastes', 'link_hash', 'VARCHAR(64) NULL');
+        $column('pastes', 'reading_hash', 'VARCHAR(64) NULL');
+        $column('pastes', 'reading_until', 'BIGINT NULL');
+        // In this order before the old one goes: the foreign key needs one of them.
+        $index('pastes', 'pastes_of_owner', 'owner_id, created, seq, gone');
+        $drop('pastes', 'pastes_by_owner');
         $index('paste_reads', 'paste_reads_by_reader', 'ip, at');
 
         // What purge_expired() looks for, on every creation: see sqlite.php.
         $index('pastes', 'pastes_by_expiry', 'gone, expires');
         $index('pastes', 'pastes_orphans', 'owner_id, expires');
+        $index('pastes', 'pastes_being_read', 'reading_until');
 
         // What an account needs to be managed from the interface: see sqlite.php,
         // including for who becomes an administrator. The nested SELECT is there
@@ -185,6 +205,7 @@ return [
         $column('users', 'source', "VARCHAR(16) NOT NULL DEFAULT 'local'");
         $column('users', 'external_id', 'VARCHAR(190) NULL');
         $column('users', 'verified', 'BIGINT NULL');
+        $column('users', 'left_at', 'BIGINT NULL');
         $index('users', 'users_by_person', 'source, external_id', 'UNIQUE');
         if ($column('users', 'is_admin', 'TINYINT NOT NULL DEFAULT 0')) {
             $pdo->exec('UPDATE users SET is_admin = 1
@@ -257,4 +278,7 @@ return [
                               WHERE table_schema = DATABASE()')->fetchColumn();
         return $size === null ? null : (int) $size;
     },
+
+    // Only its own server can tell.
+    'room' => static fn (PDO $pdo): ?array => null,
 ];

@@ -19,12 +19,10 @@ $owner = (int) $user['id'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // The page of the list it was asked from, past the first.
     $page = (int) field($_GET, 'page');
-    // A closure in full: PHP 8.1 refuses "never" on an arrow function.
-    $say = static function (string $message, array $vars = [], bool $refused = false) use ($page): never {
-        leave_notice('secrets', $message, $vars, $refused, query: $page > 1 ? ['page' => $page] : []);
-    };
+    $say = static fn (string $message, array $vars = [], bool $refused = false): never
+        => leave_notice('secrets', $message, $vars, $refused, query: $page > 1 ? ['page' => $page] : []);
     if (!check_csrf(field($_POST, 'csrf'))) {
-        $say('users.expired', refused: true);
+        $say('notice.expired', refused: true);
     }
     $id = field($_POST, 'id');
     $action = field($_POST, 'action');
@@ -39,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'forget' && forget_owned($owner, $id)) {
         $say('secrets.forgotten_notice');
     }
-    $say('users.nothing_done', refused: true);
+    $say('notice.nothing_done', refused: true);
 }
 
 $notice = take_notice('secrets');
@@ -57,7 +55,9 @@ $pages = max(1, (int) ceil($total / $perPage));
 $page = min($pages, max(1, (int) field($_GET, 'page')));
 
 $secrets = list_owned($owner, $page, $perPage);
-[$readCounts, $accessesOf] = accesses_of(array_column($secrets, 'id'));
+$whole = field($_GET, 'log');
+[$readCounts, $accessCounts, $accessesOf] = accesses_of(array_column($secrets, 'id'), $whole);
+$most = config()['access_log_max'];
 
 $csrf = csrf_token();
 
@@ -97,20 +97,25 @@ $here = $pageLink($page);
   <?php foreach ($secrets as $secret): ?>
   <?php
     $reads = (int) ($readCounts[$secret['id']] ?? 0);
+    $accesses = $accessesOf[$secret['id']] ?? [];
+    // Nothing is recorded past that.
+    $recorded = (int) ($accessCounts[$secret['id']] ?? 0);
+    $full = $most > 0 && $recorded >= $most;
     if ($secret['gone'] !== null) {
         $state = t('secrets.state_' . ($secret['gone_cause'] ?? 'deleted'));
+    } elseif ($most === 0) {
+        $state = t('secrets.state_unlogged');
     } elseif ($reads === 0) {
         $state = t('secrets.state_unread');
     } elseif ($reads === 1) {
         $state = t('secrets.state_read_one');
     } else {
-        $state = t('secrets.state_read_many', ['count' => $reads]);
+        $state = t($full ? 'secrets.state_read_least' : 'secrets.state_read_many', ['count' => $reads]);
     }
-    $accesses = $accessesOf[$secret['id']] ?? [];
     $gone = $secret['gone'] !== null;
   ?>
-  <article class="secret<?= $gone ? ' gone' : '' ?>" aria-label="<?= e($secret['id']) ?>">
-    <details class="row" name="entry">
+  <article class="secret<?= $gone ? ' gone' : '' ?>" id="s-<?= e($secret['id']) ?>" aria-label="<?= e($secret['id']) ?>">
+    <details class="row" name="entry"<?= $whole === $secret['id'] ? ' open' : '' ?>>
       <summary>
         <!-- The identifier is all there is to name an entry by: nothing
              describes the content, not even a label the server could read. It
@@ -118,10 +123,12 @@ $here = $pageLink($page);
              creator can match against what they sent. No heading: some
              browsers strip the role of whatever a summary contains. -->
         <span class="what">
-          <span class="ident"><?= e($secret['id']) ?></span>
+          <span class="ident" translate="no"><?= e($secret['id']) ?></span>
           <span class="facts muted">
             <span><?= t_html('secrets.created', ['{date}' => time_tag((int) $secret['created'])]) ?></span>
-            <?php if ($gone): ?>
+            <?php if ($secret['gone_cause'] === 'expired'): ?>
+            <span><?= t_html('secrets.expired_on', ['{date}' => time_tag((int) $secret['expires'])]) ?></span>
+            <?php elseif ($gone): ?>
             <span><?= t_html('secrets.gone_on', ['{date}' => time_tag((int) $secret['gone'])]) ?></span>
             <?php elseif ($secret['expires'] === null): ?>
             <span><?= e(t('secrets.expires_never')) ?></span>
@@ -166,12 +173,22 @@ $here = $pageLink($page);
                 <td class="stamp"><?= time_tag((int) $access['at']) ?></td>
                 <td><?= e(t('secrets.outcome_' . $access['outcome'])) ?></td>
                 <td class="stamp"><?= e($access['ip'] ?? t('secrets.unknown')) ?></td>
-                <td class="agent"><?= e($access['agent'] ?? t('secrets.unknown')) ?></td>
+                <?php $browser = browser_name($access['agent']); ?>
+                <td class="agent"><?php if ($browser === null): ?><?= e($access['agent'] ?? t('secrets.unknown')) ?><?php else: ?><details><summary><?= e($browser) ?></summary><?= e($access['agent']) ?></details><?php endif; ?></td>
               </tr>
               <?php endforeach; ?>
             </tbody>
           </table>
         </div>
+        <?php if (count($accesses) < min($recorded, $most)): ?>
+        <p><a href="<?= e('secrets.php?' . http_build_query(['page' => $page, 'log' => $secret['id']]) . lang_param('&')) ?>#s-<?= e($secret['id']) ?>"><?= e(t('secrets.access_all', ['count' => $recorded])) ?></a></p>
+        <?php endif; ?>
+        <?php if ($full): ?>
+        <p class="muted"><?= e(t('secrets.access_full', ['max' => $most])) ?></p>
+        <?php endif; ?>
+        <?php if ($reads > 0): ?>
+        <p class="muted"><?= e(t('secrets.access_note')) ?></p>
+        <?php endif; ?>
         <?php endif; ?>
         <form method="post" action="<?= e($here) ?>">
           <input type="hidden" name="csrf" value="<?= e($csrf) ?>">

@@ -9,8 +9,10 @@ $user = require_admin();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
-        leave_notice('admin', 'users.expired', refused: true);
+        leave_notice('admin', 'notice.expired', refused: true);
     }
+    // Whoever presses the button has seen the time of the server just above it.
+    trust_clock(time());
     [$wiped] = run_purge('web');
     leave_notice('admin', 'admin.purged', ['count' => $wiped]);
 }
@@ -33,7 +35,7 @@ $csrf = csrf_token();
 
   <dl class="figures">
     <?php foreach (['live', 'finished', 'accesses', 'accounts'] as $name): ?>
-    <div><dt><?= e(t('admin.' . $name)) ?></dt><dd><?= e((string) $overview[$name]) ?></dd></div>
+    <div><dt><?= e(t('admin.' . $name)) ?></dt><dd><?= e((string) $overview[$name]) ?></dd><?php if ($name === 'live' && $overview['endless'] > 0): ?><dd class="muted" id="endless"><?= e(t('admin.endless', ['count' => $overview['endless']])) ?></dd><?php endif; ?></div>
     <?php endforeach; ?>
   </dl>
 
@@ -42,7 +44,7 @@ $csrf = csrf_token();
     <p id="verdict" class="verdict <?= $worst ?>"><?= e(t('admin.verdict_' . $worst)) ?></p>
     <?php $passed = array_filter($checks, static fn (array $check): bool => $check['level'] === 'ok'); ?>
     <?php if (count($passed) < count($checks)): ?>
-    <?= check_list(array_diff_key($checks, $passed)) ?>
+    <?= check_list(by_severity(array_diff_key($checks, $passed))) ?>
     <?php endif; ?>
     <?php if ($passed !== []): ?>
     <details class="fold">
@@ -70,6 +72,7 @@ $csrf = csrf_token();
     </div>
     <?php endif; ?>
     <ul class="facts muted">
+      <li id="clock"><?= t_html('admin.clock', ['{date}' => time_tag(time())]) ?></li>
       <li><?= t_html('admin.last_cron', ['{date}' => $cron === null ? e(t('admin.never')) : time_tag($cron)]) ?></li>
       <li><?= t_html('admin.last_web', ['{date}' => $web === null ? e(t('admin.never')) : time_tag($web)]) ?></li>
       <li id="overdue"><?= e(t('admin.overdue', ['count' => count_overdue()])) ?></li>

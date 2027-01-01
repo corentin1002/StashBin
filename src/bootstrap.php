@@ -11,16 +11,21 @@ foreach ([
     'response',
     'session',
     'credentials',
+    'attempts',
     'ldap',
     'oidc',
     'sso',
+    'company',
     'directory',
     'tokens',
     'accounts',
+    'creation',
     'pastes',
+    'reading',
     'rules',
     'encryption',
     'inventory',
+    'storage',
     'maintenance',
     'mail',
     'theme',
@@ -34,6 +39,12 @@ foreach ([
 // The log shows how a crash was reached, never with what: a database failing
 // during a sign-in would otherwise write the password there.
 ini_set('zend.exception_ignore_args', '1');
+
+// An error belongs in the log. A server without a php.ini writes it in the page,
+// with the paths of our files, and under a 200.
+if (PHP_SAPI !== 'cli') {
+    ini_set('display_errors', '0');
+}
 
 // An uncaught exception used to reach the visitor as a stack trace naming
 // internal paths — under a 200, since the headers were already out, so a crash
@@ -51,9 +62,16 @@ set_exception_handler(static function (Throwable $e): void {
     error_log('StashBin: ' . $e);
     // Bare text for a page: what draws one, or translates it, may be what broke.
     $api = basename((string) $_SERVER['SCRIPT_NAME']) === 'api.php';
+    // A write that found no room changed nothing, and whoever reads should know it.
+    $full = is_storage_full($e);
     if (!headers_sent()) {
-        http_response_code(500);
+        http_response_code($full ? 507 : 500);
         header('Content-Type: ' . ($api ? 'application/json' : 'text/plain') . '; charset=utf-8');
+    }
+    if ($full) {
+        $said = t('error.storage_full');
+        echo $api ? json_encode(['error' => $said, 'code' => 'storage_full'], JSON_UNESCAPED_SLASHES) : "StashBin: $said";
+        return;
     }
     echo $api
         ? json_encode(['error' => 'internal error', 'code' => 'internal_error'], JSON_UNESCAPED_SLASHES)

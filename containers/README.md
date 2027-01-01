@@ -29,6 +29,12 @@ AUTH=0 ./containers/stashbin.sh up
 
 The script sets `STASHBIN_AUTH=0` in the container, which overrides `config.php`'s `'auth' => true` without touching it — the repository is mounted read-only.
 
+To try out the [API](../docs/API.md), which is closed unless told otherwise:
+
+```bash
+API=1 ./containers/stashbin.sh up
+```
+
 To run the instance on **MariaDB** or **PostgreSQL** rather than SQLite:
 
 ```bash

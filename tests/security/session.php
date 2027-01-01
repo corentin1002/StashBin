@@ -59,6 +59,8 @@ test('the session identifier changes on sign-in (anti-fixation)', function () us
     preg_match('/stashbin=([^;]+)/', (string) $res->header('Set-Cookie'), $m2);
     assert_true(isset($m1[1], $m2[1]), 'two session identifiers observed');
     assert_true($m1[1] !== $m2[1], 'identifier regenerated after authentication');
+    $file = static fn (string $id): string => (session_save_path() ?: sys_get_temp_dir()) . "/sess_$id";
+    assert_eq([false, true], [file_exists($file($m1[1])), file_exists($file($m2[1]))], 'and nothing is left of the first session');
 });
 
 test('the CSRF token changes on sign-in too', function () use ($base, $user, $pass) {
@@ -99,6 +101,88 @@ test('signing out closes the session', function () use ($base, $user, $pass) {
     assert_eq(302, $c->get('/index.php')->status, 'session closed');
 });
 
+test('the button of an older page says that one is still signed in, and offers another', function () use ($base, $user, $pass) {
+    $c = new Http($base);
+    $c->login($user, $pass);
+    $res = $c->post('/logout.php', ['csrf' => str_repeat('0', 64)]);
+    assert_contains("toujours connecté sur ce navigateur", $res->body, 'not in silence');
+    preg_match_all('/name="csrf" value="([^"]+)"/', $res->body, $m);
+    $c->post('/logout.php', ['csrf' => end($m[1])]);
+    assert_eq(302, $c->get('/index.php')->status, 'and that one works');
+});
+
+test('a form sent by another site never takes the place of a session', function () use ($base) {
+    $ours = static fn (Response $res): array => preg_grep('/^(__Host-)?stashbin=/', $res->headerAll('Set-Cookie'));
+    foreach (['/login.php', '/logout.php', '/api.php', '/delete.php', '/invite.php', '/index.php'] as $page) {
+        foreach ([['Sec-Fetch-Site' => 'cross-site'], ['Sec-Fetch-Site' => 'same-site'], ['Origin' => 'https://evil.example']] as $from) {
+            // Without cookies: SameSite keeps them out.
+            $res = (new Http($base))->post($page, ['x' => '1'], $from);
+            assert_eq([], $ours($res), $page . ' ' . json_encode($from));
+        }
+    }
+    assert_eq(1, count($ours((new Http($base))->post('/login.php', ['x' => '1'], ['Sec-Fetch-Site' => 'same-origin']))), 'a page of ours gets one');
+});
+
+test('over HTTPS, a neighbouring site cannot plant a session here', function () use ($user, $pass) {
+    with_instance(['STASHBIN_TRUST_PROXY' => '1'], static function (string $at) use ($user, $pass): void {
+        $over = ['X-Forwarded-Proto' => 'https'];
+        $c = new Http($at);
+        preg_match('/name="csrf" value="([^"]+)"/', $c->request('GET', '/login.php', null, $over)->body, $m);
+        $res = $c->post('/login.php', ['csrf' => $m[1], 'username' => $user, 'password' => $pass, 'remember' => '1'], $over);
+        assert_eq(302, $res->status, 'signed in');
+        $set = implode("\n", $res->headerAll('Set-Cookie'));
+        // What makes a browser refuse one that comes from elsewhere.
+        assert_matches('/^__Host-stashbin=[^;]+; path=\/; secure/mi', $set, 'the session');
+        assert_matches('/^__Host-stashbin_remember=[^;]+;.*path=\/; secure/mi', $set, 'staying signed in');
+        assert_not_contains('domain=', strtolower($set), 'for this name alone');
+        preg_match('/__Host-stashbin=([^;]+)/', $set, $m);
+        assert_eq(302, (new Http($at))->request('GET', '/index.php', null, $over + ['Cookie' => "stashbin=$m[1]"])->status, 'under its plain name it is worth nothing');
+        db()->exec('DELETE FROM remembered_logins');
+    });
+    db()->exec("DELETE FROM milestones WHERE name = 'https'");
+});
+
+test('a session ends by itself, unused for two hours or a day old', function () use ($base, $user, $pass) {
+    $age = static function (string $field, int $seconds) use ($base, $user, $pass): int {
+        $c = new Http($base);
+        $c->login($user, $pass);
+        $cookie = implode("\n", $c->cookies());
+        assert_eq(1, preg_match('/^stashbin=(\S+)/m', $cookie, $m), $cookie);
+        $file = (session_save_path() ?: sys_get_temp_dir()) . "/sess_$m[1]";
+        $kept = (string) file_get_contents($file);
+        $older = preg_replace_callback("/$field\|i:(\d+);/", static fn (array $n): string => "$field|i:" . ($n[1] - $seconds) . ';', $kept, -1, $found);
+        assert_eq(1, $found, "$field in $kept");
+        file_put_contents($file, $older);
+        return $c->get('/index.php')->status;
+    };
+    assert_eq([200, 302], [$age('seen', SESSION_IDLE - 60), $age('seen', SESSION_IDLE + 60)], 'without a visit');
+    assert_eq([200, 302], [$age('since', SESSION_LONGEST - 60), $age('since', SESSION_LONGEST + 60)], 'whatever the visits');
+});
+
+test('a browser that keeps no cookie is told so, and one with a damaged cookie gets another', function () use ($base, $user, $pass) {
+    $res = (new Http($base))->post('/login.php', ['csrf' => 'x', 'username' => $user, 'password' => $pass]);
+    assert_contains('Autorisez les cookies', $res->body, 'not "session expired" for ever');
+    $res = (new Http($base))->request('GET', '/login.php', null, ['Cookie' => 'stashbin=!!!']);
+    assert_matches('/^stashbin=[A-Za-z0-9,-]{22,}/', implode("\n", $res->headerAll('Set-Cookie')), 'a sound one');
+    assert_not_contains('Warning', $res->body, 'and no error shown');
+});
+
+test('signing in leads to the page that asked for it, if it is one of ours', function () use ($base, $user, $pass) {
+    foreach (['secrets' => 'secrets', 'users' => 'users', 'index' => 'index'] as $wanted => $reached) {
+        $c = new Http($base);
+        $c->get("/$wanted.php");
+        $res = $c->attemptLogin($user, $pass);
+        assert_matches("~^$reached\.php~", (string) $res->header('Location'), $wanted);
+    }
+    assert_matches('~^index\.php~', (string) (new Http($base))->attemptLogin($user, $pass)->header('Location'), 'nothing asked for');
+});
+
+test('the sign-in page says what to do about a forgotten password, and leaves the name as typed', function () use ($base) {
+    $page = (new Http($base))->get('/login.php')->body;
+    assert_contains('Mot de passe oublié', $page, 'whom to ask');
+    assert_matches('/name="username"[^>]*autocapitalize="none" spellcheck="false"/', $page, 'a phone adds no capital');
+});
+
 test('nobody can be signed out by a link, or by another site', function () use ($base, $user, $pass) {
     $c = new Http($base);
     $c->login($user, $pass);
@@ -110,12 +194,57 @@ test('nobody can be signed out by a link, or by another site', function () use (
 
 $forgive = static fn () => db()->exec('DELETE FROM login_attempts');
 
-test('an address that keeps failing is turned away, even with the right password', function () use ($base, $user, $pass, $forgive) {
+// As if this many sign-ins had failed from here, on names of all kinds.
+$failed = static function (int $times): void {
+    $seed = db()->prepare('INSERT INTO login_attempts (bucket, at) VALUES (?, ?)');
+    for ($i = 0; $i < $times; $i++) {
+        $seed->execute([array_keys(login_buckets('', '127.0.0.1'))[0], time()]);
+    }
+};
+
+test('ten failures on one account close it for that address, and for nobody else in the building', function () use ($base, $user, $pass, $forgive) {
+    $forgive();
+    $id = create_account('sec-clumsy', password_hash('a long password', PASSWORD_DEFAULT));
+    $anon = new Http($base);
+    // Twice as many: a script left with an old password insists.
+    for ($i = 1; $i <= 2 * config()['login_max_failures']; $i++) {
+        assert_eq($i > config()['login_max_failures'] ? 429 : 200, $anon->attemptLogin('sec-clumsy', 'wrong')->status, "failure $i");
+    }
+    assert_eq(429, $anon->attemptLogin('sec-clumsy', 'a long password')->status, 'even with the right password');
+    assert_eq(302, $anon->attemptLogin($user, $pass)->status, 'their neighbour comes in');
+
+    // The ordinary remedy for a forgotten password.
+    assert_eq('accepted', accept_invitation(issue_invitation($id), 'a newer password'), 'a new password, by a link');
+    assert_eq(302, (new Http($base))->attemptLogin('sec-clumsy', 'a newer password')->status, 'opens the account at once');
+    delete_account($id);
+    $forgive();
+});
+
+test('refusals and locks are in the log, without the names that belong to nobody', function () use ($user, $forgive) {
+    $forgive();
+    $log = (string) tempnam(sys_get_temp_dir(), 'log');
+    $before = ini_set('error_log', $log);
+    $_SERVER['REMOTE_ADDR'] = '192.0.2.7';
+    for ($i = 0; $i < config()['login_max_failures'] + 3; $i++) {
+        sign_in($user, 'wrong');
+    }
+    sign_in('my-password-by-mistake', 'x');
+    unset($_SERVER['REMOTE_ADDR']);
+    ini_set('error_log', (string) $before);
+    $said = (string) file_get_contents($log);
+    unlink($log);
+    $forgive();
+    assert_eq(config()['login_max_failures'], substr_count($said, "sign-in refused for \"$user\" from 192.0.2.7"), $said);
+    assert_eq(1, substr_count($said, 'too many failed sign-ins'), 'once, however much they insist');
+    assert_contains('a name unknown here', $said, 'somebody else');
+    assert_not_contains('my-password-by-mistake', $said, 'who may have typed a password there');
+});
+
+test('an address that keeps failing is turned away, even with the right password', function () use ($base, $user, $pass, $forgive, $failed) {
     $forgive();
     $anon = new Http($base);
-    $max = config()['login_max_failures'];
-    // The account changes every time: it is the address that is counted here.
-    for ($i = 0; $i < $max; $i++) {
+    $failed(config()['login_max_failures_address'] - 2);
+    for ($i = 0; $i < 2; $i++) {
         assert_eq(200, $anon->attemptLogin("guess-$i", 'wrong')->status, "failure $i is answered normally");
     }
     // The best of three: a busy machine slows one down, a sleep() slows them all.
@@ -167,9 +296,10 @@ test('signing in is not a failure, and forgives none', function () use ($base, $
     $forgive();
 });
 
-test('simultaneous guesses do not slip past the limit together', function () use ($base, $user, $pass, $forgive) {
+test('simultaneous guesses do not slip past the limit together', function () use ($base, $user, $pass, $forgive, $failed) {
     $forgive();
     $max = config()['login_max_failures'];
+    $failed(config()['login_max_failures_address'] - $max);
     $statuses = Http::parallelLogins($base, $max + 10);
     assert_true(count(array_keys($statuses, 200, true)) <= $max, 'no more answers than failures allowed');
     assert_eq([], array_values(array_diff($statuses, [200, 429])), 'and no crash among them');

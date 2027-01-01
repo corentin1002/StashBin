@@ -13,9 +13,10 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 | Option | Effect |
 |---|---|
 | *(none)* | Everything, on PHP 8.4 + Apache |
-| `--version 8.6` | On another PHP version (8.1 to 8.6) |
+| `--version 8.6` | On another PHP version (8.3 to 8.6) |
 | `--server nginx` | Behind nginx + PHP-FPM rather than Apache |
 | `--db mariadb` | Against a MariaDB server (or `mysql`, `postgresql`) started beside the instance, rather than SQLite |
+| `--only api` | One suite: `unit`, `api`, `security`, `noauth`, `directory`, `sso` or `browser`. `--only api/reading` plays one of its files, which may count on what the files before it left behind. `--only directory/ad` plays one of the two directories. Repeat the option for several; with `--browser firefox`, for the parts of `browser` |
 | `--no-browser` | Without the browser tests — faster, but leaves the cryptography without a net |
 | `--browser firefox` | The browser tests alone, on Firefox, or on `webkit`, the engine of Safari. CI plays both |
 | `--matrix` | PHP suites on all eight version × server combinations |
@@ -23,19 +24,19 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 
 ## What is covered
 
-**725 tests** across seven suites, played against SQLite, MariaDB, MySQL and PostgreSQL.
+Several hundred tests across seven suites, played against SQLite, MariaDB, MySQL and PostgreSQL.
 
-| Suite | Tests | Scope |
-|---|--:|---|
-| `unit.test.php` | 177 | Functions in `src/` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the verdicts of the health page, the expiry instants a creator may choose, language negotiation and dictionaries |
-| `api.test.php` | 160 | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, the rules an administrator imposes, number of reads and the readers it is promised to, deletion links, ownership, creation by a program with a token or a password, the access log and the headstones left behind, managing accounts and the health page, refused methods, error codes and the language of the response |
-| `security.test.php` | 100 | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, the administration closed to everyone else, invitations that work once, API tokens that open nothing but creation, injection, and the fact that choosing a language opens nothing |
-| `noauth.test.php` | 27 | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
-| `directory.test.php` | 42 | Signing in with a company directory, played twice, against OpenLDAP and against Samba as an Active Directory: accounts opened at the first sign-in, groups, namesakes, failures counted per person, what happens to sessions and tokens when somebody leaves, a directory that is down or badly set up, connections that are not encrypted, and what real directories hold: names with commas and accents, homonyms, people moved, renamed or created again, simultaneous sign-ins, a clock set back, a server that never answers |
-| `sso.test.php` | 24 | Signing in through an OpenID Connect provider, played against Keycloak: the round trip and what may be tampered with on the way, codes stolen or used twice, namesakes, what happens to sessions and tokens when somebody is disabled or leaves a group, renewals asked for by twenty requests at once, a provider that is down, badly set up or not the right one |
-| `browser.test.mjs` | 195 | Real browser: end-to-end cryptography, complete interface journeys, an attached file and what a hostile one could do to its reader, the QR code of a link read back from a screenshot, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the form of an instance that imposes rules, the interface served in the browser's language, the light and dark themes, the menus of the top bar, the layout on a phone-sized screen, an invitation followed to the end, what a visitor without JavaScript is told, and what `clients/stash.py` and `clients/stash.ps1` send, opened in the browser |
+| Suite | Scope |
+|---|---|
+| `unit.test.php` | Functions in `src/` without going through HTTP: escaping, configuration and environment overrides, the choice of a database engine, the schema and its migration, purging expired secrets, CSRF tokens, dates in UTC and the markup that lets a browser localise them, the verdicts of the health page, the expiry instants a creator may choose, language negotiation and dictionaries |
+| `api.test.php` | Business rules over HTTP: authentication, CSRF, payload validation, lifetimes preset and chosen, the rules an administrator imposes, number of reads and the readers it is promised to, deletion links, ownership, creation by a program with a token or a password, the access log and the headstones left behind, managing accounts and the health page, refused methods, error codes and the language of the response |
+| `security.test.php` | The guarantees the README makes: nothing outside `public/`, hardening headers, session and fixation, hashed storage, nothing kept in a cache, one creator's inventory kept out of another's reach, sweeps that spare live secrets, the administration closed to everyone else, invitations that work once, API tokens that open nothing but creation, injection, and the fact that choosing a language opens nothing |
+| `noauth.test.php` | Open instance (`auth` set to false): creation without an account, CSRF still required, deletion by the token alone, no inventory, no owner and nothing recorded about readers, and everything that does not move |
+| `directory.test.php` | Signing in with a company directory, played twice, against OpenLDAP and against Samba as an Active Directory: accounts opened at the first sign-in, groups, namesakes, failures counted per person, what happens to sessions and tokens when somebody leaves, a directory that is down or badly set up, connections that are not encrypted, and what real directories hold: names with commas and accents, homonyms, people moved, renamed or created again, simultaneous sign-ins, a clock set back, a server that never answers |
+| `sso.test.php` | Signing in through an OpenID Connect provider, played against Keycloak: the round trip and what may be tampered with on the way, codes stolen or used twice, namesakes, what happens to sessions and tokens when somebody is disabled or leaves a group, renewals asked for by twenty requests at once, a provider that is down, badly set up or not the right one |
+| `browser.test.mjs` | Real browser: end-to-end cryptography, complete interface journeys, an attached file and what a hostile one could do to its reader, the QR code of a link read back from a screenshot, the creator's inventory as they see it, its badges and its dates in the reader's own timezone, an expiry picked by hand, the form of an instance that imposes rules, the interface served in the browser's language, the light and dark themes, the menus of the top bar, the layout on a phone-sized screen, an invitation followed to the end, what a visitor without JavaScript is told, and what `clients/stash.py` and `clients/stash.ps1` send, opened in the browser |
 
-Each suite is a short file that sets the scene, then loads the files of the directory of the same name — `tests/api/reading.php`, `tests/browser/phone.mjs` — one subject each. They share its variables and its instance, and run in the order it lists them: a new file has to be added there.
+Each suite is a short file that sets the scene, then loads the files of the directory of the same name — `tests/api/reading.php`, `tests/browser/phone.mjs` — one subject each. They share its variables and its instance, and run in the order it lists them: a new file has to be added there, and the suite stops if one is not.
 
 The PHP tests run **inside the application container**, under the `www-data` identity. They can therefore compare the HTTP response with what is actually written to the database — that is how we check that a deletion token really is stored hashed, or that a payload is never decrypted server-side.
 
@@ -47,9 +48,9 @@ The PHP tests run **inside the application container**, under the `www-data` ide
 
 `sso.test.php` starts Keycloak in the same way, with the company described in `tests/sso/realm.json`. Its certificate comes from an authority of its own too. The tests fill in Keycloak's sign-in form as a browser would, and act on people through its administration API. Microsoft Entra ID, Google and Okta are not tried.
 
-The browser tests drive Chromium against the real application, or Firefox and WebKit with `--browser`. One test needs Chromium's own tools (`chromiumTest()`), and is named as skipped elsewhere. WebKit here is a build for Linux: it shares its engine with Safari, not everything around it, such as the way an iPhone saves a file. They cover the part nothing else exercises: `deriveKey`, `encryptText` and `decryptPayload` from `public/assets/js/crypto.js`, and the format of `content.js`, called directly in the page, then the complete journeys — creation, reading back, password, burn after reading, deletion link, and the whole journey replayed in an English-speaking browser.
+The browser tests drive Chromium against the real application, or Firefox and WebKit with `--browser`. One test needs Chromium's own tools (`chromiumTest()`), and is named as skipped elsewhere. WebKit here is a build for Linux: it shares its engine with Safari, not everything around it, such as the way an iPhone saves a file. They cover the part nothing else exercises: `deriveKey` from `public/assets/js/crypto.js`, `seal` and `open` from `content.js`, called directly in the page, then the complete journeys — creation, reading back, password, burn after reading, deletion link, and the whole journey replayed in an English-speaking browser.
 
-`rules.mjs` visits a second instance on the same database, which the runner starts on port 8098 with a longest lifetime and a highest number of reads.
+`rules.mjs` visits a second instance on the same database, which the runner starts on port 8098 with a longest lifetime and a highest number of reads; `open.mjs`, one without authentication on port 8097; `signing-in.mjs`, one connected to OpenLDAP on port 8096.
 
 `scenarios.mjs` tells **stories of people at work**: an employee invited on their first day, a colleague who scans the code and mistypes the password, a secret sent to the wrong person, somebody disabled while writing. Each person has a browser of their own, and the tests only use what is written on the screen, labels, buttons and messages, never one of our identifiers. A label that stops saying what it does fails there. They are robots all the same: whether somebody understands the page at first sight takes a person to find out.
 
@@ -61,7 +62,7 @@ To test the fallback itself, build a silent client: `new Http($base, language: n
 
 ## On GitHub
 
-`.github/workflows/tests.yml` plays these suites on every pull request — SQLite, MariaDB, MySQL, PostgreSQL, nginx, and PHP 8.1, 8.3 and 8.6 — along with the test bench's own journey (`containers/stashbin.sh test`) on SQLite, MariaDB and PostgreSQL, which the runner does not cover.
+`.github/workflows/tests.yml` plays these suites on every pull request — SQLite, MariaDB, MySQL, PostgreSQL, nginx, and PHP 8.3, 8.5 and 8.6, the others being on 8.4 — along with the test bench's own journey (`containers/stashbin.sh test`) on SQLite, MariaDB and PostgreSQL, which the runner does not cover.
 
 A job on Windows plays `tests/clients/session.ps1` under Windows PowerShell 5.1 and PowerShell 7: the first encrypts through Windows itself, which nothing on Linux can show. It once could not even read the script, which PowerShell 7 accepted.
 

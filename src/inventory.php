@@ -14,7 +14,7 @@ function delete_owned(int $owner, string $id): bool
     }
     return atomically(static function () use ($owner, $id): bool {
         $stmt = db()->prepare(
-            "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'deleted'
+            "UPDATE pastes SET payload = '', pwd = 0, gone = ?, gone_cause = 'deleted', reading_hash = NULL, reading_until = NULL
              WHERE id = ? AND owner_id = ? AND gone IS NULL"
         );
         $stmt->execute([time(), $id, $owner]);
@@ -82,16 +82,20 @@ function list_owned(int $owner, int $page, int $perPage): array
     return $stmt->fetchAll();
 }
 
+// How much of a log the list shows at first: fifty full ones weighed 2.4 MB.
+const LATEST_ACCESSES = 10;
+
 // Everything known about the accesses to these secrets, in two queries rather
 // than one per secret: over a network, those add up.
 //
 // @param list<string> $ids
-// @return array{array<string,int>,array<string,list<array>>} times each was
-// read, and its latest accesses
-function accesses_of(array $ids): array
+// @param ?string $whole the one whose log is wanted in full, not its latest lines
+// @return array{array<string,int>,array<string,int>,array<string,list<array>>} times
+// each was read, how many accesses were recorded, and the latest ones
+function accesses_of(array $ids, ?string $whole = null): array
 {
     if ($ids === []) {
-        return [[], []];
+        return [[], [], []];
     }
     $marks = implode(', ', array_fill(0, count($ids), '?'));
 
@@ -101,11 +105,11 @@ function accesses_of(array $ids): array
     // "read_count" rather than "reads": MariaDB reserves that word, and a query
     // is not worth quoting identifiers over.
     $stmt = db()->prepare(
-        "SELECT paste_id, COUNT(*) AS read_count FROM paste_reads
-          WHERE outcome = 'served' AND paste_id IN ($marks) GROUP BY paste_id"
+        "SELECT paste_id, COUNT(*) AS access_count, SUM(CASE WHEN outcome = 'served' THEN 1 ELSE 0 END) AS read_count
+           FROM paste_reads WHERE paste_id IN ($marks) GROUP BY paste_id"
     );
     $stmt->execute($ids);
-    $readCounts = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+    $counted = $stmt->fetchAll();
 
     // Bounded like the writing side, and for databases written before it was:
     // an entry flooded by a stranger must not turn its owner's page into a
@@ -116,13 +120,41 @@ function accesses_of(array $ids): array
                     ROW_NUMBER() OVER (PARTITION BY paste_id ORDER BY at DESC, id DESC) AS place
                FROM paste_reads WHERE paste_id IN ($marks)
          ) AS ranked
-          WHERE place <= " . sql('integer', '?') . '
+          WHERE place <= " . sql('integer', 'CASE WHEN paste_id = ? THEN ? ELSE ? END') . '
           ORDER BY at DESC, id DESC'
     );
-    $stmt->execute([...$ids, config()['access_log_max']]);
+    $most = config()['access_log_max'];
+    $stmt->execute([...$ids, (string) $whole, $most, min($most, LATEST_ACCESSES)]);
     $accesses = [];
     foreach ($stmt->fetchAll() as $access) {
         $accesses[$access['paste_id']][] = $access;
     }
-    return [$readCounts, $accesses];
+    return [array_column($counted, 'read_count', 'paste_id'), array_column($counted, 'access_count', 'paste_id'), $accesses];
+}
+
+// What a browser declares, in the words of whoever reads the log: "Chrome, Windows".
+// Null when it is none we know: what it says is then all there is to show.
+function browser_name(?string $agent): ?string
+{
+    // Most of them also claim to be others: the first that fits is the right one.
+    $name = static function (array $known) use ($agent): ?string {
+        foreach ($known as $called => $pattern) {
+            if (preg_match("~$pattern~", (string) $agent) === 1) {
+                return $called;
+            }
+        }
+        return null;
+    };
+    // Programs that look at the links of messages say who they are.
+    if (preg_match('~bot|preview|crawler|spider|facebookexternalhit|WhatsApp~i', (string) $agent) === 1) {
+        return null;
+    }
+    $browser = $name([
+        'Edge' => 'Edg(e|A|iOS)?/', 'Opera' => 'OPR/', 'Samsung Internet' => 'SamsungBrowser/', 'Firefox' => '(Firefox|FxiOS)/',
+        'Chrome' => '(Chrome|CriOS)/', 'Safari' => 'Version/.*Safari/',
+    ]);
+    $system = $name([
+        'Windows' => 'Windows', 'Android' => 'Android', 'iPhone' => 'iPhone', 'iPad' => 'iPad', 'ChromeOS' => 'CrOS', 'macOS' => 'Macintosh', 'Linux' => 'Linux',
+    ]);
+    return $browser === null || $system === null ? null : "$browser, $system";
 }

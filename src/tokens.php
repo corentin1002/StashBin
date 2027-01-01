@@ -2,6 +2,13 @@
 // Tokens a program creates secrets with, in place of its owner's password.
 declare(strict_types=1);
 
+// Whether programs may create secrets at all. Off unless the setting is literally
+// true: a mistake in the file, or a file from before it, must not open anything.
+function api_open(array $config): bool
+{
+    return ($config['api'] ?? false) === true;
+}
+
 // Its name is what its owner recognises it by: it describes a program, and
 // never a secret.
 function valid_token_name(string $name): bool
@@ -39,7 +46,9 @@ function create_token(int $user, string $name, ?int $expires): string
 
 // The account this token creates secrets for, or null. Unlike a password it
 // cannot be guessed, so failures are not counted, and calls can be simultaneous.
-function token_owner(string $token): ?array
+//
+// $unknown: the token is good, but the company cannot be asked about its owner.
+function token_owner(string $token, ?bool &$unknown = null): ?array
 {
     $stmt = db()->prepare(
         'SELECT t.id AS token_id, u.* FROM api_tokens t JOIN users u ON u.id = t.user_id
@@ -48,11 +57,20 @@ function token_owner(string $token): ?array
     $stmt->execute([hash('sha256', $token), time()]);
     $owner = $stmt->fetch();
     $stmt->closeCursor();
-    if ($owner === false || still_welcome($owner) === null) {
+    if ($owner === false || still_welcome($owner, $unknown) === null) {
         return null;
     }
     db()->prepare('UPDATE api_tokens SET last_used = ? WHERE id = ?')->execute([time(), $owner['token_id']]);
     return ['id' => (int) $owner['id']];
+}
+
+// Whether this account has tokens left to revoke: with the API closed, the menu
+// leads to them for nothing else.
+function has_tokens(int $user): bool
+{
+    $stmt = db()->prepare('SELECT COUNT(*) FROM api_tokens WHERE user_id = ?');
+    $stmt->execute([$user]);
+    return (int) $stmt->fetchColumn() > 0;
 }
 
 function list_tokens(int $user): array

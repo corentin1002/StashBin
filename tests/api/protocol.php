@@ -75,7 +75,7 @@ test('a language picked once is served from then on, in this browser alone', fun
 test('a theme picked once is served from then on, in this browser alone', function () use ($base) {
     $dark = static fn (Http $browser, string $page = '/login.php'): string
         => preg_match('/dark\.css[^"]*" data-scheme="dark" media="([^"]+)"/', $browser->get($page)->body, $m) ? $m[1] : '';
-    $system = '(prefers-color-scheme: dark)';
+    $system = 'screen and (prefers-color-scheme: dark)';
     $browser = new Http($base);
     assert_eq($system, $dark($browser), 'the system decides first');
     assert_eq($system, $dark($browser, '/login.php?theme=pink'), 'a theme that does not exist is not a choice');
@@ -83,7 +83,7 @@ test('a theme picked once is served from then on, in this browser alone', functi
     $cookie = implode("\n", preg_grep('/^stashbin_theme=/', $browser->get('/login.php?theme=dark')->headerAll('Set-Cookie')));
     assert_matches('/^stashbin_theme=dark;.*Max-Age=(31536000|31535999);/', $cookie, 'kept for a year');
     assert_contains('HttpOnly', $cookie, 'like the other cookies');
-    assert_eq('all', $dark($browser), 'dark from then on');
+    assert_eq('screen', $dark($browser), 'dark from then on');
     assert_eq('not all', $dark($browser, '/login.php?theme=light'), 'the address outranks it');
     assert_eq($system, $dark(new Http($base)), 'another browser is left alone');
 

@@ -1,6 +1,6 @@
 <?php
 // Asking the company's directory, Active Directory or another LDAP server, who
-// somebody is. Nothing here knows about our accounts: see src/directory.php.
+// somebody is. Nothing here knows about our accounts: see src/company.php.
 declare(strict_types=1);
 
 // The directory could not answer, or its settings are wrong. Never to be taken
@@ -8,6 +8,19 @@ declare(strict_types=1);
 class DirectoryUnavailable extends RuntimeException
 {
 }
+
+// Nobody answered at all.
+class DirectoryUnreachable extends DirectoryUnavailable
+{
+}
+
+// The answer makes no sense for this person alone: the others are not concerned.
+class RecordUnclear extends DirectoryUnavailable
+{
+}
+
+// How long a server has to accept a connection, in seconds.
+const LDAP_PATIENCE = 2;
 
 // What each kind of directory calls things. Any of it can be given in the "ldap"
 // setting instead.
@@ -56,9 +69,20 @@ function ldap_settings(array $config): ?array
         'group' => '',
         'admin_group' => '',
         'max_failures' => 4,
+        'lockout_reset' => 30,
         'recheck' => 900,
         'grace' => 86400,
     ];
+}
+
+// How long a wrong password counts against somebody, in seconds. The directory
+// does not count over a sliding window: it starts again from zero once
+// "lockout_reset" minutes have gone by without a failure. With as many of those
+// as there are failures allowed, one failure more always comes after such a
+// pause, and its count never gets past ours, however the guesses are spread.
+function ldap_failure_window(array $settings): int
+{
+    return max(1, (int) $settings['max_failures']) * max(1, (int) $settings['lockout_reset']) * 60 + 60;
 }
 
 // What keeps these settings from being used at all, or null. Passwords go
@@ -82,6 +106,31 @@ function ldap_problem(array $settings): ?string
     return null;
 }
 
+// The servers of the "uri" setting, the first that accepts a connection first. Each that
+// is switched off would otherwise be waited for at every connection, and a sign-in
+// opens two. One that did not answer is tried last for a minute.
+function ldap_servers(array $settings): string
+{
+    $servers = preg_split('/\s+/', trim($settings['uri']));
+    if (count($servers) === 1) {
+        return $servers[0];
+    }
+    $mark = static fn (string $uri): string => 'server:' . substr(hash('sha256', $uri), 0, 16);
+    $failed = static fn (string $uri): bool => abs(time() - (last_milestone($mark($uri)) ?? 0)) < 60;
+    $late = array_filter($servers, $failed);
+    foreach ([...array_diff($servers, $late), ...$late] as $uri) {
+        $at = parse_url($uri);
+        $port = $at['port'] ?? (strtolower($at['scheme'] ?? '') === 'ldaps' ? 636 : 389);
+        $connection = @fsockopen($at['host'] ?? '', $port, $code, $message, LDAP_PATIENCE);
+        if ($connection !== false) {
+            fclose($connection);
+            return implode(' ', [$uri, ...array_diff($servers, [$uri])]);
+        }
+        milestone($mark($uri));
+    }
+    throw new DirectoryUnreachable('none of the servers can be reached');
+}
+
 // A connection that is encrypted, to a server whose certificate was checked, and
 // that nobody has signed in to yet.
 function ldap_dial(array $settings): LDAP\Connection
@@ -98,13 +147,13 @@ function ldap_dial(array $settings): LDAP\Connection
         }
         ldap_set_option(null, LDAP_OPT_X_TLS_CACERTFILE, $settings['ca']);
     }
-    $ldap = @ldap_connect(trim($settings['uri']));
+    $ldap = @ldap_connect(ldap_servers($settings));
     if ($ldap === false) {
         throw new DirectoryUnavailable('the address of the directory is malformed');
     }
     ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
     ldap_set_option($ldap, LDAP_OPT_REFERRALS, 0);
-    ldap_set_option($ldap, LDAP_OPT_NETWORK_TIMEOUT, 5);
+    ldap_set_option($ldap, LDAP_OPT_NETWORK_TIMEOUT, LDAP_PATIENCE);
     ldap_set_option($ldap, LDAP_OPT_TIMELIMIT, 5);
     // The two above do not cover a server that takes the call and then says
     // nothing: STARTTLS would wait for it for ever.
@@ -118,7 +167,9 @@ function ldap_dial(array $settings): LDAP\Connection
 function ldap_fail(LDAP\Connection $ldap, string $what): never
 {
     ldap_get_option($ldap, LDAP_OPT_DIAGNOSTIC_MESSAGE, $detail);
-    throw new DirectoryUnavailable("$what: " . ldap_error($ldap) . (($detail ?? '') === '' ? '' : " ($detail)"));
+    $message = "$what: " . ldap_error($ldap) . (($detail ?? '') === '' ? '' : " ($detail)");
+    // Server down, no answer in time, no connection.
+    throw in_array(ldap_errno($ldap), [-1, -5, -11], true) ? new DirectoryUnreachable($message) : new DirectoryUnavailable($message);
 }
 
 // A connection that can look people up, as the account made for that.
@@ -139,7 +190,9 @@ function ldap_reader(array $settings): LDAP\Connection
 
 // Whether this password opens this entry. An empty one is refused before being
 // sent: many servers answer it with a success that means "you are nobody".
-function ldap_password_opens(array $settings, string $dn, string $password): bool
+//
+// $why is the rule that kept a right password from being enough, when the directory says.
+function ldap_password_opens(array $settings, string $dn, string $password, ?string &$why = null): bool
 {
     if ($password === '' || str_contains($password, "\0")) {
         return false;
@@ -151,6 +204,15 @@ function ldap_password_opens(array $settings, string $dn, string $password): boo
     // 49 is a wrong password, and all the rest a rule of the directory about
     // this account: 53 is what OpenLDAP says of one that is locked.
     if (in_array(ldap_errno($ldap), [49, 53, 50, 19, 48, 32, 34], true)) {
+        ldap_get_option($ldap, LDAP_OPT_DIAGNOSTIC_MESSAGE, $detail);
+        $why = match (preg_match('/\bdata (\w+)/', (string) $detail, $m) === 1 ? $m[1] : '') {
+            '532' => 'their password has expired',
+            '773' => 'they have to change their password first',
+            '533' => 'their account is disabled there',
+            '701' => 'their account has expired there',
+            '775' => 'their account is locked there',
+            default => null,
+        };
         return false;
     }
     ldap_fail($ldap, 'the directory did not check the password');
@@ -177,7 +239,8 @@ function ldap_person(LDAP\Connection $ldap, array $settings, string $condition):
 {
     $wanted = [$settings['name'], $settings['id'], $settings['stamp'], 'accountExpires'];
     $found = @ldap_search($ldap, $settings['base'], "(&{$settings['filter']}$condition)", $wanted, 0, 2);
-    if ($found === false) {
+    // 4: more people than the two asked for.
+    if ($found === false || !in_array(ldap_errno($ldap), [0, 4], true)) {
         ldap_fail($ldap, 'the search failed');
     }
     $entry = ldap_first_entry($ldap, $found);
@@ -198,13 +261,17 @@ function ldap_person(LDAP\Connection $ldap, array $settings, string $condition):
     $id = $value($settings['id']);
     $name = $value($settings['name']);
     if ($id === '' || $name === '') {
-        throw new DirectoryUnavailable("an entry shows no {$settings['id']} or no {$settings['name']}");
+        throw new RecordUnclear(ldap_get_dn($ldap, $entry) . " shows no {$settings['id']} or no {$settings['name']}");
     }
     if (!valid_username($name)) {
         error_log('StashBin: somebody in the directory has a name that cannot be used here; they are not let in.');
         return null;
     }
     $dn = (string) ldap_get_dn($ldap, $entry);
+    $member = $settings['group'] === '' || ldap_in_group($ldap, $settings, $settings['group'], $dn, $name);
+    if (!$member && !ldap_group_speaks($ldap, $settings, $settings['group'])) {
+        throw new DirectoryUnavailable("the group {$settings['group']} shows no member: check its name, and what bind_dn may read");
+    }
     $expired = ldap_account_expired($value('accountExpires'), time());
     return [
         'source' => 'ldap',
@@ -212,7 +279,7 @@ function ldap_person(LDAP\Connection $ldap, array $settings, string $condition):
         'id' => bin2hex($id),
         'name' => $name,
         'stamp' => $value($settings['stamp']),
-        'member' => !$expired && ($settings['group'] === '' || ldap_in_group($ldap, $settings, $settings['group'], $dn, $name)),
+        'member' => !$expired && $member,
         'admin' => !$expired && $settings['admin_group'] !== ''
             && ldap_in_group($ldap, $settings, $settings['admin_group'], $dn, $name),
     ];
@@ -233,8 +300,22 @@ function ldap_in_group(LDAP\Connection $ldap, array $settings, string $group, st
         '{dn}' => ldap_escape($dn, '', LDAP_ESCAPE_FILTER),
         '{name}' => ldap_escape($name, '', LDAP_ESCAPE_FILTER),
     ]);
+    return ldap_group_meets($ldap, $group, $condition);
+}
+
+// Whether this group shows at least one member. One that is empty, one whose members the
+// reading account may not see, and something that is no group at all look the same.
+function ldap_group_speaks(LDAP\Connection $ldap, array $settings, string $group): bool
+{
+    return ldap_group_meets($ldap, $group, preg_replace('/(?::[\w.]+:)?=\{\w+\}/', '=*', $settings['member']));
+}
+
+function ldap_group_meets(LDAP\Connection $ldap, string $group, string $condition): bool
+{
     $found = @ldap_read($ldap, $group, $condition, ['1.1']);
-    if ($found === false) {
+    // Sent to another server, as Active Directory does for a name outside its domain,
+    // PHP finds nothing and does not call it a failure.
+    if ($found === false || ldap_errno($ldap) !== 0) {
         ldap_fail($ldap, "the group $group cannot be read");
     }
     return ldap_count_entries($ldap, $found) > 0;

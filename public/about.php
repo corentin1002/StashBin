@@ -24,6 +24,15 @@ $user = auth_enabled() ? current_user() : null;
     </ul>
   </section>
 
+  <section class="card stack" id="advice">
+    <h2><?= e(t('about.advice_heading')) ?></h2>
+    <ul>
+      <?php foreach (['reads', 'password', auth_enabled() ? 'mistake' : 'mistake_open', 'retry', 'received'] as $advice): ?>
+      <li><?= e(t("about.advice_$advice")) ?></li>
+      <?php endforeach; ?>
+    </ul>
+  </section>
+
   <section class="card stack" id="install">
     <h2><?= e(t('about.install_heading')) ?></h2>
     <p><?= e(t('about.install')) ?></p>
@@ -47,6 +56,7 @@ $user = auth_enabled() ? current_user() : null;
     ]) ?></p>
     <p><?= t_html('about.source', [
         '{github}' => '<a href="' . PROJECT_URL . '" rel="noopener">GitHub</a>',
+        '{security}' => '<a href="' . PROJECT_URL . '/security/policy" rel="noopener">' . e(t('about.security')) . '</a>',
     ]) ?></p>
     <p class="muted"><?= t_html('about.inspired', [
         '{privatebin}' => '<a href="https://github.com/PrivateBin/PrivateBin" rel="noopener">PrivateBin</a>',

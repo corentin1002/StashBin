@@ -10,7 +10,7 @@ $self = (int) $user['id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
-        leave_notice('invitations', 'users.expired', refused: true);
+        leave_notice('invitations', 'notice.expired', refused: true);
     }
     $action = field($_POST, 'action');
     if ($action === 'create' || $action === 'create-admin') {
@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Asked about first. The script does it in a dialog, whose button sends
         // the other action; without one, this page asks.
         if ($action === 'create' && field($_POST, 'admin') === '1') {
-            leave_notice('invitations', 'confirm-admin', ['user' => $name]);
+            leave_notice('invitations', 'invitations.admin_title', ['user' => $name]);
         }
         $id = create_account($name, admin: $action === 'create-admin');
         if ($id === null) {
@@ -31,8 +31,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($token === null) {
             // No longer an administrator, since a moment ago.
             delete_account($id);
-            leave_notice('invitations', 'users.nothing_done', refused: true);
+            leave_notice('invitations', 'notice.nothing_done', refused: true);
         }
+        log_event("\"{$user['username']}\" created the account \"$name\"" . ($action === 'create-admin' ? ', an administrator' : ''));
         leave_notice('invitations', 'users.created', ['user' => $name], token: $token);
     }
 
@@ -55,19 +56,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($name !== null && $action === 'invite') {
         $token = invite_account($self, $target);
         if ($token !== null) {
+            log_event("\"{$user['username']}\" issued a link to choose the password of \"$name\"");
             leave_notice('invitations', 'users.invited', ['user' => $name], token: $token);
         }
     }
     // One's own link included: a reset somebody else asked for can be refused.
     if ($name !== null && $action === 'revoke' && revoke_invitation($target)) {
+        log_event("\"{$user['username']}\" cancelled the link of \"$name\"");
         leave_notice('invitations', 'invitations.revoked', ['user' => $name]);
     }
-    leave_notice('invitations', 'users.nothing_done', refused: true);
+    leave_notice('invitations', 'notice.nothing_done', refused: true);
 }
 
 $notice = take_notice('invitations');
 $asked = null;
-if (($notice['message'] ?? null) === 'confirm-admin') {
+if (($notice['message'] ?? null) === 'invitations.admin_title') {
     [$asked, $notice] = [$notice['vars']['user'], null];
 }
 $invitations = list_invitations();
@@ -97,10 +100,10 @@ $here = base_url();
 
   <?php if ($path !== null): ?>
   <section id="invitation" class="card">
-    <label for="invitation-link"><?= e(t('users.invitation_link', $notice['vars'])) ?></label>
+    <label for="invitation-link" id="invitation-link-label"><?= e(t('users.invitation_link', $notice['vars'])) ?></label>
     <div class="copy-row">
       <input type="text" id="invitation-link" name="link" form="send-invitation" readonly value="<?= e($here . $path) ?>" data-path="<?= e($path) ?>">
-      <button type="button" class="copy" data-copy="invitation-link"><?= e(t('create.copy')) ?></button>
+      <?= copy_button('invitation-link') ?>
       <button type="button" class="share quiet hidden" data-share="invitation-link"><?= e(t('create.share')) ?></button>
     </div>
     <p class="muted"><?= e(t('users.invitation_note', ['hours' => invitation_hours()])) ?></p>
@@ -132,7 +135,7 @@ $here = base_url();
     <h2><?= e(t('users.add_heading')) ?></h2>
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <label><?= e(t('login.username')) ?>
-      <input type="text" name="username" required maxlength="190" autocomplete="off">
+      <input type="text" name="username" required maxlength="190" autocomplete="off" autocapitalize="none" spellcheck="false">
     </label>
     <label class="checkbox">
       <input type="checkbox" name="admin" value="1">

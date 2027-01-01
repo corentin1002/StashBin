@@ -11,6 +11,13 @@ test('an account added with spaces around its name can sign in', function () use
     assert_eq(0, run_cli('user.php', ['del', 'cli-spaces'])[0], 'stored under the trimmed name');
 });
 
+test('a password piped from a list written on Windows is the one that was written', function () {
+    run_cli('user.php', ['add', 'cli-windows'], "a long password\r\n");
+    $hash = (string) db()->query("SELECT pass_hash FROM users WHERE username = 'cli-windows'")->fetchColumn();
+    assert_true(password_verify('a long password', $hash), 'without the end of the line');
+    run_cli('user.php', ['del', 'cli-windows']);
+});
+
 test('a name that is nothing but spaces is refused', function () {
     [$code, $output] = run_cli('user.php', ['add', '   '], "a long password\n");
     assert_eq(1, $code, 'refused');
@@ -48,6 +55,43 @@ test('the first account is an administrator, the next ones are not', function ()
     assert_eq(0, run_cli('user.php', ['del', 'cli-second'])[0], 'deleted');
     [$code, $output] = run_cli('user.php', ['promote', 'cli-second']);
     assert_true($code !== 0 && str_contains($output, 'not found'), 'an unknown account is reported');
+});
+
+// Two secrets of an account, one of them without an end.
+$two_secrets = static function (int $owner): array {
+    $insert = db()->prepare('INSERT INTO pastes (id, payload, created, expires, owner_id, delete_hash) VALUES (?, ?, ?, ?, ?, ?)');
+    $ids = ['left' . bin2hex(random_bytes(4)), 'left' . bin2hex(random_bytes(4))];
+    foreach ([time() + 3600, null] as $i => $expires) {
+        $insert->execute([$ids[$i], json_encode(sealed_payload()), time(), $expires, $owner, 'x']);
+    }
+    return $ids;
+};
+$left = static fn (array $ids): int
+    => (int) db()->query("SELECT COUNT(*) FROM pastes WHERE id IN ('" . implode("', '", $ids) . "')")->fetchColumn();
+
+test('the command line asks what becomes of the secrets before it deletes an account', function () use ($two_secrets, $left) {
+    foreach (['--keep-secrets' => 2, '--delete-secrets' => 0] as $choice => $remaining) {
+        $ids = $two_secrets(create_account('cli-leaving', 'x'));
+        [$code, $said] = run_cli('user.php', ['del', 'cli-leaving']);
+        assert_eq(1, $code, 'not without an answer');
+        assert_contains('2 secret(s) that can still be read, 1 of them for ever', $said, 'how many');
+        assert_eq(0, run_cli('user.php', ['del', 'cli-leaving', $choice])[0], $choice);
+        assert_eq([$remaining, null], [$left($ids), known_username('cli-leaving')], $choice);
+        db()->exec("DELETE FROM pastes WHERE id IN ('" . implode("', '", $ids) . "')");
+    }
+});
+
+test('the command line does nothing with words it does not understand', function () {
+    [$code, $said] = run_cli('user.php', ['add', 'cli-boss', '--admin'], "a long password\n");
+    assert_eq([1, null], [$code, known_username('cli-boss')], 'no ordinary account in place of an administrator');
+    assert_contains('promote', $said, 'what to do instead');
+    assert_eq(1, run_cli('user.php', ['add', '--help'], "a long password\n")[0], 'nor one named after an option');
+    $id = create_account('cli-local', password_hash('a long password', PASSWORD_DEFAULT));
+    [$code, $said] = run_cli('user.php', ['unlink', 'cli-local'], "another password\n");
+    assert_eq(1, $code, 'taken back from nobody');
+    assert_contains('passwd', $said, 'what was probably meant');
+    assert_true(verify_credentials('cli-local', 'a long password') !== null, 'and its password is the same');
+    delete_account($id);
 });
 
 test('an instance without any account says how to create the first one, until it exists', function () {
@@ -224,6 +268,85 @@ test('without a sender configured, the link is there to copy and no email is off
         assert_not_contains('id="send-invitation"', $page, 'and only the link');
     });
     delete_account((int) $find('adm-byhand')['id']);
+});
+
+test('two names cannot look the same, and either way of writing one signs in', function () use ($base, $http) {
+    $id = create_account('Adm-Case', password_hash('a long password', PASSWORD_DEFAULT));
+    $c = new Http($base);
+    assert_eq(302, $c->attemptLogin('adm-CASE', 'a long password')->status, 'whatever the capitals');
+    assert_contains('<span>Adm-Case</span>', $c->get('/index.php')->body, 'the same account');
+    $http->submit('/invitations.php', ['action' => 'create', 'username' => 'adm-case']);
+    assert_contains('déjà pris', $http->get('/invitations.php')->body, 'taken');
+    foreach (["adm\u{200B}x", "adm\u{A0}x", "adm\u{202E}x", "adm\tx"] as $odd) {
+        $http->submit('/invitations.php', ['action' => 'create', 'username' => $odd]);
+        assert_contains('invisibles', $http->get('/invitations.php')->body, json_encode($odd));
+    }
+    // Two accounts from before this rule: each is reached as it is written.
+    db()->prepare('INSERT INTO users (username, pass_hash, created) VALUES (?, ?, ?)')->execute(['adm-case', 'x', time()]);
+    assert_eq(['Adm-Case', 'adm-case', null], [known_username('Adm-Case'), known_username('adm-case'), known_username('ADM-CASE')], 'never one for the other');
+    delete_account($id);
+    delete_account((int) db()->query("SELECT id FROM users WHERE username = 'adm-case'")->fetchColumn());
+});
+
+test('deleting an account says what it leaves readable, and can destroy it', function () use ($http, $two_secrets, $left) {
+    foreach (['delete' => 2, 'delete-all' => 0] as $action => $remaining) {
+        $id = create_account('adm-leaving', 'x');
+        $ids = $two_secrets($id);
+        $page = $http->get('/users.php')->body;
+        preg_match('/<dialog id="delete-' . $id . '".*?<\/dialog>/s', $page, $dialog);
+        assert_contains("encore lisibles\u{A0}: 2, dont 1 pour toujours", $dialog[0], 'how many');
+        assert_not_contains($ids[0], $page, 'never which');
+        $http->submit('/users.php', ['action' => $action, 'id' => $id]);
+        assert_contains('Compte adm-leaving supprimé', $http->get('/users.php')->body, $action);
+        assert_eq($remaining, $left($ids), $action);
+        db()->exec("DELETE FROM pastes WHERE id IN ('" . implode("', '", $ids) . "')");
+    }
+    $id = create_account('adm-empty', 'x');
+    preg_match('/<dialog id="delete-' . $id . '".*?<\/dialog>/s', $http->get('/users.php')->body, $dialog);
+    assert_not_contains('delete-all', $dialog[0], 'nothing to choose without secrets');
+    delete_account($id);
+});
+
+test('disabling an account that has tokens asks first, since they do not come back', function () use ($http) {
+    $id = create_account('adm-robot', 'x');
+    assert_not_contains("id=\"disable-$id\"", $http->get('/users.php')->body, 'nothing is lost without any');
+    create_token($id, 'script', null);
+    $page = $http->get('/users.php')->body;
+    assert_contains("id=\"disable-$id\"", $page, 'asked');
+    assert_contains('supprimés pour de bon', $page, 'and told');
+    $http->submit('/users.php', ['action' => 'disable', 'id' => $id]);
+    assert_contains('ses tokens d’API supprimés', $http->get('/users.php')->body, 'and told again');
+    delete_account($id);
+});
+
+test('whoever loses their rights takes their invitations with them, and the page says which', function () use ($http) {
+    foreach (['demote', 'disable', 'delete'] as $action) {
+        $issuer = create_account('adm-issuer', 'x', admin: true);
+        $guest = create_account('adm-guest');
+        $token = issue_invitation($guest, $issuer);
+        $http->submit('/users.php', ['action' => $action, 'id' => $issuer]);
+        $page = $http->get('/users.php')->body;
+        assert_matches('/id="notice".*ne fonctionnent plus.*adm-guest/', $page, $action);
+        assert_eq(null, find_invitation($token), "$action: and they do not");
+        delete_account($guest);
+        delete_account($issuer);
+    }
+});
+
+test('a long list of accounts is searched, and comes in pages', function () use ($http) {
+    $made = array_map(static fn (int $n): int => (int) create_account(sprintf('adm-many-%03d', $n), 'x'), range(1, 55));
+    $shown = static fn (string $page): int => substr_count($page, '<article class="account');
+    $first = $http->get('/users.php')->body;
+    assert_eq(50, $shown($first), 'fifty at a time');
+    assert_contains('rel="next"', $first, 'then the rest');
+    assert_eq(200, $http->get('/users.php?page=99')->status, 'past the end');
+    $found = $http->get('/users.php?q=MANY-01')->body;
+    assert_eq(10, $shown($found), 'those whose name contains it, whatever the capitals');
+    assert_contains('Aucun compte', $http->get('/users.php?q=%3Cb%3E')->body, 'or nobody');
+    assert_not_contains('<b>', $http->get('/users.php?q=%3Cb%3E')->body, 'as text');
+    $res = $http->submit('/users.php?q=many-01&page=1', ['action' => 'disable', 'id' => $made[0]]);
+    assert_contains('q=many-01', (string) $res->header('Location'), 'an action comes back to the same list');
+    array_map('delete_account', $made);
 });
 
 test('each action does what its button says', function () use ($http, $find) {

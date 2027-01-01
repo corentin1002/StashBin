@@ -2,10 +2,19 @@
 // Headers and JSON answers. HTML pages are drawn by html.php.
 declare(strict_types=1);
 
+// What an administrator of the server may have to go back to: who did what to an
+// account, and who was refused. Never anything about a secret.
+function log_event(string $what): void
+{
+    error_log('StashBin: ' . preg_replace('/[[:cntrl:]]+/', ' ', $what));
+}
+
 // Every page starts here, which is why the way to HTTPS does too.
 function security_headers(): void
 {
     header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    // What frame-ancestors says, for a browser too old to know it.
+    header('X-Frame-Options: DENY');
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: no-referrer');
     // Nothing PHP serves here is worth keeping: the API's body is the
@@ -21,7 +30,10 @@ function json_out(int $status, array $data): never
 {
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode($data, JSON_UNESCAPED_SLASHES);
+    $body = (string) json_encode($data, JSON_UNESCAPED_SLASHES);
+    // For assets/js/receive.js: files can take a while to arrive.
+    header('X-Body-Size: ' . strlen($body));
+    echo $body;
     exit;
 }
 

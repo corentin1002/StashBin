@@ -16,6 +16,16 @@ $csrf = csrf_token();
 
 $outcome = null;
 $username = '';
+if (field($_GET, 'check') !== '') {
+    // Asked by the page itself as it opens, and spends nothing: nobody should choose
+    // a password before being told that the link is no good.
+    $found = $_SERVER['REQUEST_METHOD'] === 'POST' && check_csrf(field($_POST, 'csrf')) ? find_invitation(field($_POST, 'token')) : null;
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($found === null
+        ? ['refused' => t('account.bad_invitation')]
+        : ['username' => $found['username'], 'says' => t('invite.account', ['user' => $found['username']])], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    exit;
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
         $outcome = 'expired';
@@ -48,14 +58,18 @@ $token = $retry ? field($_POST, 'token') : '';
   <p class="muted"><?= e(t('invite.intro')) ?></p>
   <!-- The token sits after the "#", for the same reason as in delete.php. -->
   <?php if (!$retry): ?>
+  <?= unfinished_notice() ?>
   <noscript>
     <p class="warn"><?= e(t('invite.noscript')) ?></p>
   </noscript>
   <?php endif; ?>
-  <form method="post" action="invite.php<?= e(lang_param()) ?>"<?= $retry ? '' : ' data-hash-token="missing_invitation"' ?> class="card stack">
+  <form method="post" action="invite.php<?= e(lang_param()) ?>"<?= $retry ? '' : ' data-hash-token="missing_invitation" data-check="invite.php' . e(lang_param() === '' ? '?check=1' : lang_param() . '&check=1') . '"' ?> class="card stack">
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <input type="hidden" name="token" value="<?= e($token) ?>">
     <p class="error hidden" data-hash-error role="alert"></p>
+    <p class="hidden" id="invited" role="status"></p>
+    <!-- For the browser, which offers to remember the password under this name. -->
+    <input type="text" name="username" value="<?= e($retry ? find_invitation($token)['username'] ?? '' : '') ?>" autocomplete="username" readonly hidden>
     <label><?= e(t('account.new')) ?>
       <input type="password" name="new" required minlength="8" autocomplete="new-password">
     </label>

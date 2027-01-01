@@ -60,7 +60,7 @@ test('a signed-in user cannot erase somebody else\'s history', function () use (
 test('clearing the history spares live secrets', function () use ($http, $token) {
     // The sweep takes away entries, never ciphertext: a secret still readable
     // has no business disappearing from the list that watches it.
-    $alive = $http->createSecret(['expire' => 'never'], $token)->json()['id'];
+    $alive = $http->createSecret(['expire' => '1m'], $token)->json()['id'];
     $spent = $http->createSecret(['burn' => true], $token)->json()['id'];
     $http->get('/api.php?id=' . $spent);
 
@@ -92,8 +92,7 @@ test('the inventory never puts a ciphertext on the page', function () use ($http
     // Selecting it "just in case" would read hundreds of ciphertexts into
     // memory and put them one HTML mistake away from being displayed.
     $marker = 'Q0lQSEVSVEVYVEVOQ0xBSVI';
-    $http->createSecret(['payload' => ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000,
-                                       'pwd' => 1, 'ct' => $marker]], $token);
+    $http->createSecret(['payload' => sealed_payload(['pwd' => 1, 'ct' => $marker])], $token);
     $page = $http->get('/secrets.php')->body;
     assert_not_contains($marker, $page, 'no ciphertext reaches the page');
     assert_contains('Mot de passe', $page, 'though the flag it carries is read');
@@ -106,15 +105,13 @@ test('the password badge is read whether the flag is a number or a boolean', fun
     // lifted out in SQL, where every engine reads a JSON boolean its own way.
     // MySQL returns the text "true" where SQLite returns 1: read literally,
     // the badge silently disappears for whoever wrote a boolean.
-    // Counted rather than looked for: the inventory already holds secrets from
-    // the tests above, so only one more badge than a moment ago proves that
-    // this secret earned its own.
-    $badges = static fn (): int => substr_count($http->get('/secrets.php')->body, '>Mot de passe<');
-    foreach ([true, 1] as $flag) {
-        $before = $badges();
-        $http->createSecret(['payload' => ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000,
-                                           'pwd' => $flag, 'ct' => 'Q0lQSEVS']], $token);
-        assert_eq($before + 1, $badges(), 'badge shown for pwd = ' . var_export($flag, true));
+    // Looked for in the entry of that very secret: the page stops at fifty, so a
+    // count over all of it depends on what the tests before have left.
+    foreach ([[true, 1], [1, 1], [0, 0], [false, 0]] as [$flag, $shown]) {
+        $id = $http->createSecret(['payload' => sealed_payload(['pwd' => $flag])], $token)->json()['id'];
+        $page = $http->get('/secrets.php')->body;
+        assert_eq(1, preg_match('~<article[^>]*"' . preg_quote($id, '~') . '".*?</article>~s', $page, $entry), 'in the list');
+        assert_eq($shown, substr_count($entry[0], '>Mot de passe<'), 'badge for pwd = ' . var_export($flag, true));
     }
 });
 
@@ -155,7 +152,7 @@ for ($i = 1; $i <= $perPage + 2; $i++) {
 $librarian = new Http($base);
 $librarian->login($librarianName, 'motdepasselong');
 $listed = static function (string $path) use ($librarian): array {
-    preg_match_all('/<span class="ident">([^<]+)</', $librarian->get($path)->body, $m);
+    preg_match_all('/<span class="ident"[^>]*>([^<]+)</', $librarian->get($path)->body, $m);
     return $m[1];
 };
 
@@ -185,10 +182,11 @@ test('reads and accesses are attributed to the right entry', function () use ($l
     $log->execute(['longlist0002', time() - 60, 'gone', 'Agent-Two-C']);
 
     [, $two, $one] = explode('<article', $librarian->get('/secrets.php?page=2')->body);
-    assert_contains('Consulté une fois', $one, 'one read');
+    assert_contains('Ouvert une fois', $one, 'one read');
+    assert_contains('ne peut pas savoir si la personne a pu le lire', $one, 'which is all the server can tell');
     assert_contains('Agent-One', $one, 'its reader');
     assert_not_contains('Agent-Two', $one, 'and nobody else\'s');
-    assert_contains('Consulté 2 fois', $two, 'a replayed link is not a read');
+    assert_contains('Ouvert 2 fois', $two, 'a replayed link is not a read');
     assert_true(strpos($two, 'Agent-Two-C') < strpos($two, 'Agent-Two-A'), 'latest access first');
 });
 
@@ -201,8 +199,13 @@ test('a log flooded before it was capped is cut on display, for that entry alone
     }
     db()->commit();
     $page = $librarian->get('/secrets.php?page=2')->body;
-    assert_eq($max, substr_count($page, '>Flood<'), 'no more rows than the cap');
+    assert_eq(10, substr_count($page, '>Flood<'), 'the latest ones at first');
     assert_contains('Agent-One', $page, 'the other entry keeps its own');
+    assert_eq(1, preg_match('/href="([^"#]+)#s-longlist0002">Voir les (\d+) accès/', $page, $m), 'the rest is one link away');
+    assert_eq((string) ($max + 23), $m[2], 'and counted');
+    $whole = $librarian->get('/' . html_entity_decode($m[1]))->body;
+    assert_eq($max, substr_count($whole, '>Flood<'), 'no more rows than the cap');
+    assert_eq(1, preg_match_all('/<details class="row" name="entry" open>/', $whole), 'that entry alone is open');
 });
 
 test('the links between pages lead there, in the language being read', function () use ($librarian) {
@@ -235,10 +238,36 @@ test('a live secret cannot be forgotten, only deleted', function () use ($http, 
 test('a secret whose time has passed is not listed as live', function () use ($http, $token) {
     $id = $http->createSecret([], $token)->json()['id'];
     db()->exec('UPDATE pastes SET expires = ' . (time() - 10) . ' WHERE id = ' . db()->quote($id));
-    preg_match('/<article class="([^"]+)" aria-label="' . $id . '">.*?<\/article>/s', $http->get('/secrets.php')->body, $m);
+    preg_match('/<article class="([^"]+)" id="[^"]+" aria-label="' . $id . '">.*?<\/article>/s', $http->get('/secrets.php')->body, $m);
     assert_eq('secret gone', $m[1] ?? null, 'at rest');
     assert_contains('Expiré', $m[0], 'and said to have expired');
 });
 
 db()->prepare('DELETE FROM pastes WHERE owner_id = ?')->execute([$librarianId]);
 db()->prepare('DELETE FROM users WHERE id = ?')->execute([$librarianId]);
+
+test('a secret that expired is dated by its expiry, not by the purge', function () use ($http, $token) {
+    $id = $http->createSecret(['expire' => '1h'], $token)->json()['id'];
+    $expired = time() - 40 * 86400;
+    db()->prepare('UPDATE pastes SET created = ?, expires = ? WHERE id = ?')->execute([time(), $expired, $id]);
+    preg_match('/aria-label="' . $id . '".*?<\/article>/s', $http->get('/secrets.php')->body, $entry);
+    assert_contains('Expiré le', $entry[0], 'says so');
+    assert_contains('data-stamp="' . $expired . '"', $entry[0], 'the day it stopped opening');
+});
+
+test('a log that is full does not pass for an exact count', function () use ($http, $token) {
+    $id = $http->createSecret([], $token)->json()['id'];
+    $seed = db()->prepare("INSERT INTO paste_reads (paste_id, at, outcome, ip, agent) VALUES (?, ?, 'served', NULL, NULL)");
+    $shown = static function () use ($http, $id): string {
+        preg_match('/aria-label="' . $id . '".*?<\/article>/s', $http->get('/secrets.php')->body, $entry);
+        return $entry[0];
+    };
+    $most = config()['access_log_max'];
+    for ($i = 1; $i < $most; $i++) {
+        $seed->execute([$id, time()]);
+    }
+    assert_contains('Ouvert ' . ($most - 1) . ' fois', $shown(), 'exact so far');
+    $seed->execute([$id, time()]);
+    assert_contains("Ouvert au moins $most fois", $shown(), 'then a minimum');
+    assert_contains("garde les $most premiers", $shown(), 'and why');
+});

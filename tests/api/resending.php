@@ -6,7 +6,7 @@ declare(strict_types=1);
 group('Creation — sending again');
 
 $key = static fn (): string => random_token(16);
-$sealed = static fn (string $ct): array => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => $ct];
+$sealed = static fn (string $ct): array => sealed_payload(['ct' => str_pad(strtr($ct, ' ', '_'), 22, '-')]);
 
 test('the same request sent twice creates one secret, and gets the same answer', function () use ($http, $token, $key, $sealed) {
     foreach ([['burn' => true, 'expire' => '1h'], ['max_reads' => 3], []] as $limits) {
@@ -39,11 +39,11 @@ test('twenty of the same request at once create one secret', function () use ($u
 test('a key never gives a secret that is not what was asked for (409)', function () use ($http, $token, $key, $sealed) {
     $request = ['idempotency_key' => $key(), 'payload' => $sealed('mine'), 'max_reads' => 2];
     $id = $http->createSecret($request, $token)->json()['id'];
-    foreach (['another content' => ['payload' => $sealed('other')], 'fewer reads' => ['max_reads' => 1], 'no limit' => ['max_reads' => null]] as $what => $change) {
+    foreach (['another content' => ['payload' => $sealed('other')], 'fewer reads' => ['max_reads' => 1], 'no limit' => ['max_reads' => null], 'another link' => ['link_proof' => link_proof('another')]] as $what => $change) {
         $res = $http->createSecret($change + $request, $token);
         assert_eq([409, 'key_reused'], [$res->status, $res->json()['code']], $what);
     }
-    assert_contains('"mine"', find_paste($id)['payload'], 'and the first one is untouched');
+    assert_contains('"mine--', find_paste($id)['payload'], 'and the first one is untouched');
 
     foreach (['expired' => 'UPDATE pastes SET expires = 1 WHERE id = ?', 'deleted' => null] as $what => $sql) {
         $request = ['idempotency_key' => $key(), 'payload' => $sealed($what)];

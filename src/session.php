@@ -5,19 +5,57 @@ declare(strict_types=1);
 // How long "stay signed in" lasts, counted from signing in.
 const REMEMBER_DAYS = 30;
 
+// Otherwise, in seconds: how long a session lasts without a visit, and at most.
+const SESSION_IDLE = 2 * 3600;
+const SESSION_LONGEST = 24 * 3600;
+
 function start_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
-    session_name(config()['session_name']);
+    session_name(session_cookie());
+    // A new session would take the place, in the browser, of the one it did not send.
+    if (field($_COOKIE, session_cookie()) === '' && posted_from_elsewhere()) {
+        return;
+    }
     session_set_cookie_params(cookie_options());
-    session_start();
+    // PHP refuses a malformed identifier without replacing it, and that browser would
+    // be shut out until its cookies are cleared.
+    if (preg_match('/^[A-Za-z0-9,-]{22,256}$/D', field($_COOKIE, session_cookie())) !== 1) {
+        session_id((string) session_create_id());
+    }
+    // PHP cleans up after some twenty minutes, now and then: our own limits decide.
+    ini_set('session.gc_maxlifetime', (string) SESSION_IDLE);
+    if (!session_start()) {
+        throw new RuntimeException('no session can be kept: check session.save_path in php.ini, and that there is room left.');
+    }
+    if (!empty($_SESSION['user_id'])) {
+        $now = time();
+        if ($now - ($_SESSION['seen'] ?? $now) > SESSION_IDLE || $now - ($_SESSION['since'] ??= $now) > SESSION_LONGEST) {
+            $_SESSION = [];
+        } else {
+            $_SESSION['seen'] = $now;
+        }
+    }
     // Here rather than in current_user(): a form left open must find its CSRF
     // token again even when the session that issued it is gone.
     if (empty($_SESSION['user_id']) && auth_enabled()) {
         resume_login();
     }
+}
+
+// Over HTTPS, a browser only takes a cookie named like that from this very site: one
+// next to it (other.example.com) could otherwise plant a session of its own here, and
+// receive the secrets created in it.
+function own_cookie(string $name): string
+{
+    return (request_is_https() ? '__Host-' : '') . $name;
+}
+
+function session_cookie(): string
+{
+    return own_cookie(config()['session_name']);
 }
 
 function cookie_options(): array
@@ -50,15 +88,15 @@ function open_session(array $user): void
     $_SESSION = [];
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['fingerprint'] = session_fingerprint($user);
+    $_SESSION['since'] = $_SESSION['seen'] = time();
 }
 
 function remember_cookie(): string
 {
-    return config()['session_name'] . '_remember';
+    return own_cookie(config()['session_name'] . '_remember');
 }
 
-// Keeps this browser signed in once its session is gone: PHP forgets one after
-// some twenty minutes without a visit. Only a digest of the token is stored, with
+// Keeps this browser signed in once its session is gone. Only a digest of the token is stored, with
 // the fingerprint a session carries: whatever ends the account's sessions ends
 // this too.
 function remember_login(array $user): void
@@ -118,12 +156,16 @@ function remembered_csrf(string $token): string
 // opened under it stops being recognised, on every machine at once.
 function current_user(): ?array
 {
+    // Whoever was signed in when authentication was turned off is nobody any more.
+    if (!auth_enabled()) {
+        return null;
+    }
     start_session();
     if (empty($_SESSION['user_id'])) {
         return null;
     }
     $stmt = db()->prepare(
-        'SELECT id, username, pass_hash, session_epoch, is_admin, disabled, source, external_id, verified
+        'SELECT id, username, pass_hash, session_epoch, is_admin, disabled, source, external_id, verified, left_at
            FROM users WHERE id = ?'
     );
     $stmt->execute([$_SESSION['user_id']]);
@@ -133,6 +175,9 @@ function current_user(): ?array
     if (!$user || (int) $user['disabled'] === 1
         || !hash_equals(session_fingerprint($user), (string) ($_SESSION['fingerprint'] ?? ''))) {
         return null;
+    }
+    if ((int) $user['is_admin'] === 1) {
+        note_https();
     }
     return ['id' => $user['id'], 'username' => $user['username'], 'is_admin' => (int) $user['is_admin'] === 1,
         'source' => $user['source']];
@@ -154,10 +199,20 @@ function require_login(): ?array
     }
     $user = current_user();
     if ($user === null) {
+        $_SESSION['wanted'] = basename((string) $_SERVER['SCRIPT_NAME'], '.php');
         header('Location: login.php' . lang_param());
         exit;
     }
     return $user;
+}
+
+// Where to go once signed in: the page that asked for it, if it is one to go back to.
+// Asked before open_session(), which forgets everything.
+function wanted_page(): string
+{
+    start_session();
+    $wanted = $_SESSION['wanted'] ?? '';
+    return in_array($wanted, ['secrets', 'account', 'tokens', 'admin', 'users', 'invitations'], true) ? $wanted : 'index';
 }
 
 // The administration pages. Without accounts there is nobody to be one: an open
@@ -189,17 +244,18 @@ function check_csrf(string $token): bool
 
 // Sends the browser back to a page with a word to show there, once. The token
 // of an invitation goes the same way rather than through the address: it opens
-// an account.
+// an account. $also is a second sentence: its key, then its variables.
 function leave_notice(
     string $page,
     string $message,
     array $vars = [],
     bool $refused = false,
     ?string $token = null,
-    array $query = []
+    array $query = [],
+    array $also = []
 ): never {
     start_session();
-    $_SESSION['notices'][$page] = compact('message', 'vars', 'refused', 'token');
+    $_SESSION['notices'][$page] = compact('message', 'vars', 'refused', 'token', 'also');
     $query = http_build_query($query);
     header("Location: $page.php" . ($query === '' ? lang_param() : "?$query" . lang_param('&')));
     exit;

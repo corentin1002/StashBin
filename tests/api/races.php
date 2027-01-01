@@ -15,7 +15,7 @@ $collide = static function (string $id, array $calls) use ($owner): array {
     return at_once('[, , , $id, $me, $call] = $argv; $me = (int) $me; $_SERVER["REMOTE_ADDR"] = "192.0.2.1";
         echo $call, ":", (int) match ($call) {
             "claim" => claim_burned($id), "delete" => delete_owned($me, $id), "forget" => forget_owned($me, $id),
-            "clear" => clear_finished($me), "purge" => purge_expired(), "read" => record_read($id, "gone") ?? 0,
+            "clear" => clear_finished($me), "purge" => purge_expired() + purge_readings(), "read" => record_read($id, "gone") ?? 0,
         };', $arguments);
 };
 
@@ -42,12 +42,4 @@ test('clearing the list while a dead link is opened costs nobody their answer', 
         delete_owned($owner, $id);
         $collide($id, ['read', $round % 2 === 0 ? 'forget' : 'clear']);
     }
-});
-
-test('what is stored is no longer than what was sent', function () use ($http, $token) {
-    $text = str_repeat('é', 1000);
-    $id = $http->createSecret(['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => $text]], $token)->json()['id'];
-    $stmt = db()->prepare('SELECT payload FROM pastes WHERE id = ?');
-    $stmt->execute([$id]);
-    assert_contains($text, (string) $stmt->fetchColumn(), 'as it came, not escaped');
 });

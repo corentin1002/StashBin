@@ -68,3 +68,26 @@ test('a page names its script and styles by an address that follows them', funct
         assert_eq('?v=' . dechex(filemtime(ROOT . "/public/$file")), $version, $file);
     }
 });
+
+group('Access log — browser_name()');
+
+test('a browser is named as people know it', function () {
+    $chrome = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+    foreach ([
+        'Chrome, Linux' => "Mozilla/5.0 (X11; Linux x86_64) $chrome",
+        'Edge, Windows' => "Mozilla/5.0 (Windows NT 10.0; Win64; x64) $chrome Edg/140.0.0.0",
+        'Firefox, Windows' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:142.0) Gecko/20100101 Firefox/142.0',
+        'Safari, macOS' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15',
+        'Safari, iPhone' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1',
+        'Chrome, iPhone' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1',
+        'Samsung Internet, Android' => 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36',
+    ] as $name => $agent) {
+        assert_eq($name, browser_name($agent), $agent);
+    }
+});
+
+test('a program keeps its own words, above all when it passes for a browser', function () {
+    foreach ([null, '', 'curl/8.21.0', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/537.36 (KHTML, like Gecko; compatible; Slackbot 1.0) Chrome/100.0 Safari/537.36', 'Chrome/140.0'] as $agent) {
+        assert_eq(null, browser_name($agent), var_export($agent, true));
+    }
+});

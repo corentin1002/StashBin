@@ -28,8 +28,9 @@ jobs:
           - { name: MySQL, args: "--db mysql --no-browser" }
           - { name: PostgreSQL, args: "--db postgresql" }
           - { name: nginx, args: "--server nginx --no-browser" }
-          - { name: PHP 8.1, args: "--version 8.1 --no-browser" }
+          # Those without a version run on 8.4.
           - { name: PHP 8.3, args: "--version 8.3 --no-browser" }
+          - { name: PHP 8.5, args: "--version 8.5 --no-browser" }
           - { name: PHP 8.6, args: "--version 8.6 --no-browser" }
           - { name: Firefox, args: "--browser firefox" }
           - { name: WebKit, args: "--browser webkit" }

@@ -64,9 +64,9 @@ await test('unfolding an entry folds the previous one back', async () => {
   await page.goto(`${BASE}/secrets.php`);
   const [first, second] = [0, 1].map((n) => page.locator('article.secret').nth(n));
   assertTrue(!(await first.locator('button').isVisible()), 'deleting takes unfolding the entry first');
-  await first.locator('summary').click();
+  await first.locator('.row > summary').click();
   assertTrue(await first.locator('button').isVisible(), 'then it is offered');
-  await second.locator('summary').click();
+  await second.locator('.row > summary').click();
   assertTrue(!(await first.locator('button').isVisible()), 'one entry open at a time');
 });
 
@@ -77,7 +77,7 @@ await test('a secret just created heads the list, never read', async () => {
   await page.goto(`${BASE}/secrets.php`);
   const first = page.locator('article.secret').first();
   assertEq(id, (await first.locator('.ident').textContent()).trim(), 'newest first, named by its identifier');
-  assertTrue((await first.locator('.badge.state').textContent()).includes('Jamais consulté'), 'never read yet');
+  assertTrue((await first.locator('.badge.state').textContent()).includes('Jamais ouvert'), 'never read yet');
 });
 
 await test('a password-guarded secret says so in the list, like a single-use one', async () => {
@@ -96,7 +96,7 @@ await test('reading the secret turns the entry into "read once"', async () => {
 
   await page.goto(`${BASE}/secrets.php`);
   const entry = page.locator('article.secret').filter({ hasText: idOf(share) }).first();
-  assertTrue((await entry.locator('.badge.state').textContent()).includes('Consulté une fois'), 'one read counted');
+  assertTrue((await entry.locator('.badge.state').textContent()).includes('Ouvert une fois'), 'one read counted');
 });
 
 await test('the access log names the browser that came for the secret', async () => {
@@ -105,7 +105,7 @@ await test('the access log names the browser that came for the secret', async ()
 
   await page.goto(`${BASE}/secrets.php`);
   const entry = page.locator('article.secret').filter({ hasText: idOf(share) }).first();
-  await entry.locator('summary').click();
+  await entry.locator('.row > summary').click();
   const log = await entry.locator('table').textContent();
   assertTrue(log.includes('Secret remis'), 'the access is listed');
   assertTrue(log.includes({ chromium: 'Chrome', firefox: 'Firefox', webkit: 'Safari' }[ENGINE]), `the browser is named (got: ${log})`);
@@ -117,7 +117,7 @@ await test('deleting from the list makes the link stop working', async () => {
 
   await page.goto(`${BASE}/secrets.php`);
   const target = page.locator('article.secret').filter({ hasText: id }).first();
-  await target.locator('summary').click();
+  await target.locator('.row > summary').click();
   await target.locator('button').click();
   await page.waitForSelector('#notice');
 
@@ -147,7 +147,7 @@ await test('the list says how many reads a secret has left', async () => {
   assertTrue((await badges()).includes('Encore 1 lecture'), 'then one');
   await readSecret(context, share, { confirmBurn: true });
   const last = await badges();
-  assertTrue(last.includes('Détruit après lecture') && !last.includes('Encore'), `then none (${last})`);
+  assertTrue(last.includes('Détruit après ouverture') && !last.includes('Encore'), `then none (${last})`);
 });
 
 await test('a burned secret is reported as destroyed, and the replay is logged', async () => {
@@ -167,8 +167,8 @@ await test('a burned secret is reported as destroyed, and the replay is logged',
 
   await page.goto(`${BASE}/secrets.php`);
   const entry = page.locator('article.secret').filter({ hasText: idOf(share) }).first();
-  assertTrue((await entry.locator('.badge.state').textContent()).includes('Détruit après lecture'), 'reported as burned');
-  await entry.locator('summary').click();
+  assertTrue((await entry.locator('.badge.state').textContent()).includes('Détruit après ouverture'), 'reported as burned');
+  await entry.locator('.row > summary').click();
   const log = await entry.locator('table').textContent();
   assertTrue(log.includes('Lien rejoué'), 'the replay is in the log');
 });
@@ -176,7 +176,7 @@ await test('a burned secret is reported as destroyed, and the replay is logged',
 await test('one button clears every finished entry at once', async () => {
   // Expired entries pile up on their own; removing them one at a time is what
   // this button exists to spare.
-  const live = idOf((await createSecret(page, { text: 'toujours valide', expire: 'never' })).share);
+  const live = idOf((await createSecret(page, { text: 'toujours valide', expire: '1m' })).share);
   const spent = [];
   for (const text of ['fini 1', 'fini 2']) {
     const { share } = await createSecret(page, { text, burn: true });
@@ -227,7 +227,7 @@ await test('an entry can be removed from the history once the secret is gone', a
 
   await page.goto(`${BASE}/secrets.php`);
   const target = page.locator('article.secret').filter({ hasText: id }).first();
-  await target.locator('summary').click();
+  await target.locator('.row > summary').click();
   await target.locator('button').click();
   await page.waitForSelector('#notice');
   assertEq(0, await page.locator('article.secret').filter({ hasText: id }).count(), 'entry gone from the list');

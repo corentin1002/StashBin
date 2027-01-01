@@ -1,6 +1,6 @@
 <?php
 // Talking to the company's OpenID Connect provider: Microsoft Entra ID, Google,
-// Okta, Keycloak… Nothing here knows about our accounts: see src/directory.php.
+// Okta, Keycloak… Nothing here knows about our accounts: see src/company.php.
 //
 // OpenID Connect Core 1.0, authorization code flow, with PKCE (RFC 7636).
 declare(strict_types=1);
@@ -28,6 +28,15 @@ function sso_settings(array $config): ?array
     ];
 }
 
+// Providers that answer for anybody in the world. Their own group or claim is then the
+// only thing that says who belongs to the company.
+const SHARED_ISSUERS = [
+    'https://accounts.google.com',
+    'https://gitlab.com',
+    // Personal Microsoft accounts.
+    'https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0',
+];
+
 // What keeps these settings from being used at all, or null.
 function sso_problem(array $settings): ?string
 {
@@ -37,7 +46,10 @@ function sso_problem(array $settings): ?string
     if (trim($settings['client_id']) === '' || trim($settings['client_secret']) === '') {
         return 'incomplete';
     }
-    return is_https_address($settings['issuer']) ? null : 'cleartext';
+    if (!is_https_address($settings['issuer'])) {
+        return 'cleartext';
+    }
+    return $settings['group'] === '' && in_array(strtolower(rtrim($settings['issuer'], '/')), SHARED_ISSUERS, true) ? 'anyone' : null;
 }
 
 function is_https_address(mixed $address): bool
@@ -58,7 +70,7 @@ function sso_request(array $settings, string $url, ?array $form = null, array $h
     curl_setopt_array($curl, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_FOLLOWLOCATION => false,
-        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_CONNECTTIMEOUT => 3,
         CURLOPT_TIMEOUT => 10,
         CURLOPT_SSL_VERIFYPEER => true,
         CURLOPT_SSL_VERIFYHOST => 2,
@@ -73,7 +85,7 @@ function sso_request(array $settings, string $url, ?array $form = null, array $h
     $body = curl_exec($curl);
     $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     if ($body === false) {
-        throw new DirectoryUnavailable('the provider cannot be reached: ' . curl_error($curl));
+        throw new DirectoryUnreachable('the provider cannot be reached: ' . curl_error($curl));
     }
     $answer = json_decode($body, true);
     if (!is_array($answer) || $status >= 500 || $status === 429) {
@@ -106,12 +118,26 @@ function sso_provider(array $settings): array
     return $provider;
 }
 
+// Whether we ask for what lets us ask again later, without the person being there.
+function sso_asks_offline(array $settings, array $provider): bool
+{
+    return $settings['offline']
+        && (in_array('offline_access', (array) ($provider['scopes_supported'] ?? []), true) || sso_is_google($settings));
+}
+
+// Google has its own way of being asked that, and only answers the first time somebody
+// agrees to it.
+function sso_is_google(array $settings): bool
+{
+    return strtolower((string) parse_url($settings['issuer'], PHP_URL_HOST)) === 'accounts.google.com';
+}
+
 // Where to send the visitor, for this attempt.
 function sso_address(array $settings, array $provider, array $attempt): string
 {
     $scope = $settings['scope'];
-    // What lets us ask again later, without the person being there.
-    if ($settings['offline'] && in_array('offline_access', (array) ($provider['scopes_supported'] ?? []), true)) {
+    $google = sso_is_google($settings);
+    if (!$google && sso_asks_offline($settings, $provider)) {
         $scope .= ' offline_access';
     }
     $address = $provider['authorization_endpoint'];
@@ -122,9 +148,20 @@ function sso_address(array $settings, array $provider, array $attempt): string
         'scope' => $scope,
         'state' => $attempt['state'],
         'nonce' => $attempt['nonce'],
-        'code_challenge' => base64_url(hash('sha256', $attempt['verifier'], true)),
+        'code_challenge' => to_base64url(hash('sha256', $attempt['verifier'], true)),
         'code_challenge_method' => 'S256',
-    ]);
+    ] + ($google && $settings['offline'] ? ['access_type' => 'offline'] : [])
+        + (($attempt['prompt'] ?? '') === '' ? [] : ['prompt' => $attempt['prompt']]));
+}
+
+// What has the provider ask who somebody is although it knows: turned away under one
+// account, they would otherwise be sent back at once under the same one. Every provider
+// has to understand "login"; the other one only lists the accounts.
+function sso_account_chooser(array $settings, array $provider): string
+{
+    $lists = in_array('select_account', (array) ($provider['prompt_values_supported'] ?? []), true)
+        || in_array(strtolower((string) parse_url($settings['issuer'], PHP_URL_HOST)), ['accounts.google.com', 'login.microsoftonline.com'], true);
+    return $lists ? 'select_account' : 'login';
 }
 
 // Exchanges a code, or a refresh token, for what the provider says of somebody.
@@ -143,13 +180,30 @@ function sso_tokens(array $settings, array $provider, array $grant): ?array
     if ($status === 200) {
         return $answer;
     }
-    // This one is about the person. The others are about us, such as a client
-    // secret that ran out, and would otherwise sign the whole company out.
-    // The last three want to see the person again, for a second factor maybe.
-    if (in_array($answer['error'] ?? '', ['invalid_grant', 'interaction_required', 'login_required', 'consent_required'], true)) {
+    // The first is about the person, and the others want to see them again, for a second
+    // factor maybe.
+    $error = $answer['error'] ?? '';
+    if (in_array($error, ['invalid_grant', 'interaction_required', 'login_required', 'consent_required'], true)) {
         return null;
     }
-    throw new DirectoryUnavailable('the provider refused the exchange: ' . json_encode([$answer['error'] ?? $status, $answer['error_description'] ?? '']));
+    $message = 'the provider refused the exchange: ' . json_encode([$answer['error'] ?? $status, $answer['error_description'] ?? '']);
+    // About us, such as a client secret that ran out. Taken for an answer, it would sign
+    // the whole company out.
+    throw in_array($error, ['invalid_client', 'unauthorized_client', 'invalid_scope', 'unsupported_grant_type'], true)
+        ? new DirectoryUnavailable($message)
+        : new RecordUnclear($message);
+}
+
+// Throws when the provider does not take us for who we are, as on the day a client secret
+// runs out. Asks for a renewal that cannot work: being refused for that reason, and not
+// for who is asking, means the secret is right.
+function sso_check_secret(array $settings, array $provider): void
+{
+    try {
+        sso_tokens($settings, $provider, ['grant_type' => 'refresh_token', 'refresh_token' => 'none']);
+    } catch (RecordUnclear) {
+        // It looked at the renewal.
+    }
 }
 
 // What an ID token says, or null when it is not for us, not for this attempt, or
@@ -165,6 +219,10 @@ function sso_claims(string $token, array $settings, ?string $nonce, int $now): ?
     if (!is_array($claims)) {
         return null;
     }
+    // Google's documentation allows it to leave the scheme out.
+    if (sso_is_google($settings) && field($claims, 'iss') === 'accounts.google.com') {
+        $claims['iss'] = 'https://accounts.google.com';
+    }
     $audience = (array) ($claims['aud'] ?? []);
     $leeway = 300;
     $valid = rtrim(field($claims, 'iss'), '/') === rtrim($settings['issuer'], '/')
@@ -178,7 +236,7 @@ function sso_claims(string $token, array $settings, ?string $nonce, int $now): ?
     return $valid ? $claims : null;
 }
 
-// The person these claims are about, in the shape src/directory.php expects.
+// The person these claims are about, in the shape src/company.php expects.
 //
 // Known by the provider's permanent identifier, never by a name or an address:
 // those change hands. The provider is part of it, since another one could give
@@ -192,13 +250,13 @@ function sso_person(array $claims, array $settings): array
         $name = $claims['email'] ?? '';
     }
     if (!is_string($name) || $name === '') {
-        throw new DirectoryUnavailable("the provider does not give \"{$settings['name']}\"");
+        throw new RecordUnclear("the provider does not give \"{$settings['name']}\"");
     }
     $groups = $claims[$settings['groups_claim']] ?? null;
     $wanted = $settings['group'] !== '' || $settings['admin_group'] !== '';
     // Entra ID stops listing the groups of whoever is in more than 200.
     if ($wanted && $groups === null && isset($claims['_claim_names'][$settings['groups_claim']])) {
-        throw new DirectoryUnavailable('somebody is in too many groups for the provider to list them: see docs/ADMINISTRATION.md');
+        throw new RecordUnclear('somebody is in too many groups for the provider to list them: see docs/ADMINISTRATION.md');
     }
     $groups = array_map(static fn (mixed $group): string => is_string($group) ? $group : '', (array) $groups);
     return [
@@ -211,9 +269,4 @@ function sso_person(array $claims, array $settings): array
         // Belonging to no group and no longer being told about groups look alike.
         'certain' => $settings['group'] === '' || $groups !== [],
     ];
-}
-
-function base64_url(string $bytes): string
-{
-    return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
 }

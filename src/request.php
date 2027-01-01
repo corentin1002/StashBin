@@ -39,6 +39,20 @@ function sent_json(): bool
     return strtolower(trim(explode(';', (string) ($_SERVER['CONTENT_TYPE'] ?? ''))[0])) === 'application/json';
 }
 
+// Whether a page of another site had the browser send this form. Browsers say so
+// themselves, the older ones only by naming that site.
+function posted_from_elsewhere(): bool
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        return false;
+    }
+    if (isset($_SERVER['HTTP_SEC_FETCH_SITE'])) {
+        return in_array($_SERVER['HTTP_SEC_FETCH_SITE'], ['cross-site', 'same-site'], true);
+    }
+    $from = parse_url((string) ($_SERVER['HTTP_ORIGIN'] ?? ''), PHP_URL_HOST);
+    return is_string($from) && strcasecmp($from, (string) parse_url('//' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)) !== 0;
+}
+
 // Whether a proxy in front of us may be believed. Off by default: X-Forwarded-*
 // is written by whoever sends the request, so believing it unconditionally lets
 // any reader dictate both what the log says about them and whether their
@@ -98,28 +112,64 @@ function is_loopback(string $host): bool
     return preg_match('/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/D', $host) === 1;
 }
 
-// Sends plain HTTP to HTTPS, once this instance has been seen to answer there:
-// before that, the redirect could lead nowhere, and the administration page,
-// which says what is wrong, would be out of reach.
-function require_https(): void
+// Named after the session's, which the browser only sends back over HTTPS.
+function https_cookie(): string
 {
-    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
-    // Without a proxy being trusted, its word is still enough not to redirect:
-    // the visitor is on HTTPS already, and would go round in circles.
+    return config()['session_name'] . '_https';
+}
+
+// Whether the browser shows that it is on HTTPS, whatever reached us: it keeps
+// that cookie, and sends it, nowhere else. A proxy that says nothing of HTTPS
+// makes the two disagree.
+function browser_on_https(): bool
+{
+    return field($_COOKIE, https_cookie()) !== '';
+}
+
+// Remembers that this instance answers over HTTPS, or that its proxy does not say
+// so. Only for an administrator's own request: behind a proxy that passes the
+// header on, anybody can write it, and every visitor would pay for one of them.
+function note_https(): void
+{
     $https = request_is_https();
-    if (!$https && (is_loopback($host) || pick_https(null, $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null, true))) {
+    if (!$https && !browser_on_https()) {
         return;
     }
     try {
         $seen = last_milestone('https') !== null;
         if ($https && !$seen) {
             milestone('https');
+        } elseif (!$https && $seen) {
+            db()->exec("DELETE FROM milestones WHERE name = 'https'");
+        }
+    } catch (PDOException $e) {
+        error_log('StashBin: HTTPS was not noted: ' . $e->getMessage());
+    }
+}
+
+// Sends plain HTTP to HTTPS, once this instance has been seen to answer there:
+// before that, the redirect could lead nowhere, and the administration page,
+// which says what is wrong, would be out of reach.
+function require_https(): void
+{
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+    // Nobody administers an open instance. The web server's own word will do
+    // there: no visitor can write it.
+    if (!auth_enabled() && pick_https($_SERVER['HTTPS'] ?? null, null, false)) {
+        note_https();
+    }
+    // Without a proxy being trusted, its word is still enough not to redirect:
+    // the visitor is on HTTPS already, and would go round in circles.
+    if (request_is_https() || is_loopback($host) || browser_on_https()
+        || pick_https(null, $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null, true)) {
+        return;
+    }
+    try {
+        if (last_milestone('https') === null) {
+            return;
         }
     } catch (PDOException) {
         // Whatever needs the database will say so better than this would.
-        return;
-    }
-    if ($https || !$seen) {
         return;
     }
     // A program is told rather than redirected: its password has just travelled
@@ -127,8 +177,27 @@ function require_https(): void
     if (basename((string) $_SERVER['SCRIPT_NAME']) === 'api.php') {
         json_error(403, 'https_required');
     }
-    header('Location: https://' . preg_replace('/:\d+$/', '', $host) . $_SERVER['REQUEST_URI'], true, 302);
+    // Dropped by a browser that really is on plain HTTP. One that comes back with
+    // it was on HTTPS all along, and is not sent round again.
+    setcookie(https_cookie(), '1', ['secure' => true] + cookie_options());
+    $query = (string) ($_SERVER['QUERY_STRING'] ?? '');
+    header('Location: ' . (is_string(public_url(config()))
+        ? base_url() . basename((string) $_SERVER['SCRIPT_NAME']) . ($query === '' ? '' : "?$query")
+        : 'https://' . preg_replace('/:\d+$/', '', $host) . $_SERVER['REQUEST_URI']), true, 302);
     exit;
+}
+
+// The "public_url" setting with its final slash, null when it is empty, or false
+// when no link could start with it: over plain HTTP it could not be read.
+function public_url(array $config): string|false|null
+{
+    $url = trim((string) ($config['public_url'] ?? ''));
+    if ($url === '') {
+        return null;
+    }
+    $sound = preg_match('#^(https?)://([\w.-]+|\[[\da-f:.]+\])(:\d+)?(/[\w.~%/-]*)?$#Di', $url, $m) === 1
+        && (strtolower($m[1]) === 'https' || is_loopback($m[2]));
+    return $sound ? rtrim($url, '/') . '/' : false;
 }
 
 // The address of this directory as the visitor uses it, with its final slash.
@@ -136,6 +205,10 @@ function require_https(): void
 // could not be read, and would expose the key.
 function base_url(): string
 {
+    $set = public_url(config());
+    if (is_string($set)) {
+        return $set;
+    }
     $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
     return (request_is_https() || !is_loopback($host) ? 'https' : 'http') . '://' . $host
         . rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/')), '/') . '/';
@@ -174,6 +247,6 @@ function ini_bytes(string $value): int
 function max_size(): int
 {
     $post = ini_bytes((string) ini_get('post_max_size'));
-    $set = ini_bytes((string) config()['max_size']);
+    $set = config()['max_size'];
     return $post > 0 ? min($set, $post) : $set;
 }

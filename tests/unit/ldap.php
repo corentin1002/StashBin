@@ -19,6 +19,12 @@ test('each kind of directory comes with its own names, which can be replaced', f
     assert_eq('ipaUniqueID', $completed(['type' => 'ldap', 'id' => 'ipaUniqueID'])['id'], 'replaced');
 });
 
+test('a failure counts for as many pauses of the directory as there are failures allowed', function () use ($completed) {
+    assert_eq(4 * 30 * 60 + 60, ldap_failure_window($completed([])), 'two hours unless told otherwise');
+    assert_eq(6 * 15 * 60 + 60, ldap_failure_window($completed(['max_failures' => 6, 'lockout_reset' => 15])), 'both settings count');
+    assert_eq(120, ldap_failure_window($completed(['max_failures' => 0, 'lockout_reset' => -5])), 'never nothing at all');
+});
+
 test('a connection in the clear, or half described, is refused', function () use ($completed) {
     $problem = static fn (array $given): ?string => ldap_problem($completed($given));
     assert_eq(null, $problem([]), 'ldaps://');

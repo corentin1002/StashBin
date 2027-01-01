@@ -11,8 +11,10 @@
 //   STASHBIN_LOCALE  fallback language
 //   STASHBIN_MAX_SIZE      size limit, spelled as in "max_size" below
 //   STASHBIN_TRUST_PROXY   same spelling as STASHBIN_AUTH
+//   STASHBIN_PUBLIC_URL    the setting of the same name below
 //   STASHBIN_MAIL_FROM     sender of the invitations
-//   STASHBIN_SERVER_ENCRYPTION   "1", "true", "on" or "yes" allow it
+//   STASHBIN_API, STASHBIN_SERVER_ENCRYPTION
+//                    "1", "true", "on" or "yes" allow it
 //   STASHBIN_MAX_LIFETIME, STASHBIN_MAX_READS
 //                    the settings of the same names below
 //
@@ -21,11 +23,11 @@
 //                    variable; naming any of them settles its shape
 //
 //   STASHBIN_LDAP_URI, _TYPE, _STARTTLS, _CA, _BASE, _BIND_DN, _BIND_PASS,
-//   _GROUP, _ADMIN_GROUP
+//   _GROUP, _ADMIN_GROUP, _FILTER, _MAX_FAILURES, _LOCKOUT_RESET, _RECHECK, _GRACE
 //                    the "ldap" setting below, in the same way
 //
 //   STASHBIN_SSO_ISSUER, _CLIENT_ID, _CLIENT_SECRET, _LABEL, _GROUP,
-//   _ADMIN_GROUP, _GROUPS_CLAIM, _NAME, _CA
+//   _ADMIN_GROUP, _GROUPS_CLAIM, _NAME, _CA, _SCOPE, _OFFLINE, _RECHECK, _GRACE
 //                    the "sso" setting below, in the same way
 //
 // The variable wins over the file when it is set and non-empty. Absent, it
@@ -89,9 +91,12 @@ return [
     // Without "group", everybody in the directory may create secrets. Without
     // "admin_group", administrators are named from the users page.
     //
-    // 'max_failures' (4) is how many wrong passwords one person may send during
-    // login_window. Keep it below what locks an account in the directory:
-    // a stranger could otherwise lock people out of their own computers.
+    // 'max_failures' (4) is how many wrong passwords one person may send before
+    // StashBin stops asking, and 'lockout_reset' (30) the minutes without a failure
+    // after which the directory forgets those it counted. Keep the first below
+    // what locks an account there, and the second no shorter than what is set
+    // there ("Reset account lockout counter after"): a stranger could otherwise
+    // lock people out of their own computers. The wait is the product of the two.
     //
     // Keep an administrator created here: they get in when the directory is down.
     // "php bin/directory.php" tells whether all this works.
@@ -117,12 +122,18 @@ return [
     //
     // "group" and "admin_group" are what the provider puts in its "groups"
     // claim: with Entra ID the object ID of a group, not its name. Google has no
-    // groups and lets every Google account in: see the README.
+    // groups and answers for every Google account in the world, so "group" is required:
+    // 'groups_claim' => 'hd', 'group' => 'example.com', with your Workspace domain.
     //
     // 'recheck' and 'grace' mean what they do above. To ask again without the
     // person being there, StashBin requests "offline access"; add
     // 'offline' => false if the provider does not allow it.
     'sso' => null,
+
+    // Whether programs may create secrets, with a token or with the username and
+    // password of an account. Closed, those already given a token are refused too.
+    // The site is not concerned. Only the literal true opens it.
+    'api' => false,
 
     // Whether a program calling the API may send a secret in the clear, for the
     // server to encrypt. It makes for a plain curl command, at a price: the
@@ -152,9 +163,15 @@ return [
     // marked Secure, and every access is logged as coming from the proxy.
     //
     // Only the last address in X-Forwarded-For is read: it is the one your
-    // proxy added itself. Behind two proxies in a row, have the outer one's
-    // answer carried over by the inner one (nginx: the realip module).
+    // proxy added itself. DEPLOYMENT.md shows what the proxy has to send, and
+    // what changes with two of them in a row.
     'trust_proxy' => false,
+
+    // The address visitors use, such as 'https://example.org/stash/'. Empty: read
+    // off each request. Only needed when that gives a wrong one, behind a proxy
+    // that adds a folder, or does not pass the name on: the links the server
+    // writes itself, for a program or single sign-on, would lead nowhere.
+    'public_url' => '',
 
     // How many accesses are recorded per secret. Anyone holding a link can
     // cause a row to be written, so the log is bounded: past this many, the
@@ -166,13 +183,14 @@ return [
     // keeps them for as long as the entry stays in its creator's list.
     'access_log_days' => 90,
 
-    // Failed sign-ins tolerated from one address, and against one account
-    // whatever the address, before the next ones are turned away unread — and
-    // for how long a failure counts, in seconds. The second allowance is the
-    // larger one because a stranger can use it up. Behind a proxy, set
-    // trust_proxy: without it every visitor shares the proxy's address, and
-    // one of them failing locks all of them out.
+    // Failed sign-ins tolerated before the next ones are turned away unread: on one
+    // account from one address, from one address whatever the account, and on one
+    // account whatever the address — and for how long a failure counts, in seconds.
+    // An office often shares a single address: raise the second for a large one.
+    // Behind a proxy, set trust_proxy: without it every visitor shares the proxy's
+    // address, and a few of them failing lock all of them out.
     'login_max_failures' => 10,
+    'login_max_failures_address' => 50,
     'login_max_failures_account' => 50,
     'login_window' => 900,
 
@@ -190,15 +208,21 @@ return [
     // Entries shown at a time in a creator's inventory.
     'secrets_per_page' => 50,
 
-    // Lifetimes on offer (key => seconds, null = unlimited).
+    // Lifetimes on offer (key => seconds). To offer one without an end, add
+    // 'never' => null: such a secret stays readable until somebody deletes it, and
+    // outlives the account of whoever created it.
     'expirations' => [
         '1h'    => 3600,
         '1d'    => 86400,
         '1w'    => 604800,
         '1m'    => 2592000,
-        'never' => null,
     ],
     'default_expiration' => '1w',
+
+    // How many times a secret can be read, as the form offers it to start with: 1 for
+    // a single time, null for no limit. Whoever creates the secret can change it. A
+    // program says what it wants: without "burn" or "max_reads", there is no limit.
+    'default_reads' => 1,
 
     // Rules every new secret has to follow, whether it is created from the site
     // or by a program. The form only offers what they allow, and the server

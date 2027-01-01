@@ -74,6 +74,7 @@ return [
             $pdo->exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'local'");
             $pdo->exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS external_id TEXT');
             $pdo->exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BIGINT');
+            $pdo->exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS left_at BIGINT');
             $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS users_by_person ON users (source, external_id)');
             // "seq" is the insertion order, for two secrets created in the same
             // second: see mysql.php.
@@ -95,10 +96,14 @@ return [
                 pwd SMALLINT NOT NULL DEFAULT 0
             )');
             $pdo->exec('ALTER TABLE pastes ADD COLUMN IF NOT EXISTS reads_left SMALLINT');
+            $pdo->exec('ALTER TABLE pastes ADD COLUMN IF NOT EXISTS link_hash TEXT');
+            $pdo->exec('ALTER TABLE pastes ADD COLUMN IF NOT EXISTS reading_hash TEXT');
+            $pdo->exec('ALTER TABLE pastes ADD COLUMN IF NOT EXISTS reading_until BIGINT');
             $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_owner ON pastes (owner_id, created, seq)');
             // What purge_expired() looks for, on every creation: see sqlite.php.
             $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_expiry ON pastes (gone, expires)');
             $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_orphans ON pastes (owner_id, expires)');
+            $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_being_read ON pastes (reading_until)');
 
             // One row per access to a secret's payload. Deleting the secret for
             // good takes its log with it.
@@ -168,4 +173,7 @@ return [
 
     'size' => static fn (PDO $pdo): ?int
         => (int) $pdo->query('SELECT pg_database_size(current_database())')->fetchColumn(),
+
+    // Only its own server can tell.
+    'room' => static fn (PDO $pdo): ?array => null,
 ];

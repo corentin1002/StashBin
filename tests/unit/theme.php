@@ -5,8 +5,8 @@ declare(strict_types=1);
 group('Theme — light, dark, or as the system says');
 
 test('each theme shows its own colours, and the automatic one leaves it to the system', function () {
-    assert_contains('media="(prefers-color-scheme: dark)"', scheme_media('dark', 'auto'), 'the system decides');
-    assert_contains('media="all"', scheme_media('dark', 'dark'), 'dark, always');
+    assert_contains('media="screen and (prefers-color-scheme: dark)"', scheme_media('dark', 'auto'), 'the system decides');
+    assert_contains('media="screen"', scheme_media('dark', 'dark'), 'dark, always');
     assert_contains('media="not all"', scheme_media('dark', 'light'), 'dark, never');
     assert_contains('media="not all"', scheme_media('light', 'dark'), 'and the other way round');
 });

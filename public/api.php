@@ -7,6 +7,18 @@ language_headers();
 
 $method = $_SERVER['REQUEST_METHOD'];
 
+// --- Read (public) ----------------------------------------------------------
+// The page has shown the secret, and no longer needs it kept. Only whoever holds the
+// token of that reading can say so.
+if ($method === 'POST' && isset($_GET['done'])) {
+    $id = field($_GET, 'id');
+    $paste = valid_paste_id($id) ? find_paste($id) : null;
+    if ($paste !== null && resumes_reading($paste, reading_token())) {
+        finish_reading($id);
+    }
+    json_out(200, []);
+}
+
 // --- Reading (public) -------------------------------------------------------
 if ($method === 'GET') {
     $id = field($_GET, 'id');
@@ -33,11 +45,27 @@ if ($method === 'GET') {
     // An expired secret is laid to rest on the spot rather than waiting for the
     // next creation to sweep the table.
     if ($paste['expires'] !== null && $paste['expires'] < time() && $paste['gone'] === null) {
-        entomb($id, 'expired');
-        $paste['gone'] = time();
+        if (clock_trusted(time())) {
+            entomb($id, 'expired');
+        }
+        $paste = ['gone' => time(), 'payload' => ''] + $paste;
+    }
+
+    // Not another reading: the same one, whose answer never arrived.
+    $again = static fn (array $paste): array => [
+        'burn' => $paste['gone'] !== null,
+    ] + ($paste['reads_left'] === null ? [] : ['left' => $paste['gone'] !== null ? 0 : $paste['reads_left']]);
+    $reading = reading_token();
+    if (resumes_reading($paste, $reading)) {
+        json_out(200, (isset($_GET['meta'])
+            ? ['pwd' => (bool) $paste['pwd'], 'resumed' => true]
+            : ['payload' => json_decode($paste['payload'], true)]) + $again($paste));
     }
 
     if ($paste['gone'] !== null) {
+        if ($paste['reading_hash'] !== null && $paste['reading_until'] < time()) {
+            finish_reading($id);
+        }
         // A read attempt on a spent secret is worth recording: that is how a
         // creator learns their link was replayed after the fact. The metadata
         // probe counts here, and only here: view.php sends it before anything
@@ -45,6 +73,13 @@ if ($method === 'GET') {
         // the payload.
         record_read($id, 'gone');
         json_error(404, 'not_found');
+    }
+
+    // A key damaged on its way, or an identifier found without its key, neither reads
+    // a secret nor uses it up.
+    $holds = opens_link($paste, $_SERVER['HTTP_X_LINK_PROOF'] ?? '');
+    if ($holds === false) {
+        json_error(403, 'wrong_link');
     }
 
     // Metadata probe: lets a confirmation be shown before a read-once paste is
@@ -57,12 +92,12 @@ if ($method === 'GET') {
             + ($limited ? ['left' => $paste['reads_left']] : []));
     }
 
-    // A page kept from before an update cannot read what newer ones write. It is
-    // told so while the secret is still there: serving it would destroy a
+    // A page kept from before an update cannot read what newer ones write, or does
+    // not prove it holds the link. It is told so while the secret is still there: serving it would destroy a
     // single-use one that nobody has read.
     $payload = json_decode($paste['payload'], true);
     $format = $payload['v'] ?? 1;
-    if ($format > 1 && (int) field($_GET, 'v') < $format) {
+    if ($holds === null || ($format > 1 && (int) field($_GET, 'v') < $format)) {
         json_error(409, 'outdated_page');
     }
 
@@ -71,8 +106,13 @@ if ($method === 'GET') {
     // hand it on. Whoever loses the race is told what a late arrival is told.
     $left = null;
     if ($paste['burn'] || $limited) {
-        $left = $limited ? claim_read($id) : (claim_burned($id) ? 0 : null);
+        $left = $limited ? claim_read($id, $reading) : (claim_burned($id, $reading) ? 0 : null);
         if ($left === null) {
+            // Lost to this very reader, perhaps: a browser may send a request twice.
+            $paste = find_paste($id);
+            if ($paste !== null && resumes_reading($paste, $reading)) {
+                json_out(200, ['payload' => $payload] + $again($paste));
+            }
             record_read($id, 'gone');
             json_error(404, 'not_found');
         }
@@ -87,54 +127,7 @@ if ($method === 'GET') {
 
 // --- Creation (authenticated, unless configured otherwise) ------------------
 if ($method === 'POST') {
-    // Our own pages always send this header. Without it the caller is a program,
-    // which has neither session nor cookie: it names its account, or
-    // shows a token, with each request. The order matters behind a web server with a Basic password of
-    // its own, which the browser adds to everything it sends.
-    $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
-    $bearer = $csrf === null ? bearer_token() : null;
-    $credentials = $csrf === null ? basic_credentials() : null;
-    $program = $bearer !== null || $credentials !== null;
-    if ($bearer !== null) {
-        if (!sent_json()) {
-            json_error(415, 'json_expected');
-        }
-        $user = auth_enabled() ? token_owner($bearer) : null;
-        if ($user === null && auth_enabled()) {
-            header('WWW-Authenticate: Bearer realm="StashBin", error="invalid_token"');
-            json_error(401, 'bad_token');
-        }
-    } elseif ($credentials !== null) {
-        if (!sent_json()) {
-            json_error(415, 'json_expected');
-        }
-        try {
-            $user = auth_enabled() ? sign_in(...$credentials) : null;
-        } catch (DirectoryUnavailable $e) {
-            error_log('StashBin: directory: ' . $e->getMessage());
-            json_error(503, 'directory_down');
-        }
-        if ($user === false) {
-            json_error(429, 'throttled');
-        }
-        if ($user === null && auth_enabled()) {
-            basic_challenge();
-            json_error(401, 'bad_credentials');
-        }
-    } else {
-        if (!is_authorized()) {
-            if ($csrf === null) {
-                basic_challenge();
-            }
-            json_error(401, 'unauthorized');
-        }
-        // The CSRF check does not depend on authentication: it stops another
-        // site from having a visitor's browser create secrets.
-        if (!check_csrf((string) $csrf)) {
-            json_error(403, 'bad_csrf');
-        }
-        $user = current_user();
-    }
+    [$program, $user] = creation_caller();
 
     // The announced length too: past post_max_size, PHP hands over an empty body.
     $max = max_size();
@@ -146,116 +139,26 @@ if ($method === 'POST') {
     if (!is_array($body)) {
         json_error(400, 'bad_request', message: 'bad_json');
     }
-    // Refused rather than ignored: with "max_read" for "max_reads", the secret
-    // would be created without the limit, and nobody told.
-    $unknown = unknown_field($body);
-    if ($unknown !== null) {
-        json_error(400, 'unknown_field', ['field' => $unknown, 'fields' => implode(', ', CREATION_FIELDS)]);
-    }
-
-    $key = $body['idempotency_key'] ?? null;
-    if ($key !== null && !valid_idempotency_key($key)) {
-        json_error(400, 'bad_request', ['field' => 'idempotency_key'], 'bad_field');
-    }
-
-    // A program may leave the encryption to us, where that is allowed. The key
-    // is then handed back in the link, and forgotten with the text.
-    $urlKey = null;
-    if ($program && isset($body['secret'])) {
-        if (!server_encryption(config())) {
-            json_error(403, 'encryption_disabled');
-        }
-        if (strlen($raw) > CLEAR_REQUEST_MAX) {
-            json_error(413, 'too_large');
-        }
-        $password = $body['password'] ?? '';
-        foreach (['secret' => is_string($body['secret']) && $body['secret'] !== '', 'password' => is_string($password), 'payload' => !isset($body['payload'])] as $field => $valid) {
-            if (!$valid) {
-                json_error(400, 'bad_request', ['field' => $field], 'bad_field');
-            }
-        }
-        // Encrypted anew each time, under a key we forget: the link of the first
-        // attempt could not be given again.
-        if ($key !== null) {
-            json_error(400, 'bad_request', message: 'key_with_secret');
-        }
-        [$body['payload'], $urlKey] = encrypt_secret($body['secret'], $password);
-    } elseif (isset($body['password'])) {
-        // Whoever sends it believes the reader will be asked for it.
-        json_error(400, 'bad_request', message: 'password_alone');
-    }
-    if (!isset($body['payload']) || !is_array($body['payload'])) {
-        json_error(400, 'bad_request', message: 'nothing_to_store');
-    }
-
-    // The payload is opaque to us; we only check that it has the expected shape.
-    $payload = $body['payload'];
-    foreach (['v', 'iv', 'salt', 'iter', 'pwd', 'ct'] as $field) {
-        if (!array_key_exists($field, $payload)) {
-            json_error(400, 'incomplete_payload');
-        }
-    }
-    if (!valid_payload($payload)) {
-        json_error(400, 'bad_payload');
-    }
-    // A field we do not know may still hold what JSON cannot write back — 1e999
-    // is read as infinity. Stored regardless, it left an empty payload behind a
-    // 201: a secret lost the moment it was created.
     try {
-        $stored = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
-    } catch (JsonException) {
-        json_error(400, 'bad_payload');
-    }
-
-    // Neither guess is safe: "false" would destroy the secret, 1 would keep it.
-    $burn = $body['burn'] ?? false;
-    if (!is_bool($burn)) {
-        json_error(400, 'bad_request', ['field' => 'burn'], 'bad_field');
-    }
-    $reads = read_limit($burn, $body['max_reads'] ?? null);
-    if ($reads === false) {
-        json_error(400, 'bad_reads');
-    }
-
-    // "custom" is not one of the configured lifetimes: it carries an instant of
-    // the creator's own choosing, sent as a Unix timestamp.
-    $rules = creation_rules(config());
-    $expirations = config()['expirations'];
-    $expireKey = $body['expire'] ?? $rules['default'];
-    if ($expireKey !== 'custom' && isset($body['expires_at'])) {
-        json_error(400, 'bad_expiry');
-    }
-    if ($expireKey === 'custom') {
-        $expires = custom_expiry($body['expires_at'] ?? null, time());
-        if ($expires === null) {
-            json_error(400, 'bad_expiry');
-        }
-    } elseif (!is_string($expireKey) || !array_key_exists($expireKey, $expirations)) {
-        json_error(400, 'unknown_expiration', ['choices' => implode(', ', [...array_keys($rules['lifetimes']), 'custom'])]);
-    } else {
-        $expires = $expirations[$expireKey] === null ? null : time() + $expirations[$expireKey];
-    }
-
-    $broken = broken_rule($rules, $reads, $expires, time());
-    if ($broken !== null) {
-        json_error(403, 'against_rules', $broken[1], $broken[0]);
+        [$asked, $urlKey] = asked_secret($body, strlen($raw), $program);
+    } catch (Refusal $no) {
+        json_error($no->status, $no->name, $no->vars, $no->say);
     }
 
     run_purge('web');
 
+    if (!enough_room(storage_room(), max_size())) {
+        error_log('StashBin: no secret can be created, for want of room on the disk of the database.');
+        json_error(507, 'storage_full');
+    }
+
     // What it returns is what was understood, so that a program can check it is
     // what it meant.
-    $created = create_once(
-        $key,
-        $stored,
-        reads: $reads,
-        password: (bool) $payload['pwd'],
-        expires: $expires,
-        // Recorded so that the creator's list can exist at all. It is the only
-        // thing the server learns about a secret beyond its lifetime: nothing
-        // describes the content, not even a label.
-        owner: $user === null ? null : (int) $user['id'],
-    );
+    //
+    // The owner is recorded so that the creator's list can exist at all. It is the
+    // only thing the server learns about a secret beyond its lifetime: nothing
+    // describes the content, not even a label.
+    $created = create_once(...$asked, owner: $user === null ? null : (int) $user['id']);
     if ($created === null) {
         json_error(409, 'key_reused');
     }

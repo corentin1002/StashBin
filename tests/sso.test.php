@@ -138,6 +138,47 @@ test('an answer only works once, in the browser that asked for it', function () 
     assert_eq(false, $is_in($browser), 'not twice');
 });
 
+test('whoever clicked twice comes back from either tab', function () use ($base, $at_provider, $path, $is_in, $message) {
+    $browser = new Http($base);
+    $tabs = array_map(static fn (): string => (string) $browser->get('/sso.php')->header('Location'), range(1, 2));
+    $first = $browser->get($path($at_provider($tabs[0], 'alice', 'Alice-pass-1')));
+    assert_eq('index.php', $first->header('Location'), 'the first one works although there was a second');
+    assert_true($is_in($browser), 'signed in');
+    $second = $browser->get($path($at_provider($tabs[1], 'alice', 'Alice-pass-1')));
+    assert_eq(['index.php', true], [$second->header('Location'), $is_in($browser)], 'the second one finds the door open');
+});
+
+test('whoever was turned away can choose another account', function () use ($sign_in, $base) {
+    $asked = static function (Http $browser): ?string {
+        parse_str((string) parse_url((string) $browser->get('/sso.php')->header('Location'), PHP_URL_QUERY), $asked);
+        return $asked['prompt'] ?? null;
+    };
+    [, $carol] = $sign_in('carol');
+    assert_eq(['login', null], [$asked($carol), $asked($carol)], 'the provider is told to ask who they are, once');
+    assert_eq(null, $asked(new Http($base)), 'and not for somebody who was not');
+});
+
+test('somebody can stay signed in, if they ask to', function () use ($base, $at_provider, $path, $is_in, $row, $age, $change) {
+    $enter = static function (string $link) use ($base, $at_provider, $path): Http {
+        $browser = new Http($base);
+        assert_matches('/id="sso(-remember)?" href="' . preg_quote($link) . '"/', html_entity_decode($browser->get('/login.php')->body), 'offered');
+        $browser->get($path($at_provider((string) $browser->get("/$link")->header('Location'), 'alice', 'Alice-pass-1')));
+        return $browser;
+    };
+    $kept = static fn (): int => (int) db()->query('SELECT COUNT(*) FROM remembered_logins WHERE user_id = ' . (int) $row('alice')['id'])->fetchColumn();
+    $before = $kept();
+    $enter('sso.php');
+    assert_eq($before, $kept(), 'not by default');
+    $browser = $enter('sso.php?remember=1');
+    assert_eq($before + 1, $kept(), 'asked for');
+    $later = $browser->withoutSession();
+    assert_true($is_in($later), 'without its session');
+    $change('alice', ['enabled' => false]);
+    $age('alice', 1000);
+    assert_eq([false, false], [$is_in($later), $is_in($browser->withoutSession())], 'but not once the company says no');
+    $change('alice', ['enabled' => true]);
+});
+
 test('a code taken from somebody else is worth nothing with our own attempt', function () use ($base, $at_provider, $path, $is_in) {
     $theirs = new Http($base);
     parse_str((string) parse_url($at_provider((string) $theirs->get('/sso.php')->header('Location'), 'bob', 'Bob-pass-1'), PHP_URL_QUERY), $stolen);
@@ -155,15 +196,57 @@ test('whatever comes back in the address is refused politely', function () use (
     }
     foreach ([
         [['error' => 'access_denied'], 'Connexion annulée'],
-        [['error' => 'server_error'], 'vous n’avez pas accès'],
-        [['code' => 'made-up'], 'vous n’avez pas accès'],
-        [['code' => 'x', 'iss' => 'https://elsewhere'], 'vous n’avez pas accès'],
+        [['error' => 'server_error'], 'Keycloak ne répond pas, ou refuse'],
+        [['error' => 'temporarily_unavailable', 'error_description' => "x\xff"], 'Keycloak ne répond pas, ou refuse'],
+        [['code' => 'made-up'], 'Réessayez'],
+        [['code' => 'x', 'iss' => 'https://elsewhere'], 'Réessayez'],
     ] as [$answer, $words]) {
         $browser = new Http($base);
         parse_str((string) parse_url((string) $browser->get('/sso.php')->header('Location'), PHP_URL_QUERY), $own);
         $browser->get('/sso.php?' . http_build_query($answer + ['state' => $own['state']]));
-        assert_contains($words, $message($browser), json_encode($answer));
+        assert_contains($words, $message($browser), json_encode($answer, JSON_INVALID_UTF8_SUBSTITUTE));
     }
+});
+
+test('what keeps people out is in the log', function () use ($sign_in, $at_provider) {
+    $log = (string) tempnam(sys_get_temp_dir(), 'log');
+    foreach ([[], ['STASHBIN_SSO_GROUPS_CLAIM' => 'roles']] as $env) {
+        with_instance($env, static function (string $at) use ($sign_in): void {
+            $sign_in('carol', $at);
+            $browser = new Http($at);
+            parse_str((string) parse_url((string) $browser->get('/sso.php')->header('Location'), PHP_URL_QUERY), $own);
+            $browser->get('/sso.php?' . http_build_query(['error' => 'invalid_scope', 'error_description' => "no such\nscope", 'state' => $own['state']]));
+        }, $log);
+        $said[] = (string) file_get_contents($log);
+    }
+    assert_matches('/turns "carol" away: not in "group"; the provider gives \d+ value\(s\) in "groups"/', $said[0], 'not in the group');
+    assert_contains('the provider gives no "roles" at all', $said[1], 'a claim that was never added');
+    assert_contains('["invalid_scope","no such\\nscope"]', $said[0], 'what the provider complains about, on one line');
+});
+
+test('an answer in the name of another provider, or that took too long, is refused with a good code', function () use ($base, $at_provider, $path, $is_in) {
+    $answered = static function () use ($base, $at_provider, $path): array {
+        $browser = new Http($base);
+        return [$browser, $path($at_provider((string) $browser->get('/sso.php')->header('Location'), 'alice', 'Alice-pass-1'))];
+    };
+    [$browser, $back] = $answered();
+    assert_contains('iss=', $back, 'the provider says who it is');
+    $browser->get((string) preg_replace('/iss=[^&]*/', 'iss=' . urlencode('https://elsewhere'), $back));
+    assert_eq(false, $is_in($browser), 'not from elsewhere');
+
+    [$browser, $back] = $answered();
+    $file = session_save_path() ?: sys_get_temp_dir();
+    $attempts = array_filter(glob("$file/sess_*"), static fn (string $one): bool => str_contains((string) file_get_contents($one), '"verifier"'));
+    assert_true($attempts !== [], 'the attempt is in a session');
+    foreach ($attempts as $one) {
+        file_put_contents($one, preg_replace_callback('/"at";i:(\d+)/', static fn (array $m): string => '"at";i:' . ((int) $m[1] - SSO_ATTEMPT - 5), (string) file_get_contents($one)));
+    }
+    $browser->get($back);
+    assert_eq(false, $is_in($browser), 'nor a quarter of an hour later');
+
+    [$browser, $back] = $answered();
+    $browser->get($back);
+    assert_true($is_in($browser), 'the same, left alone, signs in');
 });
 
 test('somebody disabled here stays out', function () use ($sign_in, $is_in, $row) {
@@ -203,6 +286,31 @@ test('a namesake gets an account of their own, and takes nothing', function () u
     assert_eq($id, (int) $row('alice')['id'], 'one account all along');
 });
 
+test('an account from before is handed over with its secrets, and what was created since', function () use ($sign_in, $is_in, $row, $age) {
+    $local = create_account('dana', password_hash('a long password', PASSWORD_DEFAULT));
+    [, $alice] = $sign_in('alice');
+    $newcomer = (int) $row('alice')['id'];
+    $paste = static fn (string $id, int $owner) => db()->prepare('INSERT INTO pastes (id, payload, created, delete_hash, owner_id) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$id, '{}', time(), 'x', $owner]);
+    $paste('merge-before-1234', $local);
+    $paste('merge-since-12345', $newcomer);
+    $token = create_token($newcomer, 'since', null);
+    assert_eq(1, run_cli('user.php', ['link', 'dana'])[0], 'not without saying to whom');
+    assert_eq(1, run_cli('user.php', ['link', 'alice', 'dana'])[0], 'nor the other way round');
+    [$code, $said] = run_cli('user.php', ['link', 'dana', 'alice']);
+    assert_eq(0, $code, $said);
+    assert_eq(false, $row('alice'), 'the newer account is gone');
+    assert_eq([false, null], [$is_in($alice), verify_credentials('dana', 'a long password')], 'what was open closes, and the old password is dead');
+    [, $alice] = $sign_in('alice');
+    assert_eq($local, (int) $row('alice')['id'], 'she signs in to the old one, under the name the company gives');
+    $list = $alice->get('/secrets.php')->body;
+    assert_contains('merge-before-1234', $list, 'her secrets from before');
+    assert_contains('merge-since-12345', $list, 'and those since');
+    $age('alice', 1000);
+    assert_true(token_owner($token) !== null, 'her token goes on, and the provider can still be asked');
+    db()->exec("DELETE FROM pastes WHERE id LIKE 'merge-%'");
+});
+
 group('Leaving the company');
 
 test('somebody disabled there is out at the next check; their tokens wait', function () use ($sign_in, $is_in, $row, $age, $change, $create) {
@@ -231,7 +339,7 @@ test('a token stops by itself, without anybody signing in', function () use ($si
     $change('alice', ['enabled' => true]);
 });
 
-test('taken out of the group, tokens are deleted; out of every group, they wait', function () use ($sign_in, $is_in, $row, $age, $group, $create) {
+test('taken out of the group, or of every group, tokens wait for the next sign-in', function () use ($sign_in, $is_in, $row, $age, $group, $create) {
     foreach ([true, false] as $elsewhere) {
         [, $alice] = $sign_in('alice');
         $token = create_token((int) $row('alice')['id'], 'backup', null);
@@ -247,7 +355,7 @@ test('taken out of the group, tokens are deleted; out of every group, they wait'
             $group('leave', 'alice', 'others');
         }
         $sign_in('alice');
-        assert_eq($elsewhere ? 401 : 400, $create($token), $elsewhere ? 'deleted' : 'kept');
+        assert_eq(400, $create($token), 'they work again');
     }
 });
 
@@ -298,21 +406,38 @@ test('our own accounts still sign in, and nobody is thrown out by a mistake', fu
         'no name given' => ['STASHBIN_SSO_NAME' => 'missing'],
         'in the clear' => ['STASHBIN_SSO_ISSUER' => 'http://sso:8080/realms/example'],
     ] as $what => $env) {
+        // The last answer holds whether the provider was refused or believed: only
+        // this tells which, and it is what an administrator runs.
+        [$code, $said] = run_cli('sso.php', [], '', $env);
+        assert_eq($what === 'no name given' ? 0 : 1, $code, "$what: bin/sso.php, $said");
+        assert_true($what !== 'unknown authority' || str_contains(strtolower($said), 'certificate'), "the certificate is what is wrong: $said");
         with_instance($env, static function (string $at) use ($create, $token, $age, $what, $user, $pass): void {
             $age('alice', 1000);
             assert_eq(400, $create($token, $at), "$what: the last answer holds");
             assert_eq(302, (new Http($at))->attemptLogin($user, $pass)->status, "$what: ours sign in");
         });
     }
+    [$code, $said] = run_cli('sso.php');
+    assert_eq([0, true], [$code, str_contains($said, 'It accepts the client secret.')], "as it is set up: $said");
     with_instance(['STASHBIN_SSO_ISSUER' => 'https://127.0.0.1:1/x'], static function (string $at) use ($create, $token, $age, $message): void {
         $age('alice', 90000);
-        assert_eq(401, $create($token, $at), 'but not for more than a day');
+        assert_eq(503, $create($token, $at), 'but not for more than a day, without calling the token revoked');
         $browser = new Http($at);
         assert_eq('login.php', $browser->get('/sso.php')->header('Location'), 'the button comes back');
         assert_contains('Keycloak ne répond pas', $message($browser), 'and says why');
     });
     $age('alice', 90000);
     assert_eq(400, $create($token), 'nothing was lost once it answers again');
+});
+
+test('Google without a group is off, and the status page says why', function () use ($user, $pass, $message) {
+    with_instance(['STASHBIN_SSO_ISSUER' => 'https://accounts.google.com', 'STASHBIN_SSO_GROUP' => null], static function (string $at) use ($user, $pass, $message): void {
+        $browser = new Http($at);
+        assert_eq('login.php', $browser->get('/sso.php')->header('Location'), 'nobody is sent there');
+        $admin = new Http($at);
+        $admin->login($user, $pass);
+        assert_contains('répond de n’importe qui', html_entity_decode($admin->get('/admin.php')->body), 'said');
+    });
 });
 
 test('without the setting, its accounts open nothing', function () use ($sign_in, $row, $create) {
@@ -335,6 +460,11 @@ test('the administration page reports on it, without its secret', function () us
         $admin = new Http($at);
         $admin->login($user, $pass);
         assert_contains('Le fournisseur de connexion unique ne répond pas', $admin->get('/admin.php')->body, 'not found');
+    });
+    with_instance(['STASHBIN_SSO_CLIENT_SECRET' => 'ran out'], static function (string $at) use ($user, $pass): void {
+        $admin = new Http($at);
+        $admin->login($user, $pass);
+        assert_contains('répond, mais refuse StashBin', $admin->get('/admin.php')->body, 'a secret that ran out');
     });
 });
 

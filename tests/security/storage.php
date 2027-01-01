@@ -6,8 +6,7 @@ group('The server cannot read the secrets');
 
 test('the payload is stored as-is, with no decryption possible', function () use ($http, $token) {
     $marker = 'PLAINTEXTTHATMUSTNEVERAPPEAR';
-    $payload = ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000, 'pwd' => 0,
-                'ct' => base64_encode($marker)];
+    $payload = sealed_payload(['ct' => to_base64url($marker)]);
     $id = $http->createSecret(['payload' => $payload], $token)->json()['id'];
 
     $stored = db()->query('SELECT payload FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
@@ -20,7 +19,7 @@ test('the payload is stored as-is, with no decryption possible', function () use
 test('the database has no room for a key, a password or a description', function () {
     // An exact list: a column added here has to be justified here. "seq" is
     // MariaDB's insertion order.
-    $known = ['burn', 'created', 'delete_hash', 'expires', 'gone', 'gone_cause', 'id', 'owner_id', 'payload', 'pwd', 'reads_left'];
+    $known = ['burn', 'created', 'delete_hash', 'expires', 'gone', 'gone_cause', 'id', 'link_hash', 'owner_id', 'payload', 'pwd', 'reading_hash', 'reading_until', 'reads_left'];
     $columns = array_values(array_diff(table_columns(db(), 'pastes'), ['seq']));
     sort($columns);
     assert_eq($known, $columns, 'what is kept about a secret');

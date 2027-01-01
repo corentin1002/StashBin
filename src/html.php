@@ -47,7 +47,7 @@ function human_bytes(int|float $bytes): string
 function language_menu(array $query): string
 {
     $html = '<details name="menu" class="menu" id="languages"><summary aria-label="' . e(t('language.label') . ', ' . language_name(locale()))
-        . '"><span>' . e(language_name(locale())) . '</span></summary><div>';
+        . '" data-code="' . e(strtoupper(locale())) . '"><span>' . e(language_name(locale())) . '</span></summary><div>';
     foreach (available_locales() as $locale) {
         $html .= '<a href="?' . e(http_build_query(['lang' => $locale] + $query)) . '" lang="' . e($locale) . '"'
             . ($locale === locale() ? ' aria-current="true"' : '') . '>' . e(language_name($locale)) . '</a>';
@@ -59,7 +59,7 @@ function language_menu(array $query): string
 const PROJECT_URL = 'https://github.com/corentin1002/StashBin';
 
 // The latest release, as CHANGELOG.md dates it: a test holds the two together.
-const STASHBIN_VERSION = '1.5.0';
+const STASHBIN_VERSION = '1.6.0';
 
 // The bar at the top of every page. Somebody signed in gets the way to the other
 // pages, with the one named by $current marked; a visitor gets the
@@ -88,11 +88,18 @@ function topbar(?array $user, string $current, bool $languages): string
     // Signing out changes something, so it is a form; the rest are links, so
     // that a middle click or a new tab keeps working.
     return $html . $menus . '<details name="menu" class="menu" id="account-menu"><summary><span>' . e($user['username']) . '</span></summary><div>'
-        . $entry('account', 'nav.account') . $entry('tokens', 'nav.tokens')
+        . $entry('account', 'nav.account') . (api_open(config()) || has_tokens((int) $user['id']) ? $entry('tokens', 'nav.tokens') : '')
         . '<button type="button" class="hidden" data-install>' . e(t('nav.install')) . '</button>'
         . '<form method="post" action="logout.php' . $lang . '">'
         . '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">'
         . '<button type="submit">' . e(t('nav.logout')) . "</button></form></div></details></div></div></header>\n";
+}
+
+// A page of the documentation, for the version installed here, in French for
+// whoever reads the site in French.
+function documentation_url(string $name, ?string $locale = null): string
+{
+    return PROJECT_URL . '/blob/' . STASHBIN_VERSION . "/docs/$name" . (($locale ?? locale()) === 'fr' ? '.fr' : '') . '.md';
 }
 
 // The parts of the administration.
@@ -169,7 +176,7 @@ function check_list(array $checks): string
         $html .= '<li class="check" data-check="' . e($name) . '" data-level="' . $check['level'] . '">'
             . '<span class="badge">' . e(t('admin.level_' . $check['level'])) . '</span>'
             . '<div><strong>' . e(t('health.' . $name)) . '</strong>'
-            . '<p>' . e(t('health.' . $check['message'])) . '</p></div></li>';
+            . '<p>' . e(t('health.' . $check['message'], $check['vars'] ?? [])) . '</p></div></li>';
     }
     return $html . "</ul>\n";
 }
@@ -178,7 +185,8 @@ function check_list(array $checks): string
 function notice_line(?array $notice): string
 {
     return $notice === null ? '' : '<p class="' . ($notice['refused'] ? 'error' : 'ok')
-        . '" id="notice" role="status">' . e(t($notice['message'], $notice['vars'])) . "</p>\n";
+        . '" id="notice" role="status">' . e(t($notice['message'], $notice['vars']))
+        . (($notice['also'] ?? []) === [] ? '' : ' ' . e(t(...$notice['also']))) . "</p>\n";
 }
 
 // A question asked before acting. It is opened by a button carrying
@@ -193,16 +201,35 @@ function confirm_dialog(string $id, string $title, string $text, string $confirm
         . e(t('nav.cancel')) . '</button>' . $confirm . "</div></dialog>\n";
 }
 
+// Copies what a field holds. Its name ends with that of the field, whose label has to
+// carry the identifier "$field-label": several buttons of a page would otherwise all
+// be announced as "Copy".
+function copy_button(string $field, string $class = ''): string
+{
+    return '<button type="button" id="' . $field . '-copy" class="copy ' . $class . '" data-copy="' . $field
+        . '" aria-labelledby="' . $field . '-copy ' . $field . '-label">' . e(t('create.copy')) . '</button>';
+}
+
+// What to say when the script of a page that needs one never runs, because something
+// of it did not arrive. The stylesheet shows it after a while, and the script, once
+// there, removes it: see assets/js/arrived.js.
+function unfinished_notice(): string
+{
+    return '<p class="warn late" id="unfinished">' . e(t('page.unfinished')) . "</p>\n";
+}
+
 // The eye that shows what a password field holds. An icon rather than a word: it
 // shares the line with the field, on a screen with little room for either. Both its
 // names live under "js.", because the script swaps them. The two glyphs are both
 // here and the stylesheet picks one from aria-pressed: nothing is drawn that the
-// accessible name does not already say.
+// accessible name does not already say, which ends with that of the field, as for
+// copy_button().
 function reveal_button(string $field): string
 {
     $name = e(t('js.show_password'));
     return <<<HTML
-    <button type="button" class="quiet reveal" data-reveal="$field" aria-pressed="false" aria-label="$name" title="$name">
+    <button type="button" id="$field-reveal" class="quiet reveal" data-reveal="$field" aria-pressed="false" aria-label="$name"
+            aria-labelledby="$field-reveal $field-label" title="$name">
       <svg class="icon-show" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>

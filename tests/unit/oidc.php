@@ -10,7 +10,7 @@ $sso = sso_settings(['sso' => [
 ]]);
 $now = 1_800_000_000;
 $good = ['iss' => 'https://login.example/tenant', 'aud' => 'us', 'exp' => $now + 300, 'iat' => $now, 'sub' => 'abc', 'nonce' => 'n'];
-$jwt = static fn (array $claims): string => 'e30.' . base64_url(json_encode($claims)) . '.x';
+$jwt = static fn (array $claims): string => 'e30.' . to_base64url(json_encode($claims)) . '.x';
 $read = static fn (array $change, ?string $nonce = 'n'): ?array
     => sso_claims($jwt(array_filter($change + $good, static fn ($v) => $v !== null)), $sso, $nonce, $now);
 
@@ -19,6 +19,13 @@ test('a token for us, for this attempt and still valid is read', function () use
     assert_eq('abc', $read(['aud' => ['us', 'them'], 'azp' => 'us'])['sub'], 'several audiences, handed to us');
     assert_eq('abc', $read(['nonce' => null], null)['sub'], 'a renewal repeats no nonce');
     assert_eq('é', $read(['name' => 'é'])['name'], 'accents');
+});
+
+test('Google may leave the scheme out of its name, and nobody else', function () use ($jwt, $good, $now, $sso) {
+    $google = ['issuer' => 'https://accounts.google.com'] + $sso;
+    $bare = $jwt(['iss' => 'accounts.google.com'] + $good);
+    assert_eq('https://accounts.google.com', sso_claims($bare, $google, 'n', $now)['iss'] ?? null, 'taken for the usual one');
+    assert_eq(null, sso_claims($jwt(['iss' => 'login.example/tenant'] + $good), $sso, 'n', $now), 'another provider');
 });
 
 test('any other token is refused', function () use ($read, $now, $sso) {
@@ -39,7 +46,7 @@ test('any other token is refused', function () use ($read, $now, $sso) {
     ] as $what => $change) {
         assert_eq(null, $read($change), $what);
     }
-    foreach (['', 'x', 'a.b', 'a.b.c', 'a.' . base64_url('"text"') . '.c'] as $token) {
+    foreach (['', 'x', 'a.b', 'a.b.c', 'a.' . to_base64url('"text"') . '.c'] as $token) {
         assert_eq(null, sso_claims($token, $sso, 'n', $now), "not a token: $token");
     }
 });
@@ -79,6 +86,30 @@ test('the setting has to be complete and over HTTPS', function () use ($sso) {
     assert_eq(null, sso_problem($sso), 'fine');
     assert_eq('cleartext', sso_problem(['issuer' => 'http://login.example'] + $sso), 'http');
     assert_eq('incomplete', sso_problem(['client_secret' => ''] + $sso), 'no secret');
+    foreach (['https://accounts.google.com', 'https://accounts.google.com/'] as $issuer) {
+        assert_eq('anyone', sso_problem(['issuer' => $issuer, 'group' => ''] + $sso), 'a provider that answers for the whole world');
+        assert_eq(null, sso_problem(['issuer' => $issuer, 'groups_claim' => 'hd', 'group' => 'example.com'] + $sso), 'unless it says for whom');
+    }
+});
+
+test('Google is asked for the same thing in its own words', function () use ($sso) {
+    $attempt = ['redirect' => 'https://us/sso.php', 'state' => 's', 'nonce' => 'n', 'verifier' => 'v'];
+    $at = static fn (array $settings, array $more = []): string
+        => sso_address($settings + $sso, ['authorization_endpoint' => 'https://p/a', 'scopes_supported' => ['openid']], $more + $attempt);
+    $google = ['issuer' => 'https://accounts.google.com'];
+    assert_contains('access_type=offline', $at($google), 'asked');
+    assert_not_contains('offline_access', $at($google), 'not in words it refuses');
+    assert_not_contains('prompt', $at($google), 'without a question each time');
+    assert_contains('prompt=consent', $at($google, ['prompt' => 'consent']), 'only when there is one');
+    assert_not_contains('access_type', $at($google + ['offline' => false]), 'told not to');
+    assert_not_contains('access_type', $at([]), 'nobody else is');
+});
+
+test('a provider that can list the accounts is asked to, the others ask for a password', function () use ($sso) {
+    assert_eq('login', sso_account_chooser($sso, []), 'nothing known');
+    assert_eq('login', sso_account_chooser($sso, ['prompt_values_supported' => ['none', 'login']]), 'it cannot');
+    assert_eq('select_account', sso_account_chooser($sso, ['prompt_values_supported' => ['login', 'select_account']]), 'it can');
+    assert_eq('select_account', sso_account_chooser(['issuer' => 'https://login.microsoftonline.com/x/v2.0'] + $sso, []), 'it can, and does not say so');
 });
 
 test('what is kept to ask again is sealed, and only opens with the client secret', function () use ($sso) {

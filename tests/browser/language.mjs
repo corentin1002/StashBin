@@ -1,6 +1,7 @@
 // The interface in the language of the browser.
 import {
   BASE,
+  another,
   PASS,
   USER,
   assertEq,
@@ -86,7 +87,7 @@ await test('the creation journey works identically in English', async () => {
   const link = await p.inputValue('#share-link');
   await p.close();
 
-  assertEq(secret, await readSecret(english, link), 'text returned unchanged');
+  assertEq(secret, await readSecret(english, link, { confirmBurn: true }), 'text returned unchanged');
 });
 
 await test('changing language keeps the key of the secret, until it is read for the only time', async () => {
@@ -116,7 +117,7 @@ await test('changing language is not offered while a secret is being typed', asy
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
   assertTrue(!(await p.isVisible('#languages')), 'nor next to links shown only once');
-  await p.click('#new-paste');
+  await another(p);
   assertTrue(await p.isVisible('#languages'), 'back with the empty form');
   await p.close();
 });

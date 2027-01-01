@@ -6,7 +6,7 @@ group('Creation by a program — HTTP Basic');
 
 // No cookie, no CSRF token: what curl -u sends.
 $program = static function (string $user, string $pass, array $headers = [], ?array $body = null) use ($base): Response {
-    $body ??= ['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C'], 'expire' => '1h'];
+    $body ??= ['payload' => sealed_payload(), 'expire' => '1h'];
     return (new Http($base))->post('/api.php', json_encode($body), $headers + [
         'Authorization' => 'Basic ' . base64_encode("$user:$pass"),
         'Content-Type' => 'application/json',
@@ -17,7 +17,7 @@ $forgive = static fn () => db()->exec('DELETE FROM login_attempts');
 test('a username and a password are enough to create a secret, which its owner finds in their list', function () use ($program, $http, $user, $pass) {
     $res = $program($user, $pass);
     assert_eq(201, $res->status, 'created');
-    $large = ['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => str_repeat('C', 100_000)]];
+    $large = ['payload' => sealed_payload(['ct' => str_repeat('C', 100_000)])];
     assert_eq(201, $program($user, $pass, [], $large)->status, 'a large one too, being encrypted');
     assert_eq([], preg_grep('/^stashbin=/', $res->headerAll('Set-Cookie')), 'no session opened');
     $id = $res->json()['id'];
@@ -51,7 +51,7 @@ test('a disabled account creates nothing either', function () use ($program, $fo
 test('guessing through the API and through the form is counted together (429)', function () use ($program, $base, $user, $pass, $forgive) {
     $forgive();
     for ($i = 0; $i < config()['login_max_failures']; $i++) {
-        $program("guess-$i", 'wrong');
+        $program($user, 'wrong');
     }
     $res = $program($user, $pass);
     assert_eq(429, $res->status, 'refused, even with the right password');
@@ -74,7 +74,7 @@ test('what another site could have a browser send is refused (415)', function ()
 
 test('credentials meant for the web server do not disturb a signed-in browser', function () use ($http, $token) {
     // A site behind a Basic password of its own: the browser sends it everywhere.
-    $body = json_encode(['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C']]);
+    $body = json_encode(['payload' => sealed_payload()]);
     $sent = static fn (string $csrf): Response => $http->post('/api.php', $body, [
         'Content-Type' => 'application/json',
         'X-CSRF-Token' => $csrf,
@@ -109,6 +109,11 @@ $client = static fn (array $arguments, string $secret, array $env = []): array =
 
 $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
 
+// What the API answers to whoever holds the link, as the client writes it.
+$ask = static fn (string $id, string $urlKey): array => $http->request(
+    'GET', "/api.php?id=$id&v=3", null, ['X-Link-Proof' => link_proof($bytes($urlKey))]
+)->json();
+
 // What a reader holding the key gets out of a payload: the header, then the bytes.
 $opened = static function (array $payload, string $urlKey, string $password = '') use ($bytes): array {
     $key = hash_pbkdf2('sha256', $bytes($urlKey) . $password, $bytes($payload['salt']), $payload['iter'], 32, true);
@@ -121,6 +126,12 @@ $opened = static function (array $payload, string $urlKey, string $password = ''
 };
 
 // The other direction, on the very same vector, is in browser/attachment.mjs.
+test('stash.php leaves out the mark Windows puts before a text', function () use ($client) {
+    $sealed = static fn (string $text): int => preg_match('/"ct":\s*"([^"]+)"/', $client(['--encrypt'], $text)[1], $m) ? strlen($m[1]) : 0;
+    assert_true($sealed('hunter2') > 0, 'encrypted');
+    assert_eq($sealed('hunter2'), $sealed("\u{FEFF}hunter2"), 'the same length, so nothing more');
+});
+
 test('the client encrypts exactly as the browser does', function () use ($bytes) {
     require_once ROOT . '/clients/stash.php';
     $vector = json_decode((string) file_get_contents(ROOT . '/tests/vector-files.json'), true);
@@ -132,9 +143,10 @@ test('the client encrypts exactly as the browser does', function () use ($bytes)
         $bytes($vector['payload']['salt']),
         $bytes($vector['payload']['iv'])
     ), 'same bytes for the same random values');
+    assert_eq($vector['linkProof'], proof_of_link($bytes($vector['urlKey'])), 'and the same proof of the link');
 });
 
-test('the client attaches files, with or without a text, and tells the server nothing of them', function () use ($client, $http, $opened) {
+test('the client attaches files, with or without a text, and tells the server nothing of them', function () use ($client, $ask, $opened) {
     $dir = sys_get_temp_dir() . '/stashbin-client-' . getmypid();
     mkdir($dir);
     file_put_contents("$dir/été.txt", 'first');
@@ -143,11 +155,11 @@ test('the client attaches files, with or without a text, and tells the server no
     // The largest a page would take, within the memory PHP gives by default.
     file_put_contents("$dir/large", str_repeat('x', 10 * 1024 ** 2));
 
-    $sent = static function (array $files, string $text) use ($client, $http, $opened, $dir): array {
-        [$code, $printed] = $client(array_map(static fn (string $f): string => "--file=$dir/$f", $files), $text);
+    $sent = static function (array $files, string $text) use ($client, $ask, $opened, $dir): array {
+        [$code, $printed] = $client([...array_map(static fn (string $f): string => "--file=$dir/$f", $files), ...($text === '' || $files === [] ? [] : ['--stdin'])], $text);
         assert_eq(0, $code, $printed);
         assert_eq(1, preg_match('/id=([\w-]+)#([\w-]+)/', $printed, $m), $printed);
-        $payload = $http->get("/api.php?id=$m[1]&v=3")->json()['payload'];
+        $payload = $ask($m[1], $m[2])['payload'];
         assert_eq(['v', 'iv', 'salt', 'iter', 'pwd', 'ct'], array_keys($payload), 'no field that would tell');
         return $opened($payload, $m[2]);
     };
@@ -161,7 +173,7 @@ test('the client attaches files, with or without a text, and tells the server no
     assert_eq(['', 10 * 1024 ** 2], [$header['text'], strlen($content)], 'ten megabytes, and no text');
 
     foreach (['Could not read' => ["--file=$dir/missing"], 'Could not read the file' => ["--file=$dir"], 'is empty' => ["--file=$dir/empty"],
-        '50 at most' => array_fill(0, 51, "--file=$dir/b.bin")] as $reason => $arguments) {
+        '50 at most' => array_fill(0, 51, "--file=$dir/b.bin"), '--stdin' => ["--file=$dir/b.bin"]] as $reason => $arguments) {
         [$code, $printed] = $client($arguments, 'x');
         assert_eq(1, $code, "$reason: exit code");
         assert_contains($reason, $printed, 'the reason');
@@ -170,7 +182,7 @@ test('the client attaches files, with or without a text, and tells the server no
     rmdir($dir);
 });
 
-test('the client prints a working link, and never sends the key', function () use ($client, $http, $opened) {
+test('the client prints a working link, and never sends the key', function () use ($client, $ask, $opened) {
     [$code, $printed] = $client(['--expire=1d', '--burn', '--json'], "s3cret\n", ['STASHBIN_SECRET_PASS' => 'shared']);
     assert_eq(0, $code, $printed);
     $links = json_decode($printed, true);
@@ -183,14 +195,14 @@ test('the client prints a working link, and never sends the key', function () us
     assert_not_contains($urlKey, json_encode($row), 'the key is not in the database');
     assert_true(abs($row['expires'] - time() - 86400) < 30, 'the lifetime asked for');
 
-    $answer = $http->get("/api.php?id=$id&v=3")->json();
+    $answer = $ask($id, $urlKey);
     assert_eq(true, $answer['burn'], 'single use');
     $payload = $answer['payload'];
     assert_eq(1, $payload['pwd'], 'the reader will be asked for the password');
     assert_eq("s3cret\n", $opened($payload, $urlKey, 'shared')[0]['text'], 'the text, to the byte');
 });
 
-test('a secret whose link was lost on its way is found again, not created twice', function () use ($client, $http, $base, $opened) {
+test('a secret whose link was lost on its way is found again, not created twice', function () use ($client, $ask, $base, $opened) {
     // Stands in front of the instance: the first answer is lost, cut short, or
     // replaced by the error page of a proxy; the next one is not.
     $relay = <<<'PHP'
@@ -227,7 +239,7 @@ test('a secret whose link was lost on its way is found again, not created twice'
         assert_eq(0, $code, "$how: $printed");
         assert_eq($ids[0], $ids[1], "$how: one secret");
         assert_eq(1, preg_match("/id=$ids[0]#([\w-]+)/", $printed, $m), $printed);
-        assert_eq('s3cret', $opened($http->get("/api.php?id=$ids[0]&v=3")->json()['payload'], $m[1])[0]['text'], "$how: and the link opens it");
+        assert_eq('s3cret', $opened($ask($ids[0], $m[1])['payload'], $m[1])[0]['text'], "$how: and the link opens it");
     }
 });
 
@@ -235,7 +247,7 @@ test('the client does not insist when it is refused: a wrong password counts onc
     $forgive();
     assert_contains('Refused (HTTP 401)', $client([], 'x', ['STASHBIN_PASS' => 'wrong'])[1], 'refused');
     $count = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE bucket = ?');
-    $count->execute([hash('sha256', "account:$user")]);
+    $count->execute([array_keys(login_buckets($user, null))[1]]);
     assert_eq(1, (int) $count->fetchColumn(), 'one failed sign-in');
     $forgive();
 });
@@ -263,6 +275,36 @@ test('the client can make up the password, and gives it with the link', function
         [$code, $printed] = $client($options, 'x', $env);
         assert_true($code === 1 && str_contains($printed, '--generate'), implode(' ', $options) . ": $printed");
     }
+});
+
+test('a secret typed in a terminal is what was typed, without the Enter that ends it', function () use ($base, $user, $pass, $ask, $opened) {
+    $typed = (string) shell_exec(sprintf(
+        "(sleep 1; printf 'pa55word\\n'; sleep 0.5; printf '\\004'; sleep 2) | STASHBIN_URL=%s STASHBIN_USER=%s STASHBIN_PASS=%s script -qec %s /dev/null",
+        escapeshellarg($base), escapeshellarg($user), escapeshellarg($pass),
+        escapeshellarg('stty cols 40; ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(ROOT . '/clients/stash.php'))
+    ));
+    assert_eq(1, preg_match('/id=([\w-]{16})#([\w-]{43})/', $typed, $m), $typed);
+    assert_eq('pa55word', $opened($ask($m[1], $m[2])['payload'], $m[2])[0]['text'], 'nothing more');
+});
+
+test('the client says what is wrong, and never shows the secret', function () use ($client) {
+    $run = static function (string $options, array $env = []): string {
+        $command = escapeshellarg(PHP_BINARY) . " $options " . escapeshellarg(ROOT . '/clients/stash.php');
+        $process = proc_open("printf topsecret | $command 2>&1", [1 => ['pipe', 'w']], $pipes, null, $env + ['STASHBIN_SECRET_PASS' => 'mypassword'] + getenv());
+        return stream_get_contents($pipes[1]) . proc_close($process);
+    };
+    $without = $run('-d disable_functions=openssl_encrypt', ['STASHBIN_URL' => 'https://example.invalid']);
+    assert_contains('"openssl" extension', $without, 'what to install');
+    // Anything that was not foreseen.
+    $broken = $run('-d disable_functions=random_bytes', ['STASHBIN_URL' => 'https://example.invalid']);
+    assert_contains('random_bytes', $broken, 'an error nobody expected');
+    foreach ([$without, $broken] as $said) {
+        assert_true(!str_contains($said, 'topsecret') && !str_contains($said, 'mypassword') && str_ends_with($said, '1'), $said);
+    }
+    [$code, $printed] = $client([], 'x', ['STASHBIN_URL' => 'http://127.0.0.1:9']);
+    assert_contains('refused', strtolower($printed), 'why it could not be reached');
+    [, $printed] = $client([], 'x', ['STASHBIN_URL' => "HTTPS://127.0.0.1:9\n"]);
+    assert_contains('Could not reach', $printed, 'an address however it is written');
 });
 
 test('the client takes a date with its zone, and explains itself', function () use ($client) {

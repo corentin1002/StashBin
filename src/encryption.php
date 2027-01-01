@@ -13,7 +13,7 @@ const CLEAR_REQUEST_MAX = 8192;
 // the server start receiving secrets.
 function server_encryption(array $config): bool
 {
-    return ($config['server_encryption'] ?? false) === true;
+    return api_open($config) && ($config['server_encryption'] ?? false) === true;
 }
 
 function to_base64url(string $bytes): string
@@ -21,10 +21,18 @@ function to_base64url(string $bytes): string
     return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
 }
 
-// What encryptText() does in public/assets/js/crypto.js. The random values are
-// arguments only so that a test can check the result byte for byte.
+// Shows that one holds a link, without saying its key: 256 random bits cannot be
+// found back from this. Of the key alone, never of the password, which could be.
+function link_proof(string $urlKey): string
+{
+    return to_base64url(hash('sha256', 'stashbin:link' . $urlKey, true));
+}
+
+// The first format, which decryptPayload() opens in public/assets/js/crypto.js. The
+// random values are arguments only so that a test can check the result byte for byte.
 //
-// @return array{array,string} the payload, and the key that goes into the link
+// @return array{array,string,string} the payload, the key that goes into the link, and
+//                                    the proof that one holds it
 function encrypt_secret(string $text, string $password, ?string $urlKey = null, ?string $salt = null, ?string $iv = null): array
 {
     $urlKey ??= random_bytes(32);
@@ -43,5 +51,5 @@ function encrypt_secret(string $text, string $password, ?string $urlKey = null, 
         'iter' => $iterations,
         'pwd' => $password === '' ? 0 : 1,
         'ct' => to_base64url($ciphertext . $tag),
-    ], to_base64url($urlKey)];
+    ], to_base64url($urlKey), link_proof($urlKey)];
 }

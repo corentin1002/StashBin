@@ -13,13 +13,14 @@ if ($user === null) {
     exit;
 }
 $self = (int) $user['id'];
+$open = api_open(config());
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
-        leave_notice('tokens', 'users.expired', refused: true);
+        leave_notice('tokens', 'notice.expired', refused: true);
     }
     $action = field($_POST, 'action');
-    if ($action === 'create') {
+    if ($action === 'create' && $open) {
         $name = trim(field($_POST, 'name'));
         if (!valid_token_name($name)) {
             leave_notice('tokens', 'tokens.bad_name', refused: true);
@@ -33,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'revoke' && revoke_token($self, (int) field($_POST, 'id'))) {
         leave_notice('tokens', 'tokens.revoked');
     }
-    leave_notice('tokens', 'users.nothing_done', refused: true);
+    leave_notice('tokens', 'notice.nothing_done', refused: true);
 }
 
 $notice = take_notice('tokens');
@@ -45,22 +46,25 @@ $csrf = csrf_token();
   <div>
     <h1><?= e(t('tokens.heading')) ?></h1>
     <p class="muted"><?= t_html('tokens.intro', [
-        '{docs}' => '<a href="' . e(PROJECT_URL) . '#-api" target="_blank" rel="noopener">' . e(t('tokens.docs')) . '</a>',
+        '{docs}' => '<a href="' . e(documentation_url('API')) . '" target="_blank" rel="noopener">' . e(t('tokens.docs')) . '</a>',
     ]) ?></p>
   </div>
 <?= notice_line($notice) ?>
 
   <?php if ($new !== null): ?>
   <section id="new-token" class="card">
-    <label for="token"><?= e(t('tokens.new', $notice['vars'])) ?></label>
+    <label for="token" id="token-label"><?= e(t('tokens.new', $notice['vars'])) ?></label>
     <div class="copy-row">
       <input type="text" id="token" readonly value="<?= e($new) ?>">
-      <button type="button" class="copy" data-copy="token"><?= e(t('create.copy')) ?></button>
+      <?= copy_button('token') ?>
     </div>
     <p class="muted"><?= e(t('tokens.once')) ?></p>
   </section>
   <?php endif; ?>
 
+  <?php if (!$open): ?>
+  <p class="card" id="api-closed"><?= e(t('tokens.closed')) ?></p>
+  <?php else: ?>
   <form method="post" action="tokens.php<?= e(lang_param()) ?>" id="create-token" class="card stack">
     <h2><?= e(t('tokens.create_heading')) ?></h2>
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
@@ -74,6 +78,7 @@ $csrf = csrf_token();
       <button type="submit" name="action" value="create" class="wide<?= $new === null ? '' : ' quiet' ?>"><?= e(t('tokens.create')) ?></button>
     </div>
   </form>
+  <?php endif; ?>
 
   <section class="stack">
     <h2><?= e(t('tokens.list_heading')) ?></h2>

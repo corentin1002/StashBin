@@ -6,7 +6,7 @@ group('Other providers');
 
 $folder = sys_get_temp_dir() . '/provider-' . getmypid();
 mkdir($folder);
-exec("openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1"
+exec("openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1,DNS:accounts.google.com"
     . " -keyout $folder/key.pem -out $folder/cert.pem 2>&1", $said, $failed);
 assert_eq(0, $failed, implode("\n", $said));
 $provider = proc_open([PHP_BINARY, __DIR__ . '/provider.php', $folder], [1 => ['file', "$folder/out", 'w'], 2 => ['file', "$folder/out", 'a']], $pipes);
@@ -27,7 +27,7 @@ $discovery = [
     'token_endpoint' => 'https://127.0.0.1:9443/t', 'scopes_supported' => ['openid', 'offline_access'],
 ];
 $answer('discovery', 200, $discovery);
-$jwt = static fn (array $claims): string => 'e30.' . base64_url(json_encode($claims + [
+$jwt = static fn (array $claims): string => 'e30.' . to_base64url(json_encode($claims + [
     'iss' => 'https://127.0.0.1:9443', 'aud' => 'us', 'exp' => time() + 300, 'iat' => time(),
 ])) . '.x';
 // Signs somebody in with these claims; their renewal token is "renew-<sub>".
@@ -71,7 +71,7 @@ try {
                     ? ['id_token' => $jwt(['sub' => 'jade', 'preferred_username' => 'jade']), 'refresh_token' => 'renew-jade']
                     : ['error' => 'invalid_grant'], 1);
                 $age('jade', 90000);
-                $said = at_once('echo token_owner($argv[3]) === null ? "out" : "in";', array_fill(0, 8, [$token]));
+                $said = at_once('ini_set("error_log", "/dev/null"); echo token_owner($argv[3]) === null ? "out" : "in";', array_fill(0, 8, [$token]));
                 assert_eq([$expected], array_values(array_unique($said)), "answered $status: " . implode(' ', $said));
             }
             foreach ($other as $key => $value) {
@@ -96,6 +96,9 @@ try {
 
         test('nonsense is refused without a crash', function () use ($at, $answer, $discovery, $enter, $is_in, $message) {
             $say = 'Other ne répond pas, ou refuse';
+            $replayed = $enter($at, ['sub' => 'x', 'preferred_username' => 'x', 'nonce' => 'of another attempt']);
+            assert_eq(false, $is_in($replayed), 'a token made for another attempt');
+            assert_contains($say, $message($replayed), 'and it is said');
             foreach ([['id_token' => ['x']], ['id_token' => ''], ['id_token' => 'a.b.c']] as $tokens) {
                 $browser = $enter($at, ['sub' => 'x', 'preferred_username' => 'x'], $tokens);
                 assert_eq(false, $is_in($browser), json_encode($tokens));
@@ -111,6 +114,62 @@ try {
                 assert_contains($say, $message($browser), json_encode($page));
             }
             $answer('discovery', 200, $discovery);
+        });
+    });
+    test('a renewal that was not asked for is left alone', function () use ($enter, $row, $age, $other, $answer) {
+        $root = "    'sso' => null,";
+        foreach ($other as $key => $value) {
+            $before[$key] = getenv($key);
+            putenv($value === null ? $key : "$key=$value");
+        }
+        try {
+            with_config($root, "    'sso' => ['offline' => false],", static function (string $at) use ($enter, $row, $age, $answer): void {
+                $browser = $enter($at, ['sub' => 'lena', 'preferred_username' => 'lena']);
+                assert_eq(0, (int) db()->query('SELECT COUNT(*) FROM sso_grants WHERE user_id = ' . (int) $row('lena')['id'])->fetchColumn(), 'not kept');
+                $answer('renew-lena', 400, ['error' => 'invalid_grant']);
+                $age('lena', 20 * 3600);
+                assert_eq(200, $browser->get('/secrets.php')->status, 'she stays for the day that is promised');
+                $age('lena', 25 * 3600);
+                assert_eq(302, $browser->get('/secrets.php')->status, 'and no longer');
+            });
+        } finally {
+            foreach ($before as $key => $value) {
+                putenv($value === false ? $key : "$key=$value");
+            }
+        }
+    });
+
+    $google = 'https://accounts.google.com:9443';
+    $answer('discovery', 200, [
+        'issuer' => $google, 'authorization_endpoint' => "$google/a", 'token_endpoint' => "$google/t", 'scopes_supported' => ['openid', 'email', 'profile'],
+    ]);
+    $theirs = ['STASHBIN_SSO_ISSUER' => $google, 'STASHBIN_SSO_GROUPS_CLAIM' => 'hd', 'STASHBIN_SSO_GROUP' => 'example.com', 'STASHBIN_SSO_ADMIN_GROUP' => null] + $other;
+    with_instance($theirs, static function (string $at) use ($answer, $jwt, $google, $is_in, $row, $age, $create): void {
+        test('with Google too, somebody who leaves is out at the next check', function () use ($at, $answer, $jwt, $google, $is_in, $row, $age, $create) {
+            $claims = ['iss' => $google, 'sub' => 'nora', 'email' => 'nora@example.com', 'hd' => 'example.com'];
+            // Comes back from Google with these tokens; says what we asked for.
+            $visit = static function (Http $browser, string $address, array $tokens) use ($answer, $jwt, $claims): array {
+                parse_str((string) parse_url($address, PHP_URL_QUERY), $asked);
+                $code = random_token(8);
+                $answer($code, 200, $tokens + ['id_token' => $jwt($claims + ['nonce' => $asked['nonce']])]);
+                return [$asked, (string) $browser->get('/sso.php?' . http_build_query(['code' => $code, 'state' => $asked['state']]))->header('Location')];
+            };
+            $browser = new Http($at);
+            // She had already agreed, so Google does not give what only comes with that.
+            [$asked, $next] = $visit($browser, (string) $browser->get('/sso.php')->header('Location'), []);
+            assert_eq(['offline', null], [$asked['access_type'], $asked['prompt'] ?? null], 'asked without a question');
+            [$asked, $next] = $visit($browser, $next, ['refresh_token' => 'renew-nora']);
+            assert_eq(['consent', 'index.php'], [$asked['prompt'], $next], 'then with one, and she is in');
+
+            [, $next] = $visit($again = new Http($at), (string) $again->get('/sso.php')->header('Location'), []);
+            assert_eq('index.php', $next, 'the next time, what we hold is enough');
+            $token = create_token((int) $row('nora@example.com')['id'], 'nightly', null);
+            $answer('renew-nora', 200, ['id_token' => $jwt(array_diff_key($claims, ['hd' => 1]))]);
+            $age('nora@example.com', 1000);
+            assert_eq([true, 400], [$is_in($browser), $create($token, $at)], 'still there, although Google repeats less');
+            $answer('renew-nora', 400, ['error' => 'invalid_grant']);
+            $age('nora@example.com', 1000);
+            assert_eq([false, 401], [$is_in($browser), $create($token, $at)], 'out a quarter of an hour after she left');
         });
     });
 } finally {

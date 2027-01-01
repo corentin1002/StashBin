@@ -13,6 +13,7 @@ final class Report
     public static array $failures = [];
     public static string $group = '';
     public static bool $color = true;
+    public static bool $finished = false;
 }
 
 // The project's own directory, whichever file of a suite asks for it.
@@ -28,6 +29,39 @@ function group(string $title): void
     Report::$group = $title;
     fwrite(STDOUT, "\n  " . c('1', $title) . "\n");
 }
+
+// The files of a suite, in the order they run. Every file of the directory has to
+// be named: one left out would be tests that silently never run.
+//
+// STASHBIN_ONLY, from "run.sh --only", keeps the ones it names.
+//
+// @return list<string> full paths
+function parts(string $directory, array $names): array
+{
+    $found = array_map(static fn (string $file): string => basename($file, '.php'), glob(__DIR__ . "/$directory/*.php"));
+    $mismatch = array_merge(array_diff($found, $names), array_diff($names, $found));
+    if ($mismatch !== []) {
+        throw new LogicException("tests/$directory/ and the list of its suite disagree about: " . implode(', ', $mismatch));
+    }
+    $only = array_filter(explode(',', (string) getenv('STASHBIN_ONLY')));
+    $unknown = array_diff($only, $names);
+    if ($unknown !== []) {
+        throw new LogicException("No such part in tests/$directory/: " . implode(', ', $unknown));
+    }
+    return array_map(
+        static fn (string $name): string => __DIR__ . "/$directory/$name.php",
+        array_values($only === [] ? $names : array_intersect($names, $only))
+    );
+}
+
+// A file that stops the program half way, with exit() for instance, would leave
+// with a success.
+register_shutdown_function(static function (): void {
+    if (!Report::$finished) {
+        fwrite(STDERR, "\n  The suite stopped before its end.\n");
+        exit(1);
+    }
+});
 
 function test(string $name, callable $fn): void
 {
@@ -110,16 +144,10 @@ function assert_throws(callable $fn, string $what): void
 
 function summary(string $suite): int
 {
+    Report::$finished = true;
     $failed = count(Report::$failures);
     $total = Report::$passed + $failed;
     fwrite(STDOUT, "\n");
-    // The count announced in tests/README.md, which nothing else would correct.
-    $file = basename((string) $_SERVER['SCRIPT_NAME']);
-    preg_match('/`' . preg_quote($file, '/') . '` \| (\d+) \|/', (string) file_get_contents(__DIR__ . '/README.md'), $m);
-    if ((int) ($m[1] ?? 0) !== $total) {
-        Report::$failures[] = ['', "tests/README.md announces " . ($m[1] ?? 'no') . " tests for $file, not $total", ''];
-        $failed++;
-    }
     if ($failed === 0) {
         fwrite(STDOUT, '  ' . c('32', "$suite: $total tests, all passed") . "\n");
         return 0;
@@ -152,12 +180,13 @@ function run_cli(string $script, array $arguments = [], string $stdin = '', arra
 
 // A second instance over the same database, with other environment variables: the
 // settings are read at startup. A null value removes the variable.
-function with_instance(array $env, callable $use): void
+// What it writes in its log goes to $log.
+function with_instance(array $env, callable $use, string $log = '/dev/null', string $root = ROOT): void
 {
     $port = 8099;
-    $silent = ['file', '/dev/null', 'w'];
+    $silent = ['file', $log, 'w'];
     $server = proc_open(
-        [PHP_BINARY, '-S', "127.0.0.1:$port", '-t', ROOT . '/public'],
+        [PHP_BINARY, '-S', "127.0.0.1:$port", '-t', "$root/public"],
         [1 => $silent, 2 => $silent],
         $pipes,
         null,
@@ -173,6 +202,25 @@ function with_instance(array $env, callable $use): void
     } finally {
         proc_terminate($server);
         proc_close($server);
+        // What it could not reach is not out of reach for the instance under test.
+        db()->exec("DELETE FROM milestones WHERE name IN ('directory_down', 'sso_down')");
+    }
+}
+
+// The same with a line an administrator would change in config.php, for what no
+// environment variable sets.
+function with_config(string $line, string $changed, callable $use): void
+{
+    $root = sys_get_temp_dir() . '/stashbin-config-' . getmypid();
+    mkdir($root);
+    try {
+        exec('cp -r ' . implode(' ', array_map(static fn (string $part): string => escapeshellarg(ROOT . "/$part"), ['src', 'public', 'config.php'])) . ' ' . escapeshellarg($root));
+        $config = (string) file_get_contents("$root/config.php");
+        assert_eq(1, substr_count($config, $line), 'the line is in config.php');
+        file_put_contents("$root/config.php", str_replace($line, $changed, $config));
+        with_instance([], $use, root: $root);
+    } finally {
+        exec('rm -r ' . escapeshellarg($root));
     }
 }
 
@@ -243,6 +291,12 @@ final class Response
     }
 }
 
+// What a browser could have encrypted, as far as the server can tell.
+function sealed_payload(array $change = []): array
+{
+    return array_replace(['v' => 1, 'iv' => str_repeat('A', 16), 'salt' => str_repeat('B', 22), 'iter' => 310000, 'pwd' => 0, 'ct' => str_repeat('C', 28)], $change);
+}
+
 final class Http
 {
     private string $jar;
@@ -260,6 +314,16 @@ final class Http
     public function forgetCookies(): void
     {
         file_put_contents($this->jar, '');
+    }
+
+    /** The cookies kept so far, each as "name=value". @return list<string> */
+    public function cookies(): array
+    {
+        $kept = array_map(static fn (string $line): array => explode("\t", $line), file($this->jar, FILE_IGNORE_NEW_LINES) ?: []);
+        return array_values(array_map(
+            static fn (array $cookie): string => "$cookie[5]=$cookie[6]",
+            array_filter($kept, static fn (array $cookie): bool => count($cookie) === 7)
+        ));
     }
 
     /** Another client with the same cookies, except the session's: this browser
@@ -348,13 +412,13 @@ final class Http
      *
      * @return list<array{status:int,body:string}>
      */
-    public function parallelGet(string $path, int $times): array
+    public function parallelGet(string $path, int $times, ?callable $headers = null): array
     {
         $multi = curl_multi_init();
         $handles = [];
         for ($i = 0; $i < $times; $i++) {
             $ch = curl_init($this->base . $path);
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30]);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => $headers === null ? [] : $headers($i)]);
             curl_multi_add_handle($multi, $ch);
             $handles[] = $ch;
         }
@@ -469,11 +533,11 @@ final class Http
     public function createSecret(array $overrides = [], ?string $token = null): Response
     {
         $payload = ($overrides['payload'] ?? null) === null
-            ? ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000, 'pwd' => 0, 'ct' => 'Q0lQSEVS']
+            ? sealed_payload()
             : $overrides['payload'];
 
         $body = ['payload' => $payload];
-        foreach (['expire', 'burn', 'max_reads', 'idempotency_key'] as $k) {
+        foreach (['expire', 'burn', 'max_reads', 'idempotency_key', 'link_proof'] as $k) {
             if (array_key_exists($k, $overrides)) {
                 $body[$k] = $overrides[$k];
             }

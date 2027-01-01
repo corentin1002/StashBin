@@ -103,6 +103,16 @@ test('an open instance has no administration, rather than one open to all', func
 // ---------------------------------------------------------------------------
 group('Deletion by the token alone');
 
+test('plain HTTP leads to HTTPS once the web server itself has answered there', function () {
+    // Nobody administers it, and a header is not proof enough.
+    $visit = static fn (string $how): string => at_once('$_SERVER = ["HTTP_HOST" => "open.example", "SCRIPT_NAME" => "/index.php", "REQUEST_URI" => "/"] + $_SERVER;
+        $argv[3] === "server" ? $_SERVER["HTTPS"] = "on" : $_SERVER["HTTP_X_FORWARDED_PROTO"] = "https";
+        require_https(); echo last_milestone("https") === null ? "no" : "noted";', [[$how]])[0];
+    db()->exec("DELETE FROM milestones WHERE name = 'https'");
+    assert_eq(['no', 'noted'], [$visit('header'), $visit('server')], 'the server, not the visitor');
+    db()->exec("DELETE FROM milestones WHERE name = 'https'");
+});
+
 test('the deletion token is enough, with no session', function () use ($http, $token, $base) {
     $d = $http->createSecret([], $token)->json();
     $anon = new Http($base);
@@ -117,6 +127,18 @@ test('a wrong token is still refused (403) and the secret survives', function ()
     $res = $http->deleteByToken($d['id'], str_repeat('x', 24));
     assert_eq(403, $res->status, 'invalid deletion token');
     assert_eq(200, $http->get('/api.php?id=' . $d['id'])->status, 'secret intact');
+});
+
+test('the page hands over a deletion link, the only way to delete without a list', function () use ($http) {
+    $page = $http->get('/index.php')->body;
+    assert_contains('id="delete-link"', $page, 'the link');
+    assert_not_contains('secrets.php', $page, 'and no list to go to');
+});
+
+test('without a script, the deletion page does not send to a list that is not there', function () use ($http) {
+    preg_match('~<noscript>(.*?)</noscript>~s', $http->get('/delete.php?id=AAAAAAAAAAAAAAAA')->body, $said);
+    assert_contains('JavaScript', $said[1] ?? '', 'what it takes');
+    assert_not_contains('Mes secrets', $said[1] ?? '', 'no list here');
 });
 
 test('opening the deletion link is still not enough', function () use ($http, $token) {
@@ -157,7 +179,7 @@ test('nothing is logged about the readers', function () use ($http, $token) {
 
 // ---------------------------------------------------------------------------
 test('a program creates a secret too, whatever account it names', function () use ($base) {
-    $payload = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C'];
+    $payload = sealed_payload();
     $send = static fn (array $headers): Response => (new Http($base))->post('/api.php', json_encode(['payload' => $payload]), $headers);
     $auth = ['Authorization' => 'Basic ' . base64_encode('anyone:anything')];
     assert_eq(201, $send($auth + ['Content-Type' => 'application/json'])->status, 'created');
@@ -186,8 +208,7 @@ test('reading stays open to anyone holding the link', function () use ($http, $t
 
 test('the server still decrypts nothing', function () use ($http, $token) {
     $marker = 'PLAINTEXTTHATMUSTNEVERAPPEAR';
-    $payload = ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000, 'pwd' => 0,
-                'ct' => base64_encode($marker)];
+    $payload = sealed_payload(['ct' => to_base64url($marker)]);
     $id = $http->createSecret(['payload' => $payload], $token)->json()['id'];
     $stored = db()->query('SELECT payload FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
     assert_eq($payload, json_decode((string) $stored, true), 'payload kept without transformation');
@@ -221,6 +242,7 @@ test('read-once secrets still disappear after reading', function () use ($http, 
 test('the hardening headers are still set', function () use ($base) {
     $res = (new Http($base))->get('/index.php');
     assert_contains("default-src 'none'", (string) $res->header('Content-Security-Policy'), 'strict CSP');
+    assert_eq('DENY', $res->header('X-Frame-Options'), 'never in a frame');
     assert_eq('nosniff', $res->header('X-Content-Type-Options'), 'no type sniffing');
     assert_eq('no-referrer', $res->header('Referrer-Policy'), 'no referrer sent');
 });

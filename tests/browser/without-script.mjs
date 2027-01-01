@@ -7,6 +7,7 @@ import {
   assertTrue,
   browser,
   context,
+  createSecret,
   group,
   login,
   page,
@@ -78,6 +79,7 @@ await test('no such notice shows when a script does run', async () => {
 await test('the inventory works, and its dates fall back to UTC', async () => {
   // The one page that degrades rather than stops: everything is server-side
   // except the timezone conversion.
+  await createSecret(page, { text: 'à inventorier' });
   const p = await scriptlessPage('/secrets.php');
   assertTrue(await p.locator('article.secret').count() > 0, 'the list is drawn');
   await p.locator('article.secret summary').first().click();

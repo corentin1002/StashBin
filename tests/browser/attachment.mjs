@@ -2,7 +2,7 @@
 // whoever opens the link.
 import { readFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
-import { BASE, ENGINE, assertEq, assertTrue, browser, context, createSecret, group, lab, login, page, readSecret, statusSays, test } from './setup.mjs';
+import { another, BASE, ENGINE, assertEq, assertTrue, browser, context, createSecret, group, lab, login, page, readSecret, statusSays, test } from './setup.mjs';
 
 await lab.evaluate(async () => { globalThis.bundle = await import('/assets/js/content.js'); });
 
@@ -63,7 +63,11 @@ await test('one format cannot be passed off as the other', async () => {
   const refused = await lab.evaluate(async () => {
     const fails = (promise) => promise.then(() => false, () => true);
     const two = await bundle.seal({ text: 'x', files: [] }, '');
-    const one = await encryptText('x', '');
+    // The first format, as a program writes it.
+    const raw = (n) => crypto.getRandomValues(new Uint8Array(n));
+    const [k, salt, iv] = [raw(32), raw(16), raw(12)];
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveKey(k, '', salt, 1), new TextEncoder().encode('x'));
+    const one = { urlKey: b64encode(k), payload: { v: 1, iv: b64encode(iv), salt: b64encode(salt), iter: 1, pwd: 0, ct: b64encode(ct) } };
     return [await fails(decryptPayload(two.payload, two.urlKey, '')), await fails(bundle.open(one.payload, one.urlKey, '')),
       await fails(bundle.open({ ...two.payload, v: 2 }, two.urlKey, ''))];
   });
@@ -186,12 +190,14 @@ await test('a file needs no text, takes a password, and can be read only once', 
   });
   const p = await context.newPage();
   await p.goto(share);
-  await p.click('#reveal-btn');
   await p.waitForSelector('#password-prompt:not(.hidden)');
   await p.fill('#paste-password', 'wrong');
   await p.click('#password-form button[type="submit"]');
   await p.waitForSelector('#decrypt-error:not(.hidden)');
   assertTrue(await p.isHidden('#file-content'), 'nothing of the file before the password');
+  const asked = p.waitForEvent('dialog', { timeout: 5000 }).then((d) => d.dismiss().then(() => d.type()), () => 'nothing');
+  await p.evaluate(() => setTimeout(() => location.reload(), 0));
+  assertEq('beforeunload', await asked, 'leaving now would lose it: the browser asks');
   await p.fill('#paste-password', 'phrase');
   await p.click('#password-form button[type="submit"]');
   await p.waitForSelector('#content:not(.hidden)');
@@ -262,7 +268,7 @@ await test('pressing Enter twice on the password still saves the file once', asy
   await p.goto(share);
   await p.waitForSelector('#password-prompt:not(.hidden)');
   await p.fill('#paste-password', 'phrase');
-  await p.evaluate(() => { for (let i = 0; i < 2; i += 1) document.querySelector('#password-form button').click(); });
+  await p.evaluate(() => { for (let i = 0; i < 2; i += 1) document.querySelector('#password-form button[type="submit"]').click(); });
   await p.waitForSelector('#content:not(.hidden)');
   await p.waitForTimeout(1500);
   let saved = 0;
@@ -305,9 +311,19 @@ await test('several files are picked in several goes, and each is saved under it
   assertTrue((await page.textContent('#file-limit')).includes('10,4 Mio au plus'), 'the limit is said beforehand');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#file-add')]);
   assertTrue(chooser.isMultiple(), 'several at once');
+  await page.selectOption('#reads', '');
   await chooser.setFiles([file('a.txt', 1), file('b.exe', 2, 2)]);
   await page.setInputFiles('#file', [file('c.txt', 3), file('d.txt', 4)]);
   assertEq('a.txt,b.exe,c.txt,d.txt', (await page.locator('#files .file-name').allTextContents()).join(), 'added to the first ones');
+  await page.evaluate(() => {
+    const twice = new DataTransfer();
+    for (let i = 0; i < 2; i++) twice.items.add(new File(['same'], 'twice.txt', { lastModified: 1 }));
+    const field = document.getElementById('file');
+    field.files = twice.files;
+    field.dispatchEvent(new Event('change'));
+  });
+  assertEq(1, await page.locator('#files .file-name', { hasText: 'twice.txt' }).count(), 'the same one twice is one file');
+  await page.getByRole('button', { name: 'Retirer twice.txt' }).click();
   await page.getByRole('button', { name: 'Retirer c.txt' }).click();
   assertTrue((await page.textContent('#file-limit')).includes('4 o de fichiers'), 'what they take together');
   await page.click('#submit-btn');
@@ -326,11 +342,11 @@ await test('what a program encrypted and sent opens in the browser, files includ
   // tests/api/basic.php checks that clients/stash.php produces this very vector.
   const vector = JSON.parse(readFileSync('/app/tests/vector-files.json', 'utf8'));
   await page.goto(`${BASE}/index.php`);
-  const link = await page.evaluate(async ({ payload, urlKey }) => {
+  const link = await page.evaluate(async ({ payload, urlKey, linkProof }) => {
     const res = await fetch('api.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
-      body: JSON.stringify({ payload, expire: '1h' }),
+      body: JSON.stringify({ payload, link_proof: linkProof, expire: '1h' }),
     });
     return `${new URL('view.php', location.href).href}?id=${(await res.json()).id}#${urlKey}`;
   }, vector);
@@ -435,6 +451,7 @@ await test('leaving with a file picked and nothing typed asks first', async () =
 
 await test('an empty file, or one too large, is refused before anything is sent', async () => {
   await page.goto(`${BASE}/index.php`);
+  await page.selectOption('#reads', '');
   let sent = 0;
   const count = (req) => { if (req.method() === 'POST') sent += 1; };
   page.on('request', count);
@@ -498,7 +515,7 @@ await test('a file can be taken back, and does not follow into the next secret',
   await page.setInputFiles('#file', one);
   await page.click('#submit-btn');
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  await page.click('#new-paste');
+  await another(page);
   assertEq(0, await page.locator('#files li').count(), 'none left');
 });
 

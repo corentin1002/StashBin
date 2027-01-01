@@ -6,10 +6,58 @@ function config(): array
 {
     static $config = null;
     if ($config === null) {
-        $config = env_overrides(require dirname(__DIR__) . '/config.php');
+        $config = understood(env_overrides(require dirname(__DIR__) . '/config.php'));
     }
     return $config;
 }
+
+// The settings that are numbers: what is delivered, and the least that makes sense.
+const NUMBERS = [
+    'access_log_max' => [100, 0], 'access_log_days' => [90, 0], 'secrets_per_page' => [50, 1],
+    'login_max_failures' => [10, 1], 'login_max_failures_address' => [50, 1], 'login_max_failures_account' => [50, 1],
+    'login_window' => [900, 1], 'invitation_hours' => [72, 1],
+];
+
+// A number written in quotes is still a number. One that makes no sense is replaced by
+// what is delivered and named under "misunderstood", for the administration page: a
+// typo stopped every creation, and no message led to it. The rules for new secrets are
+// another matter, see creation_rules().
+function understood(array $config): array
+{
+    $wrong = [];
+    foreach (NUMBERS as $name => [$delivered, $least]) {
+        $value = $config[$name] ?? ($name === 'access_log_days' ? null : $delivered);
+        if (is_string($value) && preg_match('/^\s*\d{1,12}\s*$/D', $value) === 1) {
+            $value = (int) $value;
+        }
+        if ((!is_int($value) || $value < $least) && !($value === null && $name === 'access_log_days')) {
+            $wrong[] = $name;
+            $value = $delivered;
+        }
+        $config[$name] = $value;
+    }
+    $size = written_size($config['max_size'] ?? '14M');
+    if ($size === null) {
+        $wrong[] = 'max_size';
+        $size = 14 * 1024 ** 2;
+    }
+    return ['max_size' => $size, 'misunderstood' => $wrong] + $config;
+}
+
+// "14M", "14 MB" or a number of bytes; null for what is none of these.
+function written_size(mixed $value): ?int
+{
+    if (!is_int($value) && !is_string($value)) {
+        return null;
+    }
+    if (preg_match('/^\s*(\d{1,15})\s*(?:([kmg])i?)?b?\s*$/iD', (string) $value, $m) !== 1 || (int) $m[1] === 0) {
+        return null;
+    }
+    return (int) $m[1] * ['' => 1, 'k' => 1024, 'm' => 1024 ** 2, 'g' => 1024 ** 3][strtolower($m[2] ?? '')];
+}
+
+// The details of "ldap" and "sso" that are numbers; a variable only holds text.
+const COUNTED = ['max_failures', 'lockout_reset', 'recheck', 'grace'];
 
 // Applies environment overrides on top of config.php, which holds nothing but
 // literal values. A variable that is absent or empty overrides nothing: the
@@ -58,11 +106,16 @@ function env_overrides(array $config): array
         'STASHBIN_LDAP_BIND_PASS'   => 'bind_pass',
         'STASHBIN_LDAP_GROUP'       => 'group',
         'STASHBIN_LDAP_ADMIN_GROUP' => 'admin_group',
+        'STASHBIN_LDAP_FILTER'      => 'filter',
+        'STASHBIN_LDAP_MAX_FAILURES'  => 'max_failures',
+        'STASHBIN_LDAP_LOCKOUT_RESET' => 'lockout_reset',
+        'STASHBIN_LDAP_RECHECK'     => 'recheck',
+        'STASHBIN_LDAP_GRACE'       => 'grace',
     ];
     foreach ($directory as $variable => $key) {
         $value = getenv($variable);
         if (is_string($value) && $value !== '') {
-            $config['ldap'] = [$key => $value] + (is_array($config['ldap'] ?? null) ? $config['ldap'] : []);
+            $config['ldap'] = [$key => ctype_digit($value) && in_array($key, COUNTED, true) ? (int) $value : $value] + (is_array($config['ldap'] ?? null) ? $config['ldap'] : []);
         }
     }
     $starttls = getenv('STASHBIN_LDAP_STARTTLS');
@@ -81,12 +134,21 @@ function env_overrides(array $config): array
         'STASHBIN_SSO_GROUPS_CLAIM'  => 'groups_claim',
         'STASHBIN_SSO_NAME'          => 'name',
         'STASHBIN_SSO_CA'            => 'ca',
+        'STASHBIN_SSO_SCOPE'         => 'scope',
+        'STASHBIN_SSO_RECHECK'       => 'recheck',
+        'STASHBIN_SSO_GRACE'         => 'grace',
     ];
     foreach ($provider as $variable => $key) {
         $value = getenv($variable);
         if (is_string($value) && $value !== '') {
-            $config['sso'] = [$key => $value] + (is_array($config['sso'] ?? null) ? $config['sso'] : []);
+            $config['sso'] = [$key => ctype_digit($value) && in_array($key, COUNTED, true) ? (int) $value : $value] + (is_array($config['sso'] ?? null) ? $config['sso'] : []);
         }
+    }
+
+    $offline = getenv('STASHBIN_SSO_OFFLINE');
+    if (is_string($offline) && $offline !== '') {
+        $config['sso'] = ['offline' => in_array(strtolower($offline), ['1', 'true', 'on', 'yes'], true)]
+            + (is_array($config['sso'] ?? null) ? $config['sso'] : []);
     }
 
     // An explicit comparison rather than a "?:": "0" is falsy in PHP, and that
@@ -114,9 +176,11 @@ function env_overrides(array $config): array
         $config['default_locale'] = strtolower($locale);
     }
 
-    $sender = getenv('STASHBIN_MAIL_FROM');
-    if (is_string($sender) && $sender !== '') {
-        $config['mail_from'] = $sender;
+    foreach (['STASHBIN_MAIL_FROM' => 'mail_from', 'STASHBIN_PUBLIC_URL' => 'public_url'] as $variable => $key) {
+        $value = getenv($variable);
+        if (is_string($value) && $value !== '') {
+            $config[$key] = $value;
+        }
     }
 
     // Same shape as STASHBIN_AUTH, and for the same reason: the value that
@@ -126,9 +190,11 @@ function env_overrides(array $config): array
         $config['trust_proxy'] = !in_array(strtolower($proxy), ['0', 'false', 'off', 'no'], true);
     }
 
-    $encryption = getenv('STASHBIN_SERVER_ENCRYPTION');
-    if (is_string($encryption) && $encryption !== '') {
-        $config['server_encryption'] = in_array(strtolower($encryption), ['1', 'true', 'on', 'yes'], true);
+    foreach (['STASHBIN_API' => 'api', 'STASHBIN_SERVER_ENCRYPTION' => 'server_encryption'] as $variable => $key) {
+        $value = getenv($variable);
+        if (is_string($value) && $value !== '') {
+            $config[$key] = in_array(strtolower($value), ['1', 'true', 'on', 'yes'], true);
+        }
     }
 
     return $config;

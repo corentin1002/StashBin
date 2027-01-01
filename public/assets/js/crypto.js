@@ -22,7 +22,7 @@ export function b64decode(str) {
   return bytes;
 }
 
-// 32 bytes in base64url, without padding: what encryptText() puts in a link.
+// 32 bytes in base64url, without padding: what seal() puts in a link.
 // A key cut short by a chat application, or carrying the full stop that ended
 // the sentence, decrypts nothing — and has to be recognised before a single-use
 // secret is fetched, since fetching is what destroys it.
@@ -53,29 +53,7 @@ export async function deriveKey(urlKeyBytes, password, salt, iterations) {
   );
 }
 
-export async function encryptText(text, password) {
-  const urlKey = crypto.getRandomValues(new Uint8Array(32));
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveKey(urlKey, password, salt, PBKDF2_ITERATIONS);
-  const ct = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
-    key,
-    new TextEncoder().encode(text)
-  );
-  return {
-    urlKey: b64encode(urlKey),
-    payload: {
-      v: 1,
-      iv: b64encode(iv),
-      salt: b64encode(salt),
-      iter: PBKDF2_ITERATIONS,
-      pwd: password ? 1 : 0,
-      ct: b64encode(ct),
-    },
-  };
-}
-
+// Opens the first format, a text and nothing else, which programs still write.
 export async function decryptPayload(payload, urlKeyStr, password) {
   const key = await deriveKey(
     b64decode(urlKeyStr),

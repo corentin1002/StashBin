@@ -32,6 +32,8 @@ await test('an administrator invites somebody, who chooses a password and signs 
   const sent = [];
   p.on('request', (req) => sent.push(req.url()));
   await p.goto(invited);
+  await p.locator('#invited', { hasText: 'browser-guest' }).waitFor();
+  assertEq('browser-guest', await p.inputValue('input[autocomplete="username"]'), 'the browser keeps the password under that name');
   await p.fill('input[name="new"]', 'guest password');
   await p.fill('input[name="again"]', 'something else');
   await p.click('button[type="submit"]');
@@ -56,6 +58,15 @@ await test('an invitation link that lost its token says so', async () => {
   assertTrue((await p.textContent('[data-hash-error]')).includes('Lien incomplet'), 'explained');
   assertTrue(await p.isDisabled('button[type="submit"]'), 'nothing to submit');
   await p.close();
+});
+
+await test('an invitation already used says so before a password is chosen', async () => {
+  const guest = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
+  const p = await guest.newPage();
+  await p.goto(invited);
+  await p.locator('[data-hash-error]', { hasText: 'n’est plus valable' }).waitFor();
+  assertTrue(await p.isDisabled('button[type="submit"]'), 'nothing to submit');
+  await guest.close();
 });
 
 const guestCard = (p) => p.locator('.account', { hasText: 'browser-guest' });

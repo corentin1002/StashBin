@@ -21,7 +21,9 @@ try {
     $ldap = ldap_reader($settings);
     echo "Connected to {$settings['uri']}, encrypted, certificate verified.\n";
     foreach (array_filter([$settings['group'], $settings['admin_group']]) as $group) {
-        ldap_in_group($ldap, $settings, $group, $settings['base'], 'nobody');
+        if (!ldap_group_speaks($ldap, $settings, $group)) {
+            throw new DirectoryUnavailable("the group $group shows no member: check its name, and what bind_dn may read");
+        }
         echo "Group found: $group\n";
     }
     if (!isset($argv[1])) {

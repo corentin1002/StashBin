@@ -18,13 +18,18 @@ $made = & (Join-Path $PSScriptRoot 'vector.ps1') | ConvertFrom-Json
 foreach ($field in 'v', 'iv', 'salt', 'iter', 'pwd', 'ct') {
     Assert-Equal $vector.payload.$field $made.$field "same $field as the browser"
 }
+Assert-Equal $vector.linkProof $made.proof 'same proof of the link'
 
 Assert-Equal 'same' (& (Join-Path $PSScriptRoot 'vector.ps1') -Qr) 'the QR code the other clients draw'
 
 # A server that accepts five requests, keeps what it was sent, and hangs up on the
 # third without an answer.
 $seen = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))
-$port = Get-Random -Minimum 20000 -Maximum 60000
+# A port the system knows to be free: one drawn at random was taken now and then.
+$probe = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback, 0)
+$probe.Start()
+$port = $probe.LocalEndpoint.Port
+$probe.Stop()
 $listener = New-Object Net.HttpListener
 $listener.Prefixes.Add("http://127.0.0.1:$port/")
 $listener.Start()
@@ -54,7 +59,9 @@ try {
     $sealed = { param($body, $header, $files) [Math]::Ceiling((4 + [Text.Encoding]::UTF8.GetByteCount($header) + $files + 16) * 4 / 3) }
     $accent = [string] [char] 0xe9
 
+    $global:LASTEXITCODE = 7
     $link = "$accent-1", 'l2' | & $client -Burn -Expire 1d
+    Assert-Equal 0 $LASTEXITCODE 'an exit code of its own, not that of what ran before'
     Assert-Equal $true ($link -cmatch "^http://127\.0\.0\.1:$port/view\.php\?id=abcdefghijklmnop#[\w-]{43}\z") 'a link'
     Assert-Equal 'Bearer stash_session' $seen[0].Authorization 'the token'
     $body = $seen[0].Body | ConvertFrom-Json
@@ -80,6 +87,8 @@ try {
     Assert-Equal $true ($given.password -cmatch '^[a-zA-Z2-9]{20}\z') 'a password made up here'
     Assert-Equal 1 ($seen[4].Body | ConvertFrom-Json).payload.pwd 'which the secret has'
 
+    $many = @(Join-Path $folder 'a.bin') * 51
+    Assert-Equal '' (& $client -File $many -Encrypt) 'more than fifty files are refused'
     $env:STASHBIN_URL = 'http://example.org'
     Assert-Equal '' ('x' | & $client) 'no link when it fails'
     Assert-Equal 1 $LASTEXITCODE 'and an exit code'

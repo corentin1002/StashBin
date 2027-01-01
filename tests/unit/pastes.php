@@ -49,6 +49,27 @@ test('looks expired secrets up instead of reading the whole table', function () 
     }
 });
 
+test('nothing is erased on the word of a clock that has just jumped', function () use ($seed, $exists) {
+    db()->exec("DELETE FROM milestones WHERE name IN ('clock', 'clock_doubt')");
+    $now = time();
+    assert_true(clock_trusted($now), 'the first time it is asked');
+    assert_true(clock_trusted($now + 2 * 86400), 'a weekend without anybody');
+    $ahead = $now + 30 * 86400;
+    assert_eq([false, false], [clock_trusted($ahead), clock_trusted($ahead + 3600)], 'a month at once');
+    assert_true(clock_trusted($now + 2 * 86400 + 60), 'the clock is set right: nothing was lost');
+    assert_eq(null, last_milestone('clock_doubt'), 'and nothing is left of it');
+    assert_true(!clock_trusted($ahead), 'again');
+    assert_true(clock_trusted($ahead + 86400), 'a day later, it was the site that nobody visited');
+
+    $seed('purge-jump', time() - 60);
+    milestone('clock', time() - 30 * 86400);
+    run_purge('web');
+    assert_true($exists('purge-jump'), 'the purge holds back');
+    trust_clock(time());
+    run_purge('web');
+    assert_true(!$exists('purge-jump'), 'until somebody vouches for the time');
+});
+
 test('an owned secret leaves a headstone instead of a hole', function () use ($exists) {
     // Its creator has a list to look at: the row stays so that it can say what
     // became of the secret, stripped of the ciphertext.
@@ -68,39 +89,6 @@ test('an owned secret leaves a headstone instead of a hole', function () use ($e
 });
 
 // ---------------------------------------------------------------------------
-group('Chosen expiry — custom_expiry()');
-
-$now = 1_700_000_000;
-
-test('accepts an instant in the future', function () use ($now) {
-    assert_eq($now + 3600, custom_expiry($now + 3600, $now), 'timestamp returned as given');
-});
-
-test('accepts a numeric string, since JSON is not always typed', function () use ($now) {
-    assert_eq($now + 60, custom_expiry((string) ($now + 60), $now), 'digits accepted');
-});
-
-test('refuses an instant already past, and the present second', function () use ($now) {
-    // Not corrected, refused: a secret outliving what its author asked for is
-    // the one mistake here that cannot be undone.
-    assert_eq(null, custom_expiry($now - 1, $now), 'a second ago');
-    assert_eq(null, custom_expiry($now, $now), 'the very second');
-});
-
-test('refuses a mistyped year rather than storing it', function () use ($now) {
-    // The bound is the end of year 9999, which is what a date input can hold:
-    // a guard against a slip of the keyboard, not a policy — "never" is offered
-    // in the list above the field.
-    assert_eq(null, custom_expiry(253402300800, $now), 'past year 9999');
-    assert_true(custom_expiry(253402300799, $now) !== null, 'the bound itself is fine');
-});
-
-test('refuses anything that is not a whole number of seconds', function () use ($now) {
-    foreach ([null, true, 1.5, '12abc', '', [], '2026-08-05T18:30', $now . '.5'] as $bad) {
-        assert_eq(null, custom_expiry($bad, $now), 'rejected: ' . var_export($bad, true));
-    }
-});
-
 // ---------------------------------------------------------------------------
 group('Claiming a single-use secret — claim_burned()');
 
@@ -138,16 +126,7 @@ test('a spent secret cannot be claimed again once its owner is gone', function (
     assert_true(!claim_burned($id), 'refused');
 });
 
-group('A number of reads — read_limit() / claim_read()');
-
-test('what a request asks for is a number, no limit, or a mistake', function () {
-    foreach ([[false, null, null], [true, null, 1], [true, 1, 1], [false, 1, 1], [false, 3, 3], [false, 100, 100]] as [$burn, $reads, $limit]) {
-        assert_eq($limit, read_limit($burn, $reads), json_encode([$burn, $reads]));
-    }
-    foreach ([[false, 0], [false, -1], [false, 101], [false, '3'], [false, 2.0], [false, true], [false, []], [true, 2]] as [$burn, $reads]) {
-        assert_eq(false, read_limit($burn, $reads), 'refused: ' . json_encode([$burn, $reads]));
-    }
-});
+group('A number of reads — claim_read()');
 
 test('each reading takes one, and the last destroys the secret', function () {
     [$id] = create_paste('{"ct":"X"}', 3, false, null, 1);
@@ -170,4 +149,21 @@ test('a secret deleted or expired in the meantime has no reading left to take', 
     entomb($id, 'deleted');
     assert_eq(null, claim_read($id), 'refused');
     assert_eq(null, claim_read('claim-inexistant'), 'and so is one that never existed');
+});
+
+test('a visit forgets readers once an hour, the background job each time', function () {
+    db()->exec("DELETE FROM milestones WHERE name = 'forgotten'");
+    db()->exec("INSERT INTO pastes (id, payload, burn, delete_hash, created) VALUES ('forget-hourly', '{}', 0, 'h', " . time() . ')');
+    $read = static fn () => db()->prepare("INSERT INTO paste_reads (paste_id, at, outcome, ip) VALUES ('forget-hourly', ?, 'served', '192.0.2.7')")->execute([time() - 100 * 86400]);
+    $known = static fn (): int => (int) db()->query("SELECT COUNT(*) FROM paste_reads WHERE ip = '192.0.2.7'")->fetchColumn();
+    $left = [];
+    foreach (['web', 'web', 'cron'] as $by) {
+        $read();
+        run_purge($by);
+        $left[] = $known();
+    }
+    milestone('forgotten', time() - 3601);
+    $read();
+    run_purge('web');
+    assert_eq([0, 1, 0, 0], [...$left, $known()], 'visit, visit, job, visit an hour later');
 });

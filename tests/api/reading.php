@@ -28,7 +28,7 @@ test('a well-formed but unknown identifier returns 404, not 400', function () us
 });
 
 test('reading back returns the payload unchanged', function () use ($http, $token) {
-    $payload = ['v' => 1, 'iv' => 'SVYxMjM', 'salt' => 'U0VMMTIz', 'iter' => 310000, 'pwd' => 0, 'ct' => 'Q0lQSEVSVEVYVA'];
+    $payload = sealed_payload();
     $id = $http->createSecret(['payload' => $payload], $token)->json()['id'];
     $got = $http->get('/api.php?id=' . $id)->json();
     assert_eq($payload, $got['payload'], 'payload identical to what was sent');
@@ -36,7 +36,7 @@ test('reading back returns the payload unchanged', function () use ($http, $toke
 });
 
 test('a page that cannot read a secret is told so before it is destroyed', function () use ($http, $token) {
-    $payload = ['v' => 3, 'iv' => str_repeat('A', 16), 'salt' => str_repeat('B', 22), 'iter' => 600000, 'pwd' => 0, 'ct' => str_repeat('C', 28)];
+    $payload = sealed_payload(['v' => 3]);
     $id = $http->createSecret(['payload' => $payload, 'burn' => true], $token)->json()['id'];
     foreach (['', '&v=1', '&v=2', '&v[]=3'] as $version) {
         $res = $http->get("/api.php?id=$id$version");
@@ -55,6 +55,38 @@ test('a page that cannot read a secret is told so before it is destroyed', funct
     assert_eq(409, $http->get("/api.php?id=$counted")->status, 'refused as well with a number of reads');
     assert_eq(1, $http->get("/api.php?id=$counted&v=3")->json()['left'], 'none of which was spent on it');
     assert_eq(404, $http->get("/api.php?id=$id&v=3")->status, 'once');
+});
+
+test('without the whole link, a secret is neither read nor used up', function () use ($http, $token) {
+    $right = ['X-Link-Proof' => link_proof('the key of the link')];
+    $ask = static fn (string $query, array $headers = []): Response => $http->request('GET', "/api.php?$query", null, $headers);
+    foreach ([['burn' => true], ['max_reads' => 1], ['max_reads' => 2], []] as $limits) {
+        $id = $http->createSecret(['link_proof' => $right['X-Link-Proof']] + $limits, $token)->json()['id'];
+        foreach (["id=$id&v=3", "id=$id&meta=1"] as $query) {
+            $res = $ask($query, ['X-Link-Proof' => link_proof('another key')]);
+            assert_eq([403, 'wrong_link'], [$res->status, $res->json()['code']], 'a damaged key');
+        }
+        // A page from before the update, or somebody who found the identifier.
+        $res = $ask("id=$id&v=3");
+        assert_eq([409, 'outdated_page'], [$res->status, $res->json()['code']], 'no proof at all');
+        assert_eq(200, $ask("id=$id&meta=1")->status, 'which page then learns it has to be loaded again');
+        $row = find_paste($id);
+        assert_eq([null, $limits === ['max_reads' => 2] ? 2 : null], [$row['gone'], $row['reads_left']], 'nothing was used up');
+        assert_eq(0, (int) db()->query('SELECT COUNT(*) FROM paste_reads WHERE paste_id = ' . db()->quote($id))->fetchColumn(), 'nor noted as a reading');
+        assert_eq(200, $ask("id=$id&v=3", $right)->status, 'the right link opens it');
+    }
+});
+
+test('a proof that is not one is refused, and the server keeps only its hash', function () use ($http, $token) {
+    $proof = link_proof('some key');
+    foreach (['', "$proof=", substr($proof, 1), 12, [$proof], "$proof\n"] as $wrong) {
+        $res = $http->createSecret(['link_proof' => $wrong], $token);
+        assert_eq(400, $res->status, json_encode($wrong));
+        assert_contains('link_proof', $res->json()['error'], 'named');
+    }
+    $id = $http->createSecret(['link_proof' => $proof], $token)->json()['id'];
+    assert_eq(hash('sha256', $proof), find_paste($id)['link_hash'], 'hashed, like the token that deletes it');
+    assert_not_contains($proof, json_encode(find_paste($id)), 'and nowhere as it came');
 });
 
 test('reading requires no session', function () use ($http, $token, $base) {
@@ -153,11 +185,9 @@ test('a secret with a number of reads counts them down, then disappears', functi
 });
 
 test('a secret with three reads is served to exactly three of twenty simultaneous readers', function () use ($http, $token) {
-    $marker = 'VFJPSVNMRUNURVVSUw';
+    $marker = 'VFJPSVNMRUNURVVSUw0123';
     foreach (range(1, 3) as $round) {
-        $id = $http->createSecret(['max_reads' => 3, 'payload' => [
-            'v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => $marker,
-        ]], $token)->json()['id'];
+        $id = $http->createSecret(['max_reads' => 3, 'payload' => sealed_payload(['ct' => $marker])], $token)->json()['id'];
         $responses = $http->parallelGet('/api.php?id=' . $id, 20);
         $served = array_filter($responses, static fn (array $r): bool => str_contains($r['body'], $marker));
         $left = array_map(static fn (array $r): int => json_decode($r['body'], true)['left'], $served);
@@ -185,6 +215,19 @@ test('a browser with an unreadable name does not cost the secret', function () u
     assert_contains('Odd??', (string) $agent, 'and logged as best it can be');
 });
 
+test('a log that cannot be written does not cost the secret', function () use ($http, $token) {
+    // By then it is already destroyed: an error would be the only copy lost.
+    $id = $http->createSecret(['burn' => true], $token)->json()['id'];
+    db()->exec('ALTER TABLE paste_reads RENAME TO paste_reads_away');
+    try {
+        $res = $http->get("/api.php?id=$id");
+    } finally {
+        db()->exec('ALTER TABLE paste_reads_away RENAME TO paste_reads');
+    }
+    assert_eq(200, $res->status, 'served all the same');
+    assert_true(isset($res->json()['payload']['ct']), 'whole');
+});
+
 test('a single-use secret is served to exactly one of twenty simultaneous readers', function () use ($http, $token) {
     // Reading the row, serving it, then destroying it leaves a window a whole
     // request wide, and every reader arriving inside it used to receive a copy
@@ -192,10 +235,8 @@ test('a single-use secret is served to exactly one of twenty simultaneous reader
     //
     // The bodies are what is counted, not the statuses. A crash used to come
     // back as 200 with a stack trace inside, which is how this went unnoticed.
-    $marker = 'Q0lQSEVSVU5JUVVF';
-    $id = $http->createSecret(['burn' => true, 'payload' => [
-        'v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => $marker,
-    ]], $token)->json()['id'];
+    $marker = 'Q0lQSEVSVU5JUVVF012345';
+    $id = $http->createSecret(['burn' => true, 'payload' => sealed_payload(['ct' => $marker])], $token)->json()['id'];
 
     $responses = $http->parallelGet('/api.php?id=' . $id, 20);
     $served = array_filter($responses, static fn (array $r): bool => str_contains($r['body'], $marker));
@@ -206,6 +247,8 @@ test('a single-use secret is served to exactly one of twenty simultaneous reader
         assert_true(!str_contains($r['body'], 'internal_error'), 'and none reported as a server error');
         assert_true(in_array($r['status'], [200, 404], true), "unexpected status {$r['status']}");
     }
+    $log = db()->query('SELECT outcome, COUNT(*) AS n FROM paste_reads WHERE paste_id = ' . db()->quote($id) . ' GROUP BY outcome')->fetchAll(PDO::FETCH_KEY_PAIR);
+    assert_eq([1, 19], [(int) ($log['served'] ?? 0), (int) ($log['gone'] ?? 0)], 'the nineteen others are in the log too');
 });
 
 test('the access log stops growing once a secret has been read its fill', function () use ($http, $token) {

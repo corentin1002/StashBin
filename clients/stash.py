@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Creates a StashBin secret, and prints the link that reads it.
 
-  export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_...
+  export STASHBIN_URL=https://stash.example.com
+  read -rs STASHBIN_TOKEN; export STASHBIN_TOKEN # asks for it, out of the history
   python3 stash.py --burn                        # asks for the secret, unseen
   printf %s "$secret" | python3 stash.py [--expire=1d] [--burn] [--reads=3] [--json]
-  python3 stash.py --file=report.pdf [--file=key.pem] < /dev/null
+  python3 stash.py --file=report.pdf [--file=key.pem]
   printf %s "$secret" | python3 stash.py --encrypt [--expire=1d] > secret.json
 
-  --expire=WHEN  1h, 1d, 1w, 1m or never (the instance decides otherwise), or
+  --expire=WHEN  1h, 1d, 1w or 1m (unless the instance decides otherwise), or
                  a date, a time and its zone: 2027-01-31T18:00+01:00
   --burn         destroyed as soon as it is read
   --reads=N      destroyed at the Nth reading, from 1 to 100
-  --file=PATH    attaches this file, up to 50 of them; the text may then be empty
+  --file=PATH    attaches this file, up to 50 of them; no text is then read
+  --stdin        with --file, sends the text of the standard input as well
   --generate=N   makes up a password of N characters, from 12 to 64, which the reader
                  will have to type, and gives it with the link
   --json         prints {"link", "delete_link"} rather than the link alone, and
@@ -38,6 +40,11 @@ it uses the OpenSSL library of the system. Elsewhere it needs one package,
 cryptography: Python has no AES-GCM of its own. stash.php and stash.ps1 do the
 same.
 """
+import sys
+
+if sys.version_info < (3, 8):
+    sys.exit("This needs Python 3.8 or later.")
+
 import argparse
 import base64
 import ctypes
@@ -50,8 +57,9 @@ import json
 import os
 import re
 import secrets
+import select
 import shutil
-import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -150,6 +158,12 @@ def encrypt(text, files, password, url_key, salt, iv):
     }
 
 
+def link_proof(url_key):
+    """Shows the server that one holds the link, without saying its key: a damaged
+    link then destroys nothing."""
+    return base64url(hashlib.sha256(b"stashbin:link" + url_key).digest())
+
+
 def attach(path):
     try:
         with open(path, "rb") as file:
@@ -187,17 +201,24 @@ class Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
+LOCAL = re.compile(r"http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", re.IGNORECASE)
+
+
 def send_once(url, authorization, body):
-    request = urllib.request.Request(url, json.dumps(body).encode(), {
-        "Content-Type": "application/json",
-        "Authorization": authorization,
-    })
+    # A proxy has no business with this very machine, and would read the token there.
+    handlers = [Stay, urllib.request.ProxyHandler({})] if LOCAL.match(url) else [Stay]
     try:
-        with urllib.request.build_opener(Stay).open(request, timeout=120) as answer:
+        request = urllib.request.Request(url, json.dumps(body).encode(), {
+            "Content-Type": "application/json",
+            "Authorization": authorization,
+        })
+        with urllib.request.build_opener(*handlers).open(request, timeout=120) as answer:
             status, raw = answer.status, answer.read()
     except urllib.error.HTTPError as error:
+        if 300 <= error.code < 400:
+            return error.code, {"error": f"this address leads to {error.headers.get('Location')}, which STASHBIN_URL should name"}
         status, raw = error.code, error.read()
-    except (OSError, http.client.HTTPException) as error:
+    except (OSError, ValueError, http.client.HTTPException) as error:
         raise Failure(f"Could not reach {url}: {getattr(error, 'reason', error)}") from None
     try:
         answer = json.loads(raw)
@@ -363,14 +384,78 @@ def number_of_reads(value):
     return int(value)
 
 
-def read_text(files):
-    if not sys.stdin.isatty():
+SEVERAL_LINES = "Only one line can be typed or pasted here. For more, use --file, or a pipe: python3 stash.py < file"
+
+
+def ask_secret():
+    """One line, unseen. getpass() would do, but drops what follows the first line
+    of a paste without a word: most of a private key."""
+    try:
+        import termios
+    except ImportError:
+        import msvcrt
+
+        typed = getpass.getpass("Secret: ")
+        time.sleep(0.2)
+        more = msvcrt.kbhit()
+        while msvcrt.kbhit():
+            msvcrt.getwch()
+        if more:
+            raise Failure(SEVERAL_LINES)
+        return typed
+
+    before = termios.tcgetattr(0)
+    unseen = termios.tcgetattr(0)
+    unseen[3] &= ~termios.ECHO
+    # Not the error output, which may be a file that receives the key.
+    with open("/dev/tty", "w") as screen:
+        print("Secret: ", end="", file=screen, flush=True)
         try:
-            return sys.stdin.buffer.read().decode()
-        except UnicodeDecodeError:
-            return ""
-    # Typed here rather than in the command, it stays out of the shell's history.
-    return "" if files else getpass.getpass("Secret: ")
+            termios.tcsetattr(0, termios.TCSAFLUSH, unseen)
+            typed = os.read(0, 65536)
+            # What is left, even without an end of line, can only be seen that way.
+            unseen[3] &= ~termios.ICANON
+            termios.tcsetattr(0, termios.TCSANOW, unseen)
+            more = select.select([0], [], [], 0.2)[0]
+        finally:
+            # Drops the rest as well, which the shell would take for commands.
+            termios.tcsetattr(0, termios.TCSAFLUSH, before)
+            print(file=screen)
+    # A terminal also cuts a line that is too long.
+    if more or len(typed) >= (1023 if sys.platform == "darwin" else 4095):
+        raise Failure(SEVERAL_LINES)
+    return as_text(typed.rstrip(b"\n"))
+
+
+def as_text(data):
+    try:
+        return data.decode()
+    except UnicodeDecodeError:
+        raise Failure("The secret is not UTF-8 text. To send it as it is, use --file.") from None
+
+
+def read_text(files, wanted):
+    # None when it is closed.
+    if sys.stdin is None:
+        return ""
+    if sys.stdin.isatty():
+        # Typed here rather than in the command, it stays out of the shell's history.
+        return "" if files else ask_secret()
+    if wanted or not files:
+        # Windows puts a mark before the text, which nobody sees and a password would keep.
+        text = as_text(sys.stdin.buffer.read())
+        return text[1:] if text[:1] == "\ufeff" else text
+    # In a loop that reads a list, what is there is the rest of the list, and not for
+    # whoever receives this file.
+    notice = threading.Timer(5, print, ["Waiting for the standard input to end. To leave it out: < /dev/null"], {"file": sys.stderr})
+    notice.daemon = True
+    notice.start()
+    try:
+        if sys.stdin.buffer.read(1):
+            raise Failure("There is something on the standard input: --stdin sends it as the text, < /dev/null leaves it out.")
+    finally:
+        notice.cancel()
+    return ""
 
 
 def main(arguments):
@@ -379,6 +464,7 @@ def main(arguments):
     parser.add_argument("--burn", action="store_true")
     parser.add_argument("--reads", type=number_of_reads)
     parser.add_argument("--file", action="append", default=[])
+    parser.add_argument("--stdin", action="store_true")
     parser.add_argument("--generate", type=length_of_password)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--encrypt", action="store_true")
@@ -390,9 +476,13 @@ def main(arguments):
     if options.reads is not None:
         body["max_reads"] = options.reads
 
-    url = os.environ.get("STASHBIN_URL", "").rstrip("/")
-    local = re.match(r"http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", url)
-    if not options.encrypt and not local and not url.startswith("https://"):
+    for name in ("STASHBIN_USER", "STASHBIN_PASS", "STASHBIN_SECRET_PASS"):
+        try:
+            os.environ.get(name, "").encode()
+        except UnicodeEncodeError:
+            raise Failure(f"{name} is not UTF-8 text.") from None
+    url = os.environ.get("STASHBIN_URL", "").strip().rstrip("/")
+    if not options.encrypt and not LOCAL.match(url) and not url.lower().startswith("https://"):
         raise Failure("STASHBIN_URL must be an https:// address: a password is sent there.")
 
     token = os.environ.get("STASHBIN_TOKEN", "").strip()
@@ -412,12 +502,13 @@ def main(arguments):
     if len(options.file) > 50:
         raise Failure("Too many files: 50 at most.")
     files = [attach(path) for path in options.file]
-    text = read_text(files)
+    text = read_text(files, options.stdin)
     if not text and not files:
         raise Failure("The secret is read from standard input, as UTF-8 text.")
 
     url_key = os.urandom(32)
     body["idempotency_key"] = base64url(os.urandom(16))
+    body["link_proof"] = link_proof(url_key)
     body["payload"] = encrypt(text, files, password, url_key, os.urandom(16), os.urandom(12))
     if options.encrypt:
         print(json.dumps(body))
@@ -430,10 +521,13 @@ def main(arguments):
     link = f"{url}/view.php?id={answer['id']}#{base64url(url_key)}"
     delete_link = f"{url}/delete.php?id={answer['id']}#{answer['delete_token']}"
     made_up = {"password": password} if options.generate else {}
-    if options.json:
-        print(json.dumps({"link": link, "delete_link": delete_link, **made_up}))
-    else:
-        print(link, flush=True)
+    try:
+        print(json.dumps({"link": link, "delete_link": delete_link, **made_up}) if options.json else link, flush=True)
+    except OSError as error:
+        # Or Python tries again on its way out.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+        raise Failure(f"The secret is created, but its link could not be written ({error.strerror}): {link}") from None
+    if not options.json:
         if made_up:
             print(f"Password, to send another way than the link: {password}", file=sys.stderr)
     if not options.json and sys.stdout.isatty():

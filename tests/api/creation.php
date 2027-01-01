@@ -40,7 +40,7 @@ group('Creation — payload validation');
 
 foreach (['v', 'iv', 'salt', 'iter', 'pwd', 'ct'] as $field) {
     test("a payload without \"$field\" is refused (400)", function () use ($http, $token, $field) {
-        $minimal = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'C'];
+        $minimal = sealed_payload();
         unset($minimal[$field]);
         $res = $http->createSecret(['payload' => $minimal], $token);
         assert_eq(400, $res->status, "the \"$field\" field is mandatory");
@@ -49,7 +49,7 @@ foreach (['v', 'iv', 'salt', 'iter', 'pwd', 'ct'] as $field) {
 }
 
 test('a payload no browser could decrypt is refused (400)', function () use ($http, $token) {
-    $good = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C'];
+    $good = sealed_payload();
     foreach ([
         ['v' => '1'], ['iv' => 12], ['salt' => null], ['ct' => ['x']], ['ct' => false],
         ['iter' => '310000'], ['iter' => 0], ['iter' => 1.5], ['iter' => 10_000_001],
@@ -62,18 +62,20 @@ test('a payload no browser could decrypt is refused (400)', function () use ($ht
     assert_eq(201, $http->createSecret(['payload' => $good], $token)->status, 'the sound one goes through');
 });
 
-test('what our own pages write is accepted to the letter, and nothing else', function () use ($http, $token) {
-    $good = ['v' => 3, 'iv' => str_repeat('A', 16), 'salt' => str_repeat('B', 22), 'iter' => 600000, 'pwd' => 0, 'ct' => str_repeat('C', 28)];
-    foreach ([
-        ['v' => 4], ['v' => 0], ['v' => -2], ['iv' => str_repeat('A', 15)], ['iv' => str_repeat('A', 16) . "\n"], ['iv' => str_repeat('+', 16)],
-        ['salt' => str_repeat('B', 21)], ['ct' => str_repeat('C', 27)], ['ct' => str_repeat('C', 28) . '='], ['ct' => str_repeat('C', 28) . '<'],
-        ['name' => 'report.pdf'],
-    ] as $bad) {
-        $res = $http->createSecret(['payload' => $bad + $good], $token);
-        assert_eq(400, $res->status, 'rejected: ' . json_encode($bad));
-        assert_eq('bad_payload', $res->json()['code'], 'stable code');
+test('what our own pages and programs write is accepted to the letter, and nothing else', function () use ($http, $token) {
+    foreach ([1 => 22, 2 => 28, 3 => 28] as $v => $shortest) {
+        $good = sealed_payload(['v' => $v, 'ct' => str_repeat('C', $shortest)]);
+        foreach ([
+            ['v' => 4], ['v' => 0], ['v' => -2], ['iv' => str_repeat('A', 15)], ['iv' => str_repeat('A', 16) . "\n"], ['iv' => str_repeat('+', 16)],
+            ['salt' => str_repeat('B', 21)], ['ct' => str_repeat('C', $shortest - 1)], ['ct' => str_repeat('C', 28) . '='], ['ct' => str_repeat('C', 28) . '<'],
+            ['name' => 'report.pdf'],
+        ] as $bad) {
+            $res = $http->createSecret(['payload' => $bad + $good], $token);
+            assert_eq(400, $res->status, "rejected with \"v\": $v: " . json_encode($bad));
+            assert_eq('bad_payload', $res->json()['code'], 'stable code');
+        }
+        assert_eq(201, $http->createSecret(['payload' => $good], $token)->status, 'the sound one goes through');
     }
-    assert_eq(201, $http->createSecret(['payload' => $good], $token)->status, 'the sound one goes through');
 });
 
 test('a value that cannot be written back is refused, not stored as nothing', function () use ($http, $token) {
@@ -107,18 +109,19 @@ test('a "payload" that is not an object is refused (400)', function () use ($htt
 
 test('the size limit is exact: max_size passes, one byte more is refused (413)', function () use ($http, $token) {
     $max = max_size();
-    $body = json_encode(['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'Q']]);
+    $body = json_encode(['payload' => sealed_payload()]);
     // Spaces after the document count towards its size, and change nothing else.
     $sized = static fn (int $bytes): int => $http->createSecret(['raw' => str_pad($body, $bytes)], $token)->status;
     assert_eq(201, $sized($max), 'at the limit');
     assert_eq(413, $sized($max + 1), 'just above');
     assert_eq(413, $sized($max + 5000), 'well above');
+    assert_eq(413, $sized(ini_bytes('17M')), 'past what PHP itself accepts, which then hands over nothing');
 });
 
 test('the largest secret allowed comes back whole', function () use ($http, $token) {
     // Within the memory PHP gives a request by default, whichever the engine.
     $size = max_size() - 1024;
-    $id = $http->createSecret(['raw' => '{"payload":{"v":1,"iv":"A","salt":"B","iter":310000,"pwd":0,"ct":"' . str_repeat('Q', $size) . '"},"burn":true}'], $token)->json()['id'] ?? '';
+    $id = $http->createSecret(['payload' => sealed_payload(['ct' => str_repeat('Q', $size)]), 'burn' => true], $token)->json()['id'] ?? '';
     $res = $http->get('/api.php?id=' . $id);
     assert_eq([200, $size], [$res->status, substr_count($res->body, 'Q')], 'to the byte');
 });
@@ -146,8 +149,7 @@ test('the limit is set by a variable, and never above what PHP accepts', functio
 
 test('large content that stays under the limit is accepted', function () use ($http, $token) {
     $res = $http->createSecret([
-        'payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0,
-                      'ct' => str_repeat('Q', 512 * 1024)],
+        'payload' => sealed_payload(['ct' => str_repeat('Q', 512 * 1024)]),
     ], $token);
     assert_eq(201, $res->status, '512 KiB accepted');
 });
@@ -183,10 +185,17 @@ foreach (['1h' => 3600, '1d' => 86400, '1w' => 604800, '1m' => 2592000] as $key 
     });
 }
 
-test('"never" records no expiry at all', function () use ($http, $token) {
-    $id = $http->createSecret(['expire' => 'never'], $token)->json()['id'];
-    $stored = db()->query('SELECT expires FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
-    assert_eq(null, $stored, 'expires column is null');
+test('a secret without an end is not on offer, unless an administrator says so', function () use ($http, $token, $user, $pass) {
+    $res = $http->createSecret(['expire' => 'never'], $token);
+    assert_eq([400, 'unknown_expiration'], [$res->status, $res->json()['code']], 'refused');
+    with_config("'1m'    => 2592000,", "'1m' => 2592000, 'never' => null,", static function (string $at) use ($user, $pass): void {
+        $person = new Http($at);
+        $token = $person->login($user, $pass);
+        assert_contains('data-forever', $person->get('/index.php')->body, 'in the form, which warns about it');
+        $made = $person->createSecret(['expire' => 'never'], $token)->json();
+        $stored = db()->query('SELECT expires FROM pastes WHERE id = ' . db()->quote($made['id']))->fetchColumn();
+        assert_eq([null, null], [$made['expires'], $stored], 'no expiry at all');
+    });
 });
 
 test('with nothing specified, the configured default lifetime applies', function () use ($http, $token) {
@@ -200,7 +209,7 @@ test('with nothing specified, the configured default lifetime applies', function
 test('a chosen instant is stored as sent', function () use ($http, $token) {
     $at = time() + 12345;
     $id = $http->createSecret(['raw' => [
-        'payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'C'],
+        'payload' => sealed_payload(),
         'expire' => 'custom',
         'expires_at' => $at,
     ]], $token)->json()['id'];
@@ -210,7 +219,7 @@ test('a chosen instant is stored as sent', function () use ($http, $token) {
 
 test('a chosen instant in the past is refused (400)', function () use ($http, $token) {
     $res = $http->createSecret(['raw' => [
-        'payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'C'],
+        'payload' => sealed_payload(),
         'expire' => 'custom',
         'expires_at' => time() - 60,
     ]], $token);
@@ -228,7 +237,7 @@ test('"custom" without an instant is refused (400)', function () use ($http, $to
 
 test('a chosen instant beyond year 9999 is refused (400)', function () use ($http, $token) {
     $res = $http->createSecret(['raw' => [
-        'payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'C'],
+        'payload' => sealed_payload(),
         'expire' => 'custom',
         'expires_at' => 253402300800,
     ]], $token);
@@ -237,7 +246,7 @@ test('a chosen instant beyond year 9999 is refused (400)', function () use ($htt
 
 test('a secret with a chosen expiry dies at that instant, like any other', function () use ($http, $token) {
     $id = $http->createSecret(['raw' => [
-        'payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'C'],
+        'payload' => sealed_payload(),
         'expire' => 'custom',
         'expires_at' => time() + 3600,
     ]], $token)->json()['id'];
@@ -255,7 +264,7 @@ test('single use is true or false, never a guess (400)', function () use ($http,
     }
 });
 
-$minimal = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'C'];
+$minimal = sealed_payload();
 
 test('a field that means nothing is refused by name, not ignored (400)', function () use ($http, $token, $minimal) {
     // Each of these used to create a secret less protected than was asked.
@@ -282,7 +291,7 @@ test('an instant sent without asking for "custom" is refused, not ignored (400)'
 test('an error says which field is wrong, or what is on offer', function () use ($http, $token, $minimal) {
     $said = static fn (array $body): string => $http->createSecret(['raw' => $body], $token)->json()['error'];
     assert_contains('burn', $said(['payload' => $minimal, 'burn' => 'true']), 'the field');
-    assert_contains('1h, 1d, 1w, 1m, never, custom', $said(['payload' => $minimal, 'expire' => '2h']), 'the lifetimes');
+    assert_contains('1h, 1d, 1w, 1m, custom', $said(['payload' => $minimal, 'expire' => '2h']), 'the lifetimes');
     assert_contains('payload', $said([]), 'what is missing');
 });
 
@@ -291,7 +300,13 @@ test('the answer says what was understood', function () use ($http, $token, $min
     $at = time() + 600;
     $chosen = $answer(['expire' => 'custom', 'expires_at' => $at, 'max_reads' => 3]);
     assert_eq([$at, 3], [$chosen['expires'], $chosen['max_reads']], 'the instant and the number of reads');
-    $open = $answer(['expire' => 'never']);
-    assert_eq([null, null], [$open['expires'], $open['max_reads']], 'no limit at all');
+    assert_eq(null, $answer(['expire' => '1d'])['max_reads'], 'no limit');
     assert_eq(1, $answer(['burn' => true])['max_reads'], 'single use');
+});
+
+test('a date already past for the server is explained to a person, not to a programmer', function () use ($http, $token) {
+    $res = $http->createSecret(['expire' => 'custom', 'expires_at' => time() - 60], $token);
+    assert_eq([400, 'bad_expiry'], [$res->status, $res->json()['code']], 'refused');
+    assert_contains('Vérifiez l’heure de votre appareil', $res->json()['error'], 'what to look at');
+    assert_not_contains('expires_at', $res->json()['error'], 'without the name of a field');
 });

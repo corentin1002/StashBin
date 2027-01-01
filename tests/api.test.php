@@ -15,23 +15,24 @@ $http = new Http($base);
 $token = $http->login($user, $pass);
 
 // The files below share the variables above, and run in this order.
-foreach ([
+foreach (parts('api', [
     'storage',
     'creation',
     'resending',
     'basic',
     'encryption',
     'tokens',
-    'rules',
+    'rules', 'closed',
     'reading',
+    'interrupted',
     'deletion',
     'ownership',
     'races',
     'accounts',
     'protocol',
     'update',
-] as $part) {
-    require __DIR__ . "/api/$part.php";
+]) as $part) {
+    require $part;
 }
 
 exit(summary('API business rules'));

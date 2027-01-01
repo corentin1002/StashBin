@@ -1,79 +1,6 @@
 <?php
-// Passwords and invitations: checking them, choosing them, and slowing down
-// whoever tries to guess them.
+// Passwords and invitations: checking them, and choosing them.
 declare(strict_types=1);
-
-// What a failed sign-in counts against, and how many each may accumulate.
-//
-// The address stops one machine guessing; the account stops many machines
-// sharing the work. The second allowance is the larger one on purpose: it can
-// be exhausted by a stranger, and locking somebody out must cost more than
-// mistyping a password does.
-//
-// Hashed, because people type their password into the username field: what lands
-// there has no business sitting in a table. An IPv6 client owns a whole /64 and
-// can change address at will, so the network is what is counted — except for an
-// IPv4 address written the IPv6 way, all of which share the same first half.
-function login_buckets(string $username, ?string $ip): array
-{
-    $network = (string) $ip;
-    $packed = $ip === null ? false : @inet_pton($ip);
-    if ($packed !== false && str_starts_with($packed, str_repeat("\0", 10) . "\xff\xff")) {
-        $network = (string) inet_ntop(substr($packed, 12));
-    } elseif ($packed !== false && strlen($packed) === 16) {
-        $network = bin2hex(substr($packed, 0, 8));
-    }
-    return [
-        hash('sha256', 'address:' . $network) => (int) (config()['login_max_failures'] ?? 10),
-        hash('sha256', 'account:' . $username) => (int) (config()['login_max_failures_account'] ?? 50),
-    ];
-}
-
-function login_window(): int
-{
-    return (int) (config()['login_window'] ?? 900);
-}
-
-// Counts an attempt before the password is looked at, and returns null when it
-// is one too many. Written first and counted second: checking first would let
-// any number of simultaneous guesses through the same gap.
-//
-// An attempt that is refused takes its own rows back, so that knocking on a
-// closed door does not keep it closed.
-//
-// @param array<string,int> $buckets see login_buckets()
-function claim_attempts(array $buckets): ?array
-{
-    $now = time();
-    db()->prepare('DELETE FROM login_attempts WHERE at <= ?')->execute([$now - login_window()]);
-
-    $insert = db()->prepare('INSERT INTO login_attempts (bucket, at) VALUES (?, ?)');
-    $count = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE bucket = ?');
-    $claimed = [];
-    foreach ($buckets as $bucket => $max) {
-        $insert->execute([$bucket, $now]);
-        $claimed[] = (int) db()->lastInsertId();
-        $count->execute([$bucket]);
-        $total = (int) $count->fetchColumn();
-        $count->closeCursor();
-        if ($total > $max) {
-            release_login_attempt($claimed);
-            return null;
-        }
-    }
-    return $claimed;
-}
-
-// Takes back the rows of one attempt — one that succeeded, or was refused. The
-// failures that came before stay: forgiving them would let anyone with an
-// account of their own reset the count between two guesses at somebody else's.
-function release_login_attempt(array $claimed): void
-{
-    $delete = db()->prepare('DELETE FROM login_attempts WHERE id = ?');
-    foreach ($claimed as $id) {
-        $delete->execute([$id]);
-    }
-}
 
 // Returns the account these credentials open, or null.
 //
@@ -118,52 +45,6 @@ function verify_credentials(string $username, string $password): ?array
             return verify_credentials($username, $password);
         }
         $user['pass_hash'] = $hash;
-    }
-    return $user;
-}
-
-function is_local_name(string $username): bool
-{
-    if (str_contains($username, "\0") || !preg_match('//u', $username)) {
-        return false;
-    }
-    $stmt = db()->prepare("SELECT COUNT(*) FROM users WHERE username = ? AND source = 'local'");
-    $stmt->execute([$username]);
-    return (int) $stmt->fetchColumn() > 0;
-}
-
-// The account these credentials open, null when they open none, or false when
-// too many attempts have failed lately to look at them at all. Every way in goes
-// through here, so that guessing is counted once, wherever it is tried.
-//
-// Throws DirectoryUnavailable when the answer is the directory's to give, and it
-// gives none.
-function sign_in(string $username, string $password): array|false|null
-{
-    $username = trim($username);
-    $attempt = claim_attempts(login_buckets($username, client_ip()));
-    if ($attempt === null) {
-        header('Retry-After: ' . login_window());
-        return false;
-    }
-    $user = verify_credentials($username, $password);
-    // Our own accounts come first and are never looked for in the directory:
-    // nobody there can take one over by having its name.
-    if ($user === null && directory_enabled()) {
-        try {
-            $user = directory_sign_in($username, $password, is_local_name($username));
-        } catch (DirectoryUnavailable $e) {
-            release_login_attempt($attempt);
-            throw $e;
-        }
-    }
-    if ($user !== null) {
-        release_login_attempt($attempt);
-    }
-    if ($user === false) {
-        header('Retry-After: ' . login_window());
-    } elseif ($user !== null) {
-        note_login((int) $user['id']);
     }
     return $user;
 }
@@ -323,5 +204,5 @@ function note_login(int $id): void
 // An unguessable value fit for a link.
 function random_token(int $bytes): string
 {
-    return rtrim(strtr(base64_encode(random_bytes($bytes)), '+/', '-_'), '=');
+    return to_base64url(random_bytes($bytes));
 }

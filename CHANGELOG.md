@@ -4,6 +4,113 @@ Every notable change to StashBin is documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.0] - 2027-01-01
+
+### Changed
+
+- **The API is closed by default.** Programs can create secrets only once the administrator sets `'api' => true` in `config.php`, or `STASHBIN_API=1`. **If scripts already use your instance, add this line when you update**: until then they are answered `api_closed`. Tokens are kept and can still be revoked, and the site itself is not affected.
+- **A secret is read once, unless its author chooses otherwise.** The form used to start without a limit. `default_reads`, in `config.php`, changes that; programs are not concerned.
+- With accounts, the page no longer shows a deletion link next to the one to send, which was easy to mistake for it. The list of secrets deletes just as well.
+- "Specific date and time" starts from tomorrow at the same time, and no longer from two minutes ahead.
+- **The clients no longer send what is on the standard input along with `--file`**, unless `--stdin` asks for it: in a loop, it was the rest of the list, for the wrong person. They stop and say so, rather than leave a text out.
+- **"Never" is no longer among the lifetimes on offer.** Such a secret outlived even the account of its author. To offer it again, add `'never' => null` to `expirations` in `config.php`; until then, scripts that ask for it are answered `unknown_expiration`. Secrets already created are left as they are.
+- `php bin/user.php del` stops when some secrets of the account can still be read, and wants `--delete-secrets` or `--keep-secrets`.
+- `'max_size' => '14MB'` is understood, and so is a number in quotes. A value that makes no sense is replaced by the one delivered, and **Status** names it: it used to stop every creation, with nothing to say why.
+- Signing in lasts two hours without a visit and a day at most, unless "Stay signed in" is ticked. It used to depend on the server, some twenty minutes on most.
+- Updating signs everybody out once, where the site is on HTTPS: the session cookie has another name.
+- **Somebody the company no longer vouches for keeps their API tokens, stopped.** They used to be deleted when a person left the group of the directory, and a mistake there cost every script its token. They work again if the person comes back. Disabling an account still deletes them.
+- When the company directory turns somebody away although their password is right (not in the group, password to be changed, account created here under the same name), the server's log says why, and the sign-in page where to look.
+- **Single sign-on with Google is off until `group` is set.** Without it, anybody with a Google account could open one here, and **Status** was green. If that is your case, give your domain **before updating**: see [Single sign-on](docs/ADMINISTRATION.md#single-sign-on).
+- In the access log, a browser is named in plain words ("Chrome, Windows"), what it declares in full being one click away, and a long log shows its ten latest accesses first.
+- On MariaDB and MySQL, creating a secret and opening one's list no longer read whole tables.
+- The sign-in page says which password to type when there is a company directory.
+- The README says what StashBin does not protect from: whoever takes control of the server can read everything created or opened from then on.
+- **PHP 8.3 is now the oldest version supported**, instead of 8.1. PHP no longer fixes security flaws in 8.1 and 8.2. Debian 12 and Ubuntu 22.04 come with those: update the system, or PHP, before StashBin.
+
+### Added
+
+- `public_url`, the address of the site, for the links the server writes itself behind a proxy that changes it. Nothing to set otherwise.
+- Once a secret is created, the page says until when it can be read and how many times.
+- Files can be dropped onto the creation page. One that was used to open in its place, and the text was lost.
+- **Deleting an account says how many of its secrets can still be read**, and can destroy them with it. Nobody could delete them afterwards.
+- The page of users can be searched, and comes fifty at a time.
+- **Status** shows the room left on the disk, the time of the server, and how many secrets never expire. `php bin/user.php space` says which accounts take the most.
+- The deployment guide covers changing the address of a site, and backing up MariaDB, MySQL and PostgreSQL. It installs a release rather than the work in progress.
+- The server's log says what administrators do to accounts, which sign-ins are refused, and which addresses are turned away.
+- Signing in leads to the page that asked for it, and the sign-in page says what to do about a forgotten password.
+- The users page shows whose access the company has closed, and since when.
+- `EXAMPLE\alice`, as Windows has people write it, is understood when signing in through Active Directory.
+- "Stay signed in" exists for single sign-on too, as a second link under the button. The provider is still asked every quarter of an hour.
+- `php bin/user.php link alice alice~3f2a1b` hands an account from before single sign-on over to the person, with its secrets. They used to start again with an empty list.
+- Every detail of the `ldap` and `sso` settings can be given by an environment variable, for a container whose `config.php` cannot be changed.
+- `SECURITY.md`, linked from the About page: a private way to report a flaw, and how to hear about a release that fixes one.
+- Advice on sending a secret, on the About page and one click away from the form: how many reads, how to give the password, what to do after a mistake.
+- `CONTRIBUTING.md`: what StashBin promises, the tests that hold it, and the traps already met. All of it was in French only.
+
+### Fixed
+
+- **A session that ends while a secret is being written no longer costs the text and the files.** The page sends again by itself once signed in elsewhere, and otherwise opens the sign-in page in a new tab.
+- **The link of a secret, shown once, can no longer be lost by a wrong click**: as long as nobody has copied it, leaving the page or creating another secret asks first.
+- **A connection cut while a secret arrives no longer loses it.** The server had already destroyed it, and the sender read that it had been opened. The page that asked for it now gets it again, by itself or when loaded again, for ten minutes, and nobody else does. A single-use secret is therefore erased as soon as it has been shown, or ten minutes later at the latest, rather than at the instant it is sent. A number of reads is not counted down twice either.
+- **A damaged link no longer destroys a single-use secret**, nor does its identifier alone, as found in the log of a web server. The page now shows that it holds the key, without telling the key: otherwise nothing is given and nothing is touched. This protects the secrets created from now on. **Update the server before the clients**: an older server refuses what the new ones send (`unknown_field`). A program that reads secrets has to send `X-Link-Proof`, described in the API documentation.
+- **The password of a secret is asked for before it is fetched**, and no longer after: whoever did not have it at hand lost a single-use secret by pressing the button. The browser also asks before leaving as soon as the secret is on its way.
+- The list of secrets says "opened" rather than "read": the server cannot know whether the reader had the right password.
+- The reading page says how much of a large secret has arrived.
+- A link followed by a full stop, a bracket or a space opens, and the right link pasted over a damaged one loads.
+- The reader can show the password they type, and a space picked up when copying it no longer makes it incorrect, nor do accents typed on another system.
+- "How to use one", on the tokens page, leads to the API documentation again.
+- **Status says what the proxy is missing**, with the line to add, instead of advising to turn `trust_proxy` on and off at once. It notices two proxies in a row, which make all visitors share one address, and shows yours as StashBin sees it. The deployment guide now shows how to set the proxy.
+- Behind a proxy that does not say that visitors are on HTTPS, pages no longer redirect to themselves for ever.
+- "Create another secret" starts from the usual lifetime as well, and no longer from "Never" when that was the last choice. The form can no longer be changed while it is being sent, which changed nothing of what was. An old browser unable to draw the QR code still gives the link.
+- A page whose script did not arrive says so, rather than staying empty. On a phone, pulling the page down no longer loads it again over a secret.
+- To a screen reader, each button that copies or shows says what.
+- **`stash.py` lost the text, without a word**, when it was not UTF-8 and a file came along. And several lines pasted into `stash.py` or `stash.ps1` were cut to the first, most of a private key for one: they are refused. `stash.php` no longer adds an end of line to what is typed.
+- `stash.ps1` refuses an empty `-Expire` instead of ignoring it, and says `0` when it succeeds whatever ran before.
+- The clients say why a server could not be reached and where a redirection leads, and `stash.py` gives the link on the error output when it cannot write it: the secret exists.
+- **Ten wrong passwords no longer lock a whole office out.** They were counted for the address, which everybody there may share: a script left with an old password was enough. They now count for the account from that address, and fifty are needed for the address itself (`login_max_failures_address`). A new password, chosen by a link, opens the account at once.
+- The button to sign out, on a page opened before signing in again, did nothing and said nothing. It now says that you are still signed in.
+- A browser that refuses cookies is told so when signing in, rather than "session expired" for ever. One whose cookie is damaged gets another.
+- **A disk that fills up no longer stops everything.** With SQLite, creating a secret is refused while there is still room to sign in, read and delete; nobody could, not even to make room.
+- **A server clock set wrong no longer destroys secrets that are still good.** When it jumps by more than three days, nothing is erased for a day, and **Status** says so. It also notices a cron job that stopped behind a date to come.
+- **The backup script of the guide reported success without a database to back up.** If you use it, take the new one from [DEPLOYMENT.md](DEPLOYMENT.md#backing-up).
+- In the list, an expired secret is dated by its expiry and no longer by the day it was erased, "opened 100 times" says "at least" when the log is full, and the page says that a robot may have opened the link.
+- A time that the server finds already past is explained in plain words, and the messages about a link cut short no longer speak of tokens.
+- The commands in `bin/` refuse to run as `root` with SQLite, which locked the site out of its database, and give the line to type instead. The cron line no longer sends an email every fifteen minutes.
+- Disabling an account was said to lose nothing, when it deletes its API tokens. It asks first when there are some.
+- Taking an administrator's rights away cancels the links they issued: the page now says for whom.
+- The page of an invitation says at once that the link is no longer good, rather than once a password is chosen, and names the account.
+- A name is recognised whatever its capitals, and two names can no longer differ by them alone, nor by a character that cannot be seen. A phone no longer adds a capital to the name typed.
+- `php bin/user.php` refuses words it does not understand: `add boss --admin` created an ordinary account without a word. `unlink` no longer replaces the password of a local account.
+- Mistyping your current password in **My account** while the directory is down no longer ends in an internal error.
+- **While the company directory or the single sign-on provider is down, the site no longer slows down for everybody**, people reading a secret included. One visitor a minute waits for it, two seconds at most, and the others are told at once. An incomplete entry in the directory no longer passes for a breakdown.
+- With two directory servers, losing the first one no longer adds ten seconds to every sign-in.
+- **A mistake in the `group` of the company directory no longer passes for an empty group.** Everybody was signed out within a quarter of an hour, and their API tokens deleted, while **Status** said that all was well.
+- **Status** notices a client secret that is wrong or ran out at the single sign-on provider. It said that all was well while nobody could sign in.
+- An outage at the single sign-on provider is no longer told as "you do not have access", and the server's log says why somebody was turned away: not in the group, or a group the provider never sends.
+- With `'offline' => false`, people signed in through the provider stay for the day that is documented, and their API tokens as long. Access ended after half an hour without a visit.
+- **With Google, somebody who leaves the company is noticed within a quarter of an hour**, like everywhere else, instead of a day. People no longer have to sign in again every day, nor API tokens stop overnight. Each person is asked to agree once more.
+- Clicking twice on the button of the single sign-on provider, or opening it in two tabs, no longer makes both fail.
+- Turned away under one account of the single sign-on provider, you can choose another: it asks again who you are, instead of sending you straight back.
+- A script whose token cannot be checked because the company directory or the provider is down is told so (`503`, `directory_down`), and no longer that its token was revoked.
+- On an open instance, whoever was signed in when authentication was turned off is no longer recorded as the owner of what they create.
+- An invisible character that Windows puts before a text no longer ends up in a secret created by a script, and the one it puts at the end of a line no longer ends up in a password given to `bin/user.php`, which asks for it twice when it is typed.
+- On a phone, the chosen date comes right after the list it belongs to, the button that copies a long text stays within reach, and the menus no longer cut each other. Printed, a secret is dark on white even for somebody in dark mode.
+- The API reference lists every error code, and says that reading through the API uses up a read.
+
+### Security
+
+- **A stranger could lock people's Windows accounts from the sign-in page**, by spacing wrong passwords out, where a company directory locks accounts after some failures. StashBin forgot failures after fifteen minutes, the directory only after a pause without any. **If yours waits more than 30 minutes, set `lockout_reset`** in the `ldap` setting. Somebody who used up their four attempts now waits two hours instead of fifteen minutes.
+- **A stranger could put a site out of reach with a single request**, when it stood behind a proxy that passes on the `X-Forwarded-Proto` header visitors write, as nginx does unless told otherwise, with `trust_proxy` on. Every page then redirected to itself, for everybody, until a line was deleted from the database. Only a signed-in administrator can now establish that the site answers over HTTPS. **If that happened to yours, updating is enough**: pages open again, and an administrator's next visit settles it.
+- A secret sent in the older format (`"v": 1`) is checked as strictly as the others: what no browser could open is refused (`bad_payload`), and so is any field beyond the six described, such as a title, which the server could have read.
+- The browser of whoever creates a secret no longer writes the text, the password or the link to its own disk, to open its tabs again, and going back no longer shows the text. Nor does it check its spelling, which some do by sending it to their maker, or translate the secret on the reading page, which changed it.
+- The clients keep a token meant for this very machine away from the proxy set on it. `stash.php` no longer shows the secret when PHP has no `openssl`. The examples keep the token out of the history of the shell.
+- Over HTTPS, a site on a neighbouring name can no longer plant a session of its own in a visitor's browser, and so receive the secrets they create.
+- A form on another site could replace the session of a visitor with an empty one, and sign them out.
+- The SQLite database is created closed to the other accounts of the machine, and what is erased from it is always overwritten. On shared hosting, **close your folder** as the [deployment guide](DEPLOYMENT.md#shared-hosting) now says.
+- **The sign-in page no longer tells which names exist in the company directory.** The fifth wrong password was answered differently for somebody who exists, and so was an enormous one.
+- While the company directory was down, wrong passwords for the accounts created on the instance were not counted: they could be guessed without limit.
+- The installation guide has browsers keep to HTTPS (`Strict-Transport-Security`), and pages refuse to be framed by browsers too old for `frame-ancestors`.
+
 ## [1.5.0] - 2027-01-01
 
 ### Added

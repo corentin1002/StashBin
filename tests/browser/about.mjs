@@ -14,6 +14,18 @@ group('About, and installation');
 
 const visitor = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
 
+await test('whoever is about to send a secret finds advice, without losing what they typed', async () => {
+  await page.goto(`${BASE}/index.php`);
+  await page.fill('#secret', 'à moitié écrit');
+  const [advice] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('link', { name: 'Conseils d’utilisation' }).click()]);
+  await advice.waitForLoadState();
+  assertTrue(await advice.getByRole('heading', { name: 'Bien s’en servir' }).isVisible(), 'the advice');
+  assertEq(5, await advice.locator('#advice li').count(), 'every line of it');
+  await advice.close();
+  assertEq('à moitié écrit', await page.inputValue('#secret'), 'the text is still there');
+  await page.fill('#secret', '');
+});
+
 await test('any visitor finds the purpose, the licence and the source code from any page', async () => {
   const p = await visitor.newPage();
   await p.goto(`${BASE}/view.php?id=${'a'.repeat(16)}#${'k'.repeat(43)}`);
@@ -24,6 +36,7 @@ await test('any visitor finds the purpose, the licence and the source code from 
   const text = await about.textContent('main');
   for (const word of ['par un simple lien', 'licence MIT', 'GitHub']) assertTrue(text.includes(word), word);
   assertEq(1, await about.locator('a[href="https://github.com/corentin1002/StashBin"]').count(), 'link to the project');
+  assertEq(1, await about.locator('a[href$="/security/policy"]').count(), 'and a private way to report a flaw');
   await about.close();
   await p.close();
 });

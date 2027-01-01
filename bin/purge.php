@@ -3,7 +3,7 @@
 // Wipes what has outlived its time. Meant for cron, in
 // /etc/cron.d/stashbin:
 //
-//   */15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
+//   */15 * * * *  www-data  php /var/www/StashBin/bin/purge.php >/dev/null
 //
 // An expired secret is refused to everyone from the second it expires, whether
 // or not this runs. But its ciphertext is only wiped when somebody creates a
@@ -19,6 +19,7 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 require dirname(__DIR__) . '/src/bootstrap.php';
+refuse_root();
 
 [$wiped, $forgotten] = run_purge('cron');
 printf("%d expired secret(s) wiped.\n", $wiped);

@@ -5,8 +5,9 @@ Creates a StashBin secret, and prints the link that reads it.
 .DESCRIPTION
 The secret is encrypted here, files and their names included: the server never
 receives them, nor the key. This file stands on its own, so that it can be copied
-anywhere. It needs nothing but Windows PowerShell 5.1, which comes with Windows, or
-PowerShell 7. stash.php and stash.py do the same.
+anywhere. It needs nothing but PowerShell 7, or Windows PowerShell 5.1, which comes
+with Windows, and .NET Framework 4.7.2, which comes with it since 2018. stash.php and
+stash.py do the same.
 
 In a terminal, the link comes with its QR code, for a phone to scan. A program that
 reads the output, or a variable that takes it, gets the link alone: a password made
@@ -21,7 +22,7 @@ Passwords come from the environment because other programs can read the argument
 of a command.
 
 .PARAMETER Expire
-1h, 1d, 1w, 1m or never (the instance decides otherwise), or a date, a time and its
+1h, 1d, 1w or 1m (unless the instance decides otherwise), or a date, a time and its
 zone: 2027-01-31T18:00+01:00
 
 .PARAMETER Burn
@@ -31,7 +32,11 @@ Destroyed as soon as it is read.
 Destroyed at the Nth reading, from 1 to 100.
 
 .PARAMETER File
-Attaches these files, up to 50 of them; the text may then be empty.
+Attaches these files, up to 50 of them; the text may then be left out.
+
+.PARAMETER Stdin
+With -File, and started from another shell, sends the text of the standard input as
+well.
 
 .PARAMETER Generate
 Makes up a password of that many characters, from 12 to 64, which the reader will have
@@ -69,6 +74,7 @@ param(
     [switch] $Burn,
     [ValidateRange(1, 100)] [int] $Reads,
     [string[]] $File = @(),
+    [switch] $Stdin,
     [ValidateRange(12, 64)] [int] $Generate,
     [switch] $Json,
     [switch] $Encrypt,
@@ -80,6 +86,7 @@ begin {
     Set-StrictMode -Version 2
     $ErrorActionPreference = 'Stop'
     $Iterations = 600000
+    $Local = '^http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|\z)'
     $Lines = New-Object System.Collections.Generic.List[string]
 
     function ConvertTo-Base64Url([byte[]] $Bytes) {
@@ -111,10 +118,41 @@ begin {
         $all = New-Object IO.MemoryStream
         [Console]::OpenStandardInput().CopyTo($all)
         try {
-            (New-Object Text.UTF8Encoding $false, $true).GetString($all.ToArray())
+            # Windows puts a mark before the text, which nobody sees and a password
+            # would keep.
+            (New-Object Text.UTF8Encoding $false, $true).GetString($all.ToArray()) -replace '^\uFEFF', ''
         } catch {
             throw 'What comes from the standard input is not UTF-8 text.'
         }
+    }
+
+    # In a loop that reads a list, what is there is the rest of the list, and not for
+    # whoever receives this file.
+    function Assert-NothingWaiting {
+        $one = New-Object byte[] 1
+        $reading = [Console]::OpenStandardInput().ReadAsync($one, 0, 1)
+        if (-not $reading.Wait(5000)) {
+            [Console]::Error.WriteLine('Waiting for the standard input to end. To leave it out: < /dev/null')
+        }
+        if ($reading.Result -gt 0) { throw 'There is something on the standard input: -Stdin sends it as the text, < /dev/null leaves it out.' }
+    }
+
+    # One line, unseen: the rest of a paste would be dropped without a word, which is
+    # most of a private key.
+    function Read-Secret {
+        $typed = Read-Host -Prompt 'Secret' -AsSecureString
+        Start-Sleep -Milliseconds 200
+        $more = $false
+        # Not every host has a keyboard to ask about, and a terminal also sends answers of
+        # its own, which are no text.
+        try {
+            while ([Console]::KeyAvailable) {
+                $key = [Console]::ReadKey($true)
+                if ($key.Key -eq 'Enter' -or -not [char]::IsControl($key.KeyChar)) { $more = $true }
+            }
+        } catch { }
+        if ($more) { throw 'Only one line can be typed or pasted here. For more, use -File, or: Get-Content -Raw file | .\stash.ps1' }
+        (New-Object Management.Automation.PSCredential 'x', $typed).GetNetworkCredential().Password
     }
 
     function Get-RandomBytes([int] $Count) {
@@ -239,11 +277,22 @@ namespace StashBin {
         $content.Write($header, 0, $header.Length)
         foreach ($one in $Files) { $content.Write($one.Bytes, 0, $one.Bytes.Length) }
 
+        if ($null -eq [Security.Cryptography.Rfc2898DeriveBytes].GetConstructor([type[]] @([byte[]], [byte[]], [int], [Security.Cryptography.HashAlgorithmName]))) {
+            throw 'This needs .NET Framework 4.7.2 or later, or PowerShell 7.'
+        }
         [byte[]] $secret = $UrlKey + (ConvertTo-Utf8 $Password)
         $derived = New-Object Security.Cryptography.Rfc2898DeriveBytes $secret, $Salt, $Iterations, ([Security.Cryptography.HashAlgorithmName]::SHA256)
         $sealed = Protect-Bytes $derived.GetBytes(32) $Iv $content.ToArray() ([Text.Encoding]::ASCII.GetBytes('stashbin:3'))
         '{"v":3,"iv":"' + (ConvertTo-Base64Url $Iv) + '","salt":"' + (ConvertTo-Base64Url $Salt) + '","iter":' + $Iterations +
             ',"pwd":' + [int] ($Password -ne '') + ',"ct":"' + (ConvertTo-Base64Url $sealed) + '"}'
+    }
+
+    # Shows the server that one holds the link, without saying its key: a damaged link
+    # then destroys nothing.
+    function Get-LinkProof([byte[]] $UrlKey) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        [byte[]] $both = [Text.Encoding]::ASCII.GetBytes('stashbin:link') + $UrlKey
+        ConvertTo-Base64Url $sha.ComputeHash($both)
     }
 
     function Read-Attachment([string] $Path) {
@@ -283,6 +332,8 @@ namespace StashBin {
             $request.Headers['Authorization'] = $Authorization
             # What identifies us is for this address, not for wherever it might point.
             $request.AllowAutoRedirect = $false
+            # A proxy has no business with this very machine, and would read the token there.
+            if ($Url -match $Local) { $request.Proxy = $null }
             $request.Timeout = 120000
             $request.ContentLength = $bytes.Length
             $stream = $request.GetRequestStream()
@@ -293,13 +344,20 @@ namespace StashBin {
             $cause = $_.Exception
             while ($cause -isnot [Net.WebException] -and $null -ne $cause.InnerException) { $cause = $cause.InnerException }
             if ($cause -is [Net.WebException]) { $answer = $cause.Response }
-            if ($null -eq $answer) { throw "Could not reach ${Url}: $($cause.Message)" }
+            if ($null -eq $answer) {
+                while ($null -ne $cause.InnerException) { $cause = $cause.InnerException }
+                throw "Could not reach ${Url}: $($cause.Message)"
+            }
         }
         $reader = New-Object IO.StreamReader $answer.GetResponseStream(), ([Text.Encoding]::UTF8)
         $said = try { $reader.ReadToEnd() } catch { '' }
         $status = [int] $answer.StatusCode
+        $to = $answer.Headers['Location']
         $answer.Close()
         try { $said = ConvertFrom-Json $said } catch { $said = $null }
+        if ($status -ge 300 -and $status -lt 400) {
+            $said = [pscustomobject] @{ error = "this address leads to $to, which STASHBIN_URL should name" }
+        }
         [pscustomobject] @{ Status = $status; Answer = $said }
     }
 
@@ -514,18 +572,20 @@ process {
 }
 
 end {
+    # Left by whatever ran before, it would say that this failed.
+    $global:LASTEXITCODE = 0
     if ($Help) {
         Get-Help $PSCommandPath -Detailed
         return
     }
     try {
         $fields = @()
-        if ($Expire -ne '') { $fields += ConvertTo-Lifetime $Expire }
+        if ($PSBoundParameters.ContainsKey('Expire')) { $fields += ConvertTo-Lifetime $Expire }
         if ($Burn) { $fields += '"burn":true' }
         if ($PSBoundParameters.ContainsKey('Reads')) { $fields += '"max_reads":' + $Reads }
 
-        $url = (Get-Setting 'STASHBIN_URL').TrimEnd('/')
-        if (-not $Encrypt -and $url -cnotmatch '^(https://|http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|\z))') {
+        $url = (Get-Setting 'STASHBIN_URL').Trim().TrimEnd('/')
+        if (-not $Encrypt -and $url -notmatch '^https://' -and $url -notmatch $Local) {
             throw 'STASHBIN_URL must be an https:// address: a password is sent there.'
         }
         $token = (Get-Setting 'STASHBIN_TOKEN').Trim()
@@ -547,16 +607,16 @@ end {
         $secret = $Lines -join "`n"
         if ($Lines.Count -eq 0 -and [Console]::IsInputRedirected) {
             # Started from another shell, which has a pipeline of its own.
-            $secret = Read-StandardInput
+            if ($files.Count -eq 0 -or $Stdin) { $secret = Read-StandardInput } else { Assert-NothingWaiting }
         } elseif ($Lines.Count -eq 0 -and $files.Count -eq 0) {
             # Typed here rather than in the command, it stays out of the history.
-            $typed = Read-Host -Prompt 'Secret' -AsSecureString
-            $secret = (New-Object Management.Automation.PSCredential 'x', $typed).GetNetworkCredential().Password
+            $secret = Read-Secret
         }
         if ($secret -eq '' -and $files.Count -eq 0) { throw 'The secret comes from the pipeline: "text" | .\stash.ps1' }
 
         $urlKey = Get-RandomBytes 32
         $fields += '"idempotency_key":' + (ConvertTo-JsonString (ConvertTo-Base64Url (Get-RandomBytes 16)))
+        $fields += '"link_proof":' + (ConvertTo-JsonString (Get-LinkProof $urlKey))
         $fields += '"payload":' + (New-Payload $secret $files $password $urlKey (Get-RandomBytes 16) (Get-RandomBytes 12))
         $body = '{' + ($fields -join ',') + '}'
         if ($Encrypt) {
