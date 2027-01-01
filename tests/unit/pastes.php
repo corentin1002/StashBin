@@ -150,3 +150,20 @@ test('a secret deleted or expired in the meantime has no reading left to take', 
     assert_eq(null, claim_read($id), 'refused');
     assert_eq(null, claim_read('claim-inexistant'), 'and so is one that never existed');
 });
+
+test('a visit forgets readers once an hour, the background job each time', function () {
+    db()->exec("DELETE FROM milestones WHERE name = 'forgotten'");
+    db()->exec("INSERT INTO pastes (id, payload, burn, delete_hash, created) VALUES ('forget-hourly', '{}', 0, 'h', " . time() . ')');
+    $read = static fn () => db()->prepare("INSERT INTO paste_reads (paste_id, at, outcome, ip) VALUES ('forget-hourly', ?, 'served', '192.0.2.7')")->execute([time() - 100 * 86400]);
+    $known = static fn (): int => (int) db()->query("SELECT COUNT(*) FROM paste_reads WHERE ip = '192.0.2.7'")->fetchColumn();
+    $left = [];
+    foreach (['web', 'web', 'cron'] as $by) {
+        $read();
+        run_purge($by);
+        $left[] = $known();
+    }
+    milestone('forgotten', time() - 3601);
+    $read();
+    run_purge('web');
+    assert_eq([0, 1, 0, 0], [...$left, $known()], 'visit, visit, job, visit an hour later');
+});

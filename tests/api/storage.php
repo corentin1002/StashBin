@@ -80,3 +80,16 @@ test('the command line says who takes the room', function () use ($http, $token,
     $http->createSecret([], $token);
     assert_matches('/^' . preg_quote($user, '/') . ' +[\d.]+ [KM]?i?B +\d+ secret/m', run_cli('user.php', ['space'])[1], 'by account');
 });
+
+test('counting and listing one\'s secrets does not read those of everybody', function () {
+    if (!in_array(db_settings(config()['db'])['driver'], ['mysql', 'mariadb'], true)) {
+        return; // Each engine tells in its own way: tests/unit/pastes.php asks SQLite.
+    }
+    $names = db()->query("SELECT DISTINCT index_name AS name FROM information_schema.statistics
+                           WHERE table_schema = DATABASE() AND table_name = 'pastes'")->fetchAll(PDO::FETCH_COLUMN);
+    assert_eq([true, false], [in_array('pastes_of_owner', $names, true), in_array('pastes_by_owner', $names, true)], 'the new index, and not the old one');
+    $plan = db()->query('EXPLAIN SELECT COUNT(*) FROM pastes WHERE owner_id = 1 AND gone IS NULL')->fetch();
+    assert_contains('Using index', (string) $plan['Extra'], 'counted without opening a secret');
+    $plan = db()->query('EXPLAIN SELECT id FROM pastes FORCE INDEX (pastes_of_owner) WHERE owner_id = 1 ORDER BY created DESC, seq DESC LIMIT 50')->fetch();
+    assert_not_contains('filesort', (string) $plan['Extra'], 'listed in the order of the index');
+});

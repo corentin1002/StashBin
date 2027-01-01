@@ -89,7 +89,13 @@ function run_purge(string $by): array
 {
     $done = [purge_readings(), 0];
     if (clock_trusted(time())) {
-        $done = [$done[0] + purge_expired(), forget_readers(config()['access_log_days'])];
+        $done[0] += purge_expired();
+        // Counted in days, and it goes through the whole log on MariaDB and MySQL: once
+        // an hour is enough for a visit.
+        if ($by === 'cron' || abs(time() - (last_milestone('forgotten') ?? 0)) >= 3600) {
+            $done[1] = forget_readers(config()['access_log_days']);
+            milestone('forgotten');
+        }
         db()->prepare('DELETE FROM remembered_logins WHERE expires <= ?')->execute([time()]);
     }
     milestone('purge_' . $by);

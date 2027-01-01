@@ -93,6 +93,17 @@ return [
             }
         };
 
+        $drop = static function (string $on, string $name) use ($pdo): void {
+            try {
+                $pdo->exec("DROP INDEX $name ON $on");
+            } catch (PDOException $e) {
+                // Never there, or already gone: 1091.
+                if (($e->errorInfo[1] ?? null) !== 1091) {
+                    throw $e;
+                }
+            }
+        };
+
         // The same for a column. Says whether it had to be added.
         $column = static function (string $on, string $name, string $definition) use ($pdo): bool {
             $known = $pdo->prepare('SELECT COUNT(*) FROM information_schema.columns
@@ -172,7 +183,9 @@ return [
         $column('pastes', 'link_hash', 'VARCHAR(64) NULL');
         $column('pastes', 'reading_hash', 'VARCHAR(64) NULL');
         $column('pastes', 'reading_until', 'BIGINT NULL');
-        $index('pastes', 'pastes_by_owner', 'owner_id, created');
+        // In this order before the old one goes: the foreign key needs one of them.
+        $index('pastes', 'pastes_of_owner', 'owner_id, created, seq, gone');
+        $drop('pastes', 'pastes_by_owner');
         $index('paste_reads', 'paste_reads_by_reader', 'ip, at');
 
         // What purge_expired() looks for, on every creation: see sqlite.php.

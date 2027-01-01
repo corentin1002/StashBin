@@ -15,8 +15,11 @@ test('the first requests after an update migrate the database once, together, an
         // The index its foreign key relied on before pastes_by_owner.
         db()->exec('CREATE INDEX pastes_owner ON pastes (owner_id)');
     }
-    foreach (['pastes_by_owner', 'pastes_by_expiry', 'pastes_orphans'] as $index) {
+    foreach ([$engine === 'mysql' ? 'pastes_of_owner' : 'pastes_by_owner', 'pastes_by_expiry', 'pastes_orphans'] as $index) {
         db()->exec("DROP INDEX $index$on");
+    }
+    if ($engine === 'mysql') {
+        db()->exec('CREATE INDEX pastes_by_owner ON pastes (owner_id, created)');
     }
     db()->exec('ALTER TABLE pastes DROP COLUMN reads_left');
     if ($engine !== 'pgsql') {
