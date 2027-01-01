@@ -17,6 +17,8 @@ function answer(btn, key) {
 
 // Refused by the browser: the text is left selected, ready to be copied.
 function leaveSelected(el) {
+  // No browser copies from a field that hides what it holds.
+  if (el.type === 'password') document.querySelector(`button.reveal[data-reveal="${el.id}"]`)?.click();
   getSelection().selectAllChildren(el);
   if (el.tagName === 'INPUT') el.select();
 }

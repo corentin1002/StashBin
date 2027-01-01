@@ -2,7 +2,6 @@
 import { nameReveal } from './common.js';
 
 const field = document.getElementById('password');
-const eye = document.querySelector('button.reveal[data-reveal="password"]');
 const options = document.getElementById('password-options');
 const length = document.getElementById('password-length');
 const kinds = [...options.querySelectorAll('input[data-kind]')];
@@ -38,10 +37,15 @@ function sync() {
   document.getElementById('password-copy').classList.toggle('hidden', field.value === '');
 }
 
+/** Puts a password in a field, in the clear or behind its eye. */
+export function fill(input, value, shown) {
+  input.value = value;
+  input.type = shown ? 'text' : 'password';
+  nameReveal(document.querySelector(`button.reveal[data-reveal="${input.id}"]`), shown);
+}
+
 function set(value, shown) {
-  field.value = value;
-  field.type = shown ? 'text' : 'password';
-  nameReveal(eye, shown);
+  fill(field, value, shown);
   sync();
 }
 

@@ -56,7 +56,10 @@ await test('within the rules, the secret is created and opens with its password'
   await p.fill('#password', 'typed by hand');
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  assertEq('typed by hand', await p.getByLabel('Mot de passe', { exact: true }).inputValue(), 'given next to the link');
+  const given = p.locator('#result').getByLabel('Mot de passe', { exact: true });
+  assertEq('password typed by hand', `${await given.getAttribute('type')} ${await given.inputValue()}`, 'given next to the link, hidden');
+  await p.locator('#result').getByRole('button', { name: 'Afficher' }).click();
+  assertEq('text', await given.getAttribute('type'), 'shown on demand');
   assertEq('held back', await readSecret(own, await p.inputValue('#share-link'), { password: 'typed by hand', confirmBurn: true }), 'read');
 });
 
@@ -92,7 +95,8 @@ await test('the password the page makes up is as long and as varied as asked, an
   await p.fill('#secret', 'made up');
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  assertEq(last, await p.inputValue('#password-used'), 'given');
+  assertEq(`password ${last}`, `${await p.getAttribute('#password-used', 'type')} ${await p.inputValue('#password-used')}`, 'given, hidden again although the one before was shown');
+  await p.click('[data-reveal="password-used"]');
   await p.setViewportSize({ width: 360, height: 640 });
   assertTrue(await p.evaluate(() => { const el = document.getElementById('password-used'); return el.scrollWidth <= el.clientWidth; }), 'whole on a phone, to be read aloud');
   assertEq('made up', await readSecret(own, await p.inputValue('#share-link'), { password: last, confirmBurn: true }), 'read');

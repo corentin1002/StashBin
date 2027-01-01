@@ -6,7 +6,7 @@ import { hide, setText, show } from './dom.js';
 import { humanBytes } from './files.js';
 import { t } from './i18n.js';
 import { offerLanguages } from './languages.js';
-import { clearPassword } from './password.js';
+import { clearPassword, fill } from './password.js';
 import { qrModules } from './qr.js';
 import { upload } from './upload.js';
 
@@ -298,7 +298,7 @@ createForm.addEventListener('submit', async (ev) => {
     drawCode(link);
     // The reader needs it too. The one that encrypted, whatever the field holds now.
     document.getElementById('password-result').classList.toggle('hidden', used === '');
-    document.getElementById('password-used').value = used;
+    fill(document.getElementById('password-used'), used, false);
     document.getElementById('delete-link').value =
       new URL('delete.php', window.location.href).href +
       '?id=' + data.id + '#' + data.delete_token;
