@@ -187,12 +187,11 @@ $counts = reads_on_offer($rules['reads']);
         </svg>
       </details>
     </div>
-    <!-- Only for a password the page made up. -->
     <div id="password-result" class="hidden">
-      <label for="password-made"><?= e(t('view.password_label')) ?></label>
+      <label for="password-used"><?= e(t('view.password_label')) ?></label>
       <div class="copy-row">
-        <input type="text" id="password-made" readonly aria-describedby="password-apart" autocomplete="off">
-        <button type="button" class="copy quiet" data-copy="password-made"><?= e(t('create.copy')) ?></button>
+        <input type="text" id="password-used" readonly aria-describedby="password-apart" autocomplete="off">
+        <button type="button" class="copy quiet" data-copy="password-used"><?= e(t('create.copy')) ?></button>
       </div>
       <p class="muted" id="password-apart"><?= e(t('create.password_apart')) ?></p>
     </div>

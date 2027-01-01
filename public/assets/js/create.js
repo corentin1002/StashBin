@@ -6,7 +6,7 @@ import { hide, setText, show } from './dom.js';
 import { humanBytes } from './files.js';
 import { t } from './i18n.js';
 import { offerLanguages } from './languages.js';
-import { clearPassword, madeUp } from './password.js';
+import { clearPassword } from './password.js';
 import { qrModules } from './qr.js';
 import { upload } from './upload.js';
 
@@ -222,15 +222,16 @@ let attempt = null;
 async function prepare(limits) {
   const text = secret.value;
   const files = [...chosen];
-  const asked = JSON.stringify([text, password.value, limits]);
+  const typed = password.value;
+  const asked = JSON.stringify([text, typed, limits]);
   if (attempt?.asked === asked && attempt.files.length === files.length
     && files.every((file, rank) => file === attempt.files[rank])) return attempt;
   attempt = null;
   const content = { text, files: await readFiles() };
   if (requestSize(content) > maxSize) throw new Error(tooLarge());
-  const { urlKey, payload } = await seal(content, password.value);
+  const { urlKey, payload } = await seal(content, typed);
   const key = b64encode(crypto.getRandomValues(new Uint8Array(16)));
-  attempt = { asked, files, urlKey, body: JSON.stringify({ idempotency_key: key, payload, ...limits }) };
+  attempt = { asked, files, urlKey, password: typed, body: JSON.stringify({ idempotency_key: key, payload, ...limits }) };
   return attempt;
 }
 
@@ -283,7 +284,7 @@ createForm.addEventListener('submit', async (ev) => {
 
     if (!canDecrypt()) throw new Error(t('insecure_context'));
 
-    const { urlKey, body } = await prepare({
+    const { urlKey, body, password: used } = await prepare({
       expire: expire.value,
       expires_at: expiresAt,
       max_reads: chosenReads(),
@@ -295,9 +296,9 @@ createForm.addEventListener('submit', async (ev) => {
     const link = base.href + '?id=' + data.id + '#' + urlKey;
     document.getElementById('share-link').value = link;
     drawCode(link);
-    // Its author has only seen it go by, and the reader needs it.
-    document.getElementById('password-result').classList.toggle('hidden', madeUp() === null);
-    document.getElementById('password-made').value = madeUp() ?? '';
+    // The reader needs it too. The one that encrypted, whatever the field holds now.
+    document.getElementById('password-result').classList.toggle('hidden', used === '');
+    document.getElementById('password-used').value = used;
     document.getElementById('delete-link').value =
       new URL('delete.php', window.location.href).href +
       '?id=' + data.id + '#' + data.delete_token;

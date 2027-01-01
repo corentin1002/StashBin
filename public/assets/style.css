@@ -112,7 +112,7 @@ label.checkbox .muted { display: block; font-weight: 400; }
   .choices { column-gap: 0.7rem; }
   .choices .checkbox { gap: 0.4rem; }
   /* Read aloud to somebody, it has to show whole. */
-  .copy-row .share, #password-made { flex-basis: 100%; }
+  .copy-row .share, #password-used { flex-basis: 100%; }
 }
 
 /* --- Buttons --------------------------------------------------------------- */

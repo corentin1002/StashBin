@@ -56,13 +56,18 @@ await test('within the rules, the secret is created and opens with its password'
   await p.fill('#password', 'typed by hand');
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  assertTrue(await p.isHidden('#password-result'), 'a password somebody typed is not put on the screen');
+  assertEq('typed by hand', await p.getByLabel('Mot de passe', { exact: true }).inputValue(), 'given next to the link');
   assertEq('held back', await readSecret(own, await p.inputValue('#share-link'), { password: 'typed by hand', confirmBurn: true }), 'read');
 });
 
 await test('the next secret starts from the rules again', async () => {
   await p.click('#new-paste');
   assertEq('7', await p.inputValue('#reads'), 'the number of reads');
+  await p.fill('#secret', 'no password');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  assertTrue(await p.isHidden('#password-result'), 'without a password, none is given');
+  await p.click('#new-paste');
   assertEq('', await p.inputValue('#password'), 'no password left');
   assertTrue(await p.isVisible('#reads-help'), 'explained');
 });
@@ -87,9 +92,9 @@ await test('the password the page makes up is as long and as varied as asked, an
   await p.fill('#secret', 'made up');
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  assertEq(last, await p.inputValue('#password-made'), 'given');
+  assertEq(last, await p.inputValue('#password-used'), 'given');
   await p.setViewportSize({ width: 360, height: 640 });
-  assertTrue(await p.evaluate(() => { const el = document.getElementById('password-made'); return el.scrollWidth <= el.clientWidth; }), 'whole on a phone, to be read aloud');
+  assertTrue(await p.evaluate(() => { const el = document.getElementById('password-used'); return el.scrollWidth <= el.clientWidth; }), 'whole on a phone, to be read aloud');
   assertEq('made up', await readSecret(own, await p.inputValue('#share-link'), { password: last, confirmBurn: true }), 'read');
   await p.click('#new-paste');
   assertEq(' password', `${await made()} ${await p.getAttribute('#password', 'type')}`, 'gone with the next one');

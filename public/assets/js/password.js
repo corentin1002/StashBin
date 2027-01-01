@@ -57,7 +57,7 @@ options.addEventListener('input', makeUp);
 field.addEventListener('input', sync);
 
 /** What the page made up and nobody changed since, or null. */
-export const madeUp = () => (generated !== null && field.value === generated ? generated : null);
+const madeUp = () => (generated !== null && field.value === generated ? generated : null);
 
 /** Emptied and hidden again: the next password starts under the same protection as
  *  the first, whatever the previous one was revealed as. */
