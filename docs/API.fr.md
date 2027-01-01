@@ -26,7 +26,8 @@ Chacun est un fichier unique, à copier là où il sert. Il chiffre le secret, l
 **Linux et macOS**, avec Python ≥ 3.8. Sous Linux, il n'y a rien à installer : le script utilise la bibliothèque OpenSSL du système. Sous macOS, ou si le script le demande, ajoutez le paquet `cryptography` (`python3 -m pip install cryptography`, `apt install python3-cryptography` ou `dnf install python3-cryptography`) :
 
 ```bash
-export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_…
+export STASHBIN_URL=https://stash.example.com
+read -rs STASHBIN_TOKEN; export STASHBIN_TOKEN   # collez le token, puis Entrée : il reste hors de l'historique
 python3 stash.py --expire=1d --burn          # demande le secret, qui ne s'affiche pas
 printf %s "$password" | python3 stash.py --expire=1d --burn
 # https://stash.example.com/view.php?id=…#…
@@ -36,7 +37,9 @@ printf %s "$password" | python3 stash.py --expire=1d --burn
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-$env:STASHBIN_URL = 'https://stash.example.com'; $env:STASHBIN_TOKEN = 'stash_…'
+$env:STASHBIN_URL = 'https://stash.example.com'
+$token = Read-Host 'Token' -AsSecureString          # reste hors de l'historique
+$env:STASHBIN_TOKEN = (New-Object PSCredential 'x', $token).GetNetworkCredential().Password
 .\stash.ps1 -Expire 1d -Burn                 # demande le secret, qui ne s'affiche pas
 $password | .\stash.ps1 -Expire 1d -Burn
 ```
@@ -48,13 +51,14 @@ $password | .\stash.ps1 -Expire 1d -Burn
 | `--expire=1d` | `-Expire 1d` | `1h`, `1d`, `1w`, `1m`, `never`, ou une date avec son heure et son fuseau : `2027-01-31T18:00+01:00` |
 | `--burn` | `-Burn` | Détruit dès sa lecture |
 | `--reads=3` | `-Reads 3` | Détruit à la troisième lecture, jusqu'à 100 |
-| `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Joint des fichiers, jusqu'à 50 ; il peut alors n'y avoir aucun texte (`< /dev/null` dans un script) |
+| `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Joint des fichiers, jusqu'à 50. Aucun texte n'est alors lu |
+| `--stdin` | `-Stdin` | Avec des fichiers, envoie aussi le texte de l'entrée standard. Sans cette option, ce qui s'y trouve est refusé : dans une boucle, ce serait la suite de la liste |
 | `--generate=20` | `-Generate 20` | Génère un mot de passe de cette longueur, de 12 à 64 caractères, et le donne avec le lien |
 | `--json` | `-Json` | Affiche aussi le lien de suppression, ainsi que le mot de passe généré |
 | `--encrypt` | `-Encrypt` | [Chiffre sans envoyer](#en-chiffrant-soi-même) |
 | `--help` | `-Help` | Rappelle tout cela |
 
-Lancé depuis un autre programme (`powershell -File stash.ps1 …`), `stash.ps1` ne prend qu'un seul fichier.
+Lancé depuis un autre programme (`powershell -File stash.ps1 …`), `stash.ps1` ne prend qu'un seul fichier. PowerShell 5.1 demande .NET Framework 4.7.2, livré avec Windows depuis 2018 ; sous Windows Server 2016, installez-le d'abord.
 
 On peut demander au lecteur un mot de passe, mêlé au chiffrement : le vôtre, dans la variable `STASHBIN_SECRET_PASS`, ou un que le client génère, avec `--generate`.
 
@@ -65,7 +69,7 @@ Dans un terminal, le lien s'accompagne de son **QR code**, à scanner avec un t�
 Ici, le texte part tel quel, en HTTPS, et **le serveur le voit passer**. C'est refusé (`encryption_disabled`) tant que vous ne l'autorisez pas par `'server_encryption' => true` dans `config.php`.
 
 ```bash
-export STASHBIN_TOKEN=stash_…
+read -rs STASHBIN_TOKEN   # collez le token, puis Entrée
 
 curl https://stash.example.com/api.php \
   -H @<(printf 'Authorization: Bearer %s' "$STASHBIN_TOKEN") \
@@ -76,7 +80,7 @@ JSON
 # {"id":"…","delete_token":"…","expires":1798639200,"max_reads":1,"link":"https://stash.example.com/view.php?id=…#…"}
 ```
 
-Écrit ainsi, en bash ou en zsh, ni le token ni le secret n'apparaissent dans la liste des commandes en cours, que tout utilisateur de la machine peut lire.
+Écrit ainsi, en bash ou en zsh, ni le token ni le secret n'apparaissent dans la liste des commandes en cours, que tout utilisateur de la machine peut lire. Le texte tapé entre les deux `JSON`, lui, reste dans l'historique du terminal : dans un script, ou pour un secret important, prenez-le dans une variable ou un fichier.
 
 | Champ | Valeur |
 |---|---|
@@ -96,7 +100,9 @@ Le serveur chiffre aussitôt le secret et n'en garde aucune trace : ni le texte 
 Pour que le serveur ne voie rien, chiffrez d'abord et laissez `curl` envoyer le résultat. Aucun réglage n'est nécessaire :
 
 ```bash
-# 1. Chiffrer, sur votre machine : la requête va dans secret.json, la clé dans key.txt
+# 1. Chiffrer, sur votre machine : la requête va dans secret.json, la clé dans key.txt.
+#    À eux deux, ils sont le secret : personne d'autre ne doit pouvoir les lire
+umask 077
 printf %s "$secret" | python3 stash.py --encrypt --expire=1d --burn > secret.json 2> key.txt
 
 # 2. Envoyer
@@ -108,6 +114,7 @@ curl https://stash.example.com/api.php \
 
 # 3. Le lien : l'« id » reçu, puis la clé, qui n'est jamais partie
 echo "https://stash.example.com/view.php?id=ID#$(cat key.txt)"
+rm secret.json key.txt
 ```
 
 Voici la requête la plus simple que puisse produire un client, dans n'importe quel langage. Les clients écrivent le format qui peut porter des fichiers, décrit plus bas (`"v": 3`), qu'il y en ait ou non, pour que le serveur ne puisse pas le savoir :
@@ -125,7 +132,7 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 - `ct` est le texte UTF-8 chiffré en AES-256-GCM, son étiquette de 16 octets à la fin.
 - Le payload contient ces six champs et aucun autre, `iv` en exactement 16 caractères et `salt` en 22.
 - `expire` est l'une des valeurs ci-dessus, ou `custom` avec `expires_at`, un horodatage Unix. `expire`, `burn` et `max_reads` peuvent être omis. `password` ne va pas avec un payload : il est refusé.
-- `idempotency_key`, facultatif, permet de renvoyer la requête sans risque quand sa réponse s'est perdue : 22 à 64 caractères en base64url, tirés au hasard pour chaque secret (16 octets suffisent). La même clé avec le même payload redonne la première réponse au lieu de créer un second secret. Gardez-la pour vous, comme le jeton de suppression, qui s'en déduit. Nos pages et les clients en envoient une et essaient deux fois d'eux-mêmes ; comme `--encrypt` en écrit une aussi, `curl --retry 3 --retry-all-errors` est sans risque avec `secret.json`. Elle ne va pas avec `secret`.
+- `idempotency_key`, facultatif, permet de renvoyer la requête sans risque quand sa réponse s'est perdue : 22 à 64 caractères en base64url, tirés au hasard pour chaque secret (16 octets suffisent). La même clé avec le même payload redonne la première réponse au lieu de créer un second secret, avec la durée du premier, même si vous en demandez une autre : `expires` dit laquelle. Un autre nombre de lectures est refusé (`key_reused`). Gardez-la pour vous, comme le jeton de suppression, qui s'en déduit. Nos pages et les clients en envoient une et essaient deux fois d'eux-mêmes ; comme `--encrypt` en écrit une aussi, `curl --retry 3 --retry-all-errors` est sans risque avec `secret.json`. Elle ne va pas avec `secret`.
 - `link_proof`, facultatif, protège le secret d'un lien abîmé, et de qui trouverait son identifiant sans la clé : le SHA-256 de `stashbin:link` suivi des 32 octets de `K`, en base64url. Le serveur en garde un haché, ne peut rien en déduire, et ne donne plus le secret qu'à une demande qui porte la même valeur dans un en-tête `X-Link-Proof`. Nos pages et les clients l'envoient. Il ne va pas avec `secret`, pour lequel le serveur le calcule lui-même.
 - Avec `"v": 3`, qu'écrivent nos propres pages et les clients, des fichiers peuvent accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "files": [{"name": "rapport.pdf", "size": 1234}]}` en JSON UTF-8, puis les octets des fichiers à la suite ; sans fichier, `files` est vide. `stashbin:3` est donné à AES-GCM comme donnée additionnelle. Les secrets créés auparavant peuvent avoir `"v": 2` : un fichier au plus, un en-tête `{"text": "…", "name": "rapport.pdf"}` sans `name` s'il n'y en a pas, et `stashbin:2`.
 - Un programme qui lit demande `api.php?id=ID&v=3`, avec l'en-tête `X-Link-Proof` ci-dessus, calculé d'après la clé du lien. Sans eux, un secret à ce format, ou créé avec une preuve, répond `409` et reste intact, pour qu'un programme incapable de le lire ne le consomme pas. Avec une autre clé, il répond `403` et reste intact aussi.

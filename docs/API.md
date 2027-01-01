@@ -26,7 +26,8 @@ Each is a single file, to be copied wherever it is needed. It encrypts the secre
 **Linux and macOS**, with Python ≥ 3.8. On Linux there is nothing to install: the script uses the OpenSSL library of the system. On macOS, or if the script asks for it, add the `cryptography` package (`python3 -m pip install cryptography`, `apt install python3-cryptography` or `dnf install python3-cryptography`):
 
 ```bash
-export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_…
+export STASHBIN_URL=https://stash.example.com
+read -rs STASHBIN_TOKEN; export STASHBIN_TOKEN   # paste the token, then Enter: it stays out of the history
 python3 stash.py --expire=1d --burn          # asks for the secret, which does not show
 printf %s "$password" | python3 stash.py --expire=1d --burn
 # https://stash.example.com/view.php?id=…#…
@@ -36,7 +37,9 @@ printf %s "$password" | python3 stash.py --expire=1d --burn
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-$env:STASHBIN_URL = 'https://stash.example.com'; $env:STASHBIN_TOKEN = 'stash_…'
+$env:STASHBIN_URL = 'https://stash.example.com'
+$token = Read-Host 'Token' -AsSecureString          # stays out of the history
+$env:STASHBIN_TOKEN = (New-Object PSCredential 'x', $token).GetNetworkCredential().Password
 .\stash.ps1 -Expire 1d -Burn                 # asks for the secret, which does not show
 $password | .\stash.ps1 -Expire 1d -Burn
 ```
@@ -48,13 +51,14 @@ $password | .\stash.ps1 -Expire 1d -Burn
 | `--expire=1d` | `-Expire 1d` | `1h`, `1d`, `1w`, `1m`, `never`, or a date with its time and zone: `2027-01-31T18:00+01:00` |
 | `--burn` | `-Burn` | Destroyed as soon as it is read |
 | `--reads=3` | `-Reads 3` | Destroyed at the third reading, up to 100 |
-| `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Attaches files, up to 50; there may then be no text (`< /dev/null` in a script) |
+| `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Attaches files, up to 50. No text is then read |
+| `--stdin` | `-Stdin` | With files, sends the text of the standard input as well. Without this option, whatever is found there is refused: in a loop, it would be the rest of the list |
 | `--generate=20` | `-Generate 20` | Makes up a password of that many characters, from 12 to 64, and gives it with the link |
 | `--json` | `-Json` | Prints the deletion link as well, and the password when it was made up |
 | `--encrypt` | `-Encrypt` | [Encrypts without sending](#encrypting-it-yourself) |
 | `--help` | `-Help` | Says all this |
 
-Started from another program (`powershell -File stash.ps1 …`), `stash.ps1` takes one file only.
+Started from another program (`powershell -File stash.ps1 …`), `stash.ps1` takes one file only. PowerShell 5.1 needs .NET Framework 4.7.2, which comes with Windows since 2018; on Windows Server 2016, install it first.
 
 The reader can be asked for a password, mixed into the encryption: one of your own, in the variable `STASHBIN_SECRET_PASS`, or one the client makes up, with `--generate`.
 
@@ -65,7 +69,7 @@ In a terminal, the link comes with its **QR code**, for a phone to scan. A scrip
 Here the text is sent as it is, over HTTPS, and **the server sees it go by**. This is refused (`encryption_disabled`) until you allow it with `'server_encryption' => true` in `config.php`.
 
 ```bash
-export STASHBIN_TOKEN=stash_…
+read -rs STASHBIN_TOKEN   # paste the token, then Enter
 
 curl https://stash.example.com/api.php \
   -H @<(printf 'Authorization: Bearer %s' "$STASHBIN_TOKEN") \
@@ -76,7 +80,7 @@ JSON
 # {"id":"…","delete_token":"…","expires":1798639200,"max_reads":1,"link":"https://stash.example.com/view.php?id=…#…"}
 ```
 
-Written this way, in bash or zsh, neither the token nor the secret shows in the list of running commands, which any user of the machine can read.
+Written this way, in bash or zsh, neither the token nor the secret shows in the list of running commands, which any user of the machine can read. The text typed between the two `JSON` does stay in the history of the shell: from a script, or for a secret that matters, take it from a variable or a file.
 
 | Field | Value |
 |---|---|
@@ -96,7 +100,9 @@ The server encrypts the secret at once and keeps no trace of it: neither the tex
 So that the server sees nothing, encrypt first and let `curl` send the result. This needs no setting:
 
 ```bash
-# 1. Encrypt, on your machine: the request goes to secret.json, the key to key.txt
+# 1. Encrypt, on your machine: the request goes to secret.json, the key to key.txt.
+#    Together they are the secret: nobody else may read them
+umask 077
 printf %s "$secret" | python3 stash.py --encrypt --expire=1d --burn > secret.json 2> key.txt
 
 # 2. Send
@@ -108,6 +114,7 @@ curl https://stash.example.com/api.php \
 
 # 3. The link: the "id" received, then the key, which was never sent
 echo "https://stash.example.com/view.php?id=ID#$(cat key.txt)"
+rm secret.json key.txt
 ```
 
 This is the simplest request a client in any language can produce. The clients write the format that can carry files, described further down (`"v": 3`), whether there are any or not, so that the server cannot tell:
@@ -125,7 +132,7 @@ This is the simplest request a client in any language can produce. The clients w
 - `ct` is the UTF-8 text encrypted with AES-256-GCM, its 16-byte tag at the end.
 - The payload holds these six fields and no other, `iv` in exactly 16 characters and `salt` in 22.
 - `expire` is one of the values above, or `custom` with `expires_at`, a Unix timestamp. `expire`, `burn` and `max_reads` may be left out. `password` does not go with a payload: it is refused.
-- `idempotency_key`, optional, makes the request safe to send again when its answer was lost: 22 to 64 characters of base64url, drawn at random for each secret (16 bytes are enough). The same key with the same payload gives the first answer again instead of creating a second secret. Keep it to yourself, like the deletion token, which is worked out from it. Our pages and the clients send one and try twice by themselves; as `--encrypt` writes one too, `curl --retry 3 --retry-all-errors` is safe with `secret.json`. It does not go with `secret`.
+- `idempotency_key`, optional, makes the request safe to send again when its answer was lost: 22 to 64 characters of base64url, drawn at random for each secret (16 bytes are enough). The same key with the same payload gives the first answer again instead of creating a second secret, with the lifetime of the first, even if you ask for another: `expires` says which. Another number of reads is refused (`key_reused`). Keep it to yourself, like the deletion token, which is worked out from it. Our pages and the clients send one and try twice by themselves; as `--encrypt` writes one too, `curl --retry 3 --retry-all-errors` is safe with `secret.json`. It does not go with `secret`.
 - `link_proof`, optional, protects the secret from a damaged link, and from whoever finds its identifier without the key: SHA-256 of `stashbin:link` followed by the 32 bytes of `K`, in base64url. The server keeps a hash of it, can work nothing out from it, and from then on gives the secret only to a request that carries the same value in an `X-Link-Proof` header. Our pages and the clients send it. It does not go with `secret`, for which the server works it out by itself.
 - With `"v": 3`, which our own pages and the clients write, files can come along. What is encrypted is then four bytes for the length of a header, big-endian, the header, `{"text": "…", "files": [{"name": "report.pdf", "size": 1234}]}` in UTF-8 JSON, and the bytes of the files one after the other; without any, `files` is empty. `stashbin:3` is given to AES-GCM as additional data. Secrets created before that may have `"v": 2`: one file at most, a header `{"text": "…", "name": "report.pdf"}` without `name` when there is none, and `stashbin:2`.
 - A program that reads asks for `api.php?id=ID&v=3`, with the `X-Link-Proof` header above, worked out from the key of the link. Without them, a secret of that format, or with a proof, answers `409` and is left untouched, so that a program unable to read it does not use it up. With another key it answers `403`, and is left untouched too.
