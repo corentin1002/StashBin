@@ -51,7 +51,8 @@ theme_headers();
     <!-- Never hidden here: a script kept from an older version would not show
          it, over a secret it has just destroyed. -->
     <div id="text-content" class="stack">
-      <pre id="secret-text"></pre>
+      <!-- A browser that translates the page would change it, and send it away. -->
+      <pre id="secret-text" translate="no"></pre>
       <div class="actions">
         <button type="button" class="copy wide" data-copy="secret-text"><?= e(t('view.copy_content')) ?></button>
       </div>
@@ -62,7 +63,7 @@ theme_headers();
       <ul id="files" class="files" aria-labelledby="file-heading"></ul>
       <template id="file-row">
         <li>
-          <span><strong class="file-name" dir="ltr"></strong> <span class="muted file-size"></span></span>
+          <span><strong class="file-name" dir="ltr" translate="no"></strong> <span class="muted file-size"></span></span>
           <button type="button" class="file-save"><?= e(t('view.file_save')) ?></button>
           <p class="error hidden file-risky"><?= e(t('view.file_risky')) ?></p>
         </li>

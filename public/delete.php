@@ -36,7 +36,7 @@ $retry = $outcome === 'bad_csrf';
   <?php endif; ?>
   <?php if ($outcome === null || $retry): ?>
   <p class="warn"><?= e(t('delete.warning')) ?></p>
-  <pre><?= e($id) ?></pre>
+  <pre translate="no"><?= e($id) ?></pre>
   <!-- The token sits after the "#", which browsers do not send: it reaches the
        server when the button is pressed, and never its access log. Only a
        script can read it there, hence the button it has to enable. -->

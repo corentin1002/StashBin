@@ -118,7 +118,7 @@ $here = $pageLink($page);
              creator can match against what they sent. No heading: some
              browsers strip the role of whatever a summary contains. -->
         <span class="what">
-          <span class="ident"><?= e($secret['id']) ?></span>
+          <span class="ident" translate="no"><?= e($secret['id']) ?></span>
           <span class="facts muted">
             <span><?= t_html('secrets.created', ['{date}' => time_tag((int) $secret['created'])]) ?></span>
             <?php if ($gone): ?>

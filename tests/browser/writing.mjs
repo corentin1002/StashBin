@@ -9,6 +9,51 @@ import {
 
 group('Writing a secret');
 
+await test('nothing of a secret stays in the form once it has its link', async () => {
+  const p = await context.newPage();
+  await createSecret(p, { text: 'à ne pas laisser traîner', password: 'ni ceci' });
+  assertEq('|', await p.evaluate(() => [...document.querySelectorAll('#secret, #password')].map((el) => el.value).join('|')), 'emptied');
+  await p.goto(`${BASE}/about.php`);
+  await p.goBack();
+  await p.waitForSelector('#submit-btn:enabled');
+  assertEq('|', await p.evaluate(() => [...document.querySelectorAll('#secret, #password')].map((el) => el.value).join('|')), 'and going back brings nothing again');
+  await p.close({ runBeforeUnload: false });
+});
+
+await chromiumTest('the browser does not write what is typed to its disk', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'profile-'));
+  const marker = 'MARKER-typed-and-left';
+  // The whole browser: the lighter one that tests use keeps nothing to open again.
+  const own = await chromium.launchPersistentContext(profile, { channel: 'chromium', ignoreHTTPSErrors: true, locale: 'fr-FR' });
+  const p = await own.newPage();
+  await login(p);
+  await p.fill('#secret', marker);
+  await p.fill('#password', `${marker}-password`);
+  await p.click('#password-reveal');
+  await p.waitForTimeout(4000);
+  await own.close();
+  const found = readdirSync(profile, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((file) => {
+      const held = readFileSync(file);
+      return held.includes(marker) || held.includes(Buffer.from(marker, 'utf16le'));
+    });
+  rmSync(profile, { recursive: true });
+  assertEq('', found.join(), 'not in any file of its profile');
+});
+
+await test('neither the spelling nor the translation of a browser gets hold of the secret', async () => {
+  await page.goto(`${BASE}/index.php`);
+  assertEq('false,false', await page.evaluate(() => [...document.querySelectorAll('#secret, #password')].map((el) => el.spellcheck).join()), 'not checked while it is written');
+  const { share } = await createSecret(page, { text: 'Blue house 42' });
+  const p = await context.newPage();
+  await p.goto(share);
+  await p.waitForSelector('#content:not(.hidden)');
+  assertEq('false', await p.evaluate(() => String(document.getElementById('secret-text').translate)), 'nor translated when it is read');
+  await p.close();
+});
+
 await test('what is being sent can no longer be changed', async () => {
   const p = await context.newPage();
   await p.goto(`${BASE}/index.php`);

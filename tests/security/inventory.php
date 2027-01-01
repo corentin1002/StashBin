@@ -152,7 +152,7 @@ for ($i = 1; $i <= $perPage + 2; $i++) {
 $librarian = new Http($base);
 $librarian->login($librarianName, 'motdepasselong');
 $listed = static function (string $path) use ($librarian): array {
-    preg_match_all('/<span class="ident">([^<]+)</', $librarian->get($path)->body, $m);
+    preg_match_all('/<span class="ident"[^>]*>([^<]+)</', $librarian->get($path)->body, $m);
     return $m[1];
 };
 

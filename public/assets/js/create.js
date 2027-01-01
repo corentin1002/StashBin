@@ -19,8 +19,10 @@ const password = document.getElementById('password');
 
 const untouched = () => secret.value === '' && chosenFiles().length === 0;
 
-// Still hidden once the links are shown: the fields are only emptied later.
-const syncLanguages = () => offerLanguages(untouched());
+const resultShown = () => !document.getElementById('result').classList.contains('hidden');
+
+// Loading the page again would lose the text, then the links.
+const syncLanguages = () => offerLanguages(untouched() && !resultShown());
 secret.addEventListener('input', syncLanguages);
 // The browser would only ask for the text, when a file does as well.
 secret.addEventListener('invalid', () => secret.setCustomValidity(t('need_one')));
@@ -30,7 +32,7 @@ syncLanguages();
 
 // A reload empties the form, and a pull of the finger is enough on a phone.
 window.addEventListener('beforeunload', (ev) => {
-  if (!untouched() && document.getElementById('result').classList.contains('hidden')) ev.preventDefault();
+  if (!untouched()) ev.preventDefault();
 });
 
 // The page shown while files are on their way, in place of the form.
@@ -92,14 +94,26 @@ async function send(body) {
   }
 }
 
+/** As soon as the links are there: the browser keeps what is left in a form, and shows
+ *  it again when going back. */
+function empty() {
+  secret.value = '';
+  forgetFiles();
+  clearPassword();
+  resetLimits();
+}
+
 createForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   hide('create-error');
   if (filesProblem() !== '') return;
   const btn = document.getElementById('submit-btn');
   const label = btn.textContent;
+  let lostFocus = false;
   btn.disabled = true;
   btn.textContent = t('encrypting');
+  // What would be changed from here on would not be sent.
+  createForm.inert = true;
   // A text leaves at once; files may take minutes.
   if (chosenFiles().length > 0) startSending();
   try {
@@ -109,14 +123,14 @@ createForm.addEventListener('submit', async (ev) => {
     if (!canDecrypt()) throw new Error(t('insecure_context'));
     const { urlKey, body, password: used } = await prepare(asks);
     const data = await send(body);
-  let lostFocus = false;
     attempt = null;
     // The password that encrypted, whatever the field holds now: the reader needs it.
-  // What would be changed from here on would not be sent.
-  createForm.inert = true;
     showResult({ id: data.id, urlKey, deleteToken: data.delete_token, password: used });
+    empty();
   } catch (err) {
     if (err.code === 'key_reused') attempt = null;
+    // Before the message, which would not be announced.
+    createForm.inert = false;
     const expired = err.code === 'unauthorized' || err.code === 'bad_csrf';
     setText('create-error', expired ? t('session_expired') : t('create_failed', { error: err.message }));
     show('create-error');
@@ -124,26 +138,21 @@ createForm.addEventListener('submit', async (ev) => {
       hide('sending');
       createForm.classList.remove('hidden');
     }
+    lostFocus = true;
   } finally {
+    createForm.inert = false;
     btn.disabled = false;
     btn.textContent = label;
-    // Before the message, which would not be announced.
-    createForm.inert = false;
+    // Turned off, the button lost the keyboard.
+    if (lostFocus) btn.focus();
   }
 });
 
 document.getElementById('submit-btn').disabled = false;
 
 document.getElementById('new-paste').addEventListener('click', () => {
-  secret.value = '';
-  forgetFiles();
-  clearPassword();
-    lostFocus = true;
-  resetLimits();
-    createForm.inert = false;
   hide('result');
+  syncLanguages();
   createForm.classList.remove('hidden');
-    // Turned off, the button lost the keyboard.
-    if (lostFocus) btn.focus();
   secret.focus();
 });

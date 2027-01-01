@@ -41,7 +41,7 @@ $counts = reads_on_offer($rules['reads']);
   <form id="create-form" class="card stack" autocomplete="off">
     <p class="muted hidden" id="either"><?= e(t('create.either')) ?></p>
     <label><?= e(t('create.secret_label')) ?>
-      <textarea id="secret" rows="10" required placeholder="<?= e(t('create.secret_placeholder')) ?>"></textarea>
+      <textarea id="secret" rows="10" required autocomplete="off" spellcheck="false" placeholder="<?= e(t('create.secret_placeholder')) ?>"></textarea>
     </label>
 
     <!-- Shown by the script. Without a name, the browser itself never sends it:
@@ -51,7 +51,7 @@ $counts = reads_on_offer($rules['reads']);
       <ul id="files" class="files" aria-labelledby="file-label"></ul>
       <template id="file-row">
         <li>
-          <span><strong class="file-name" dir="ltr"></strong> <span class="muted file-size"></span></span>
+          <span><strong class="file-name" dir="ltr" translate="no"></strong> <span class="muted file-size"></span></span>
           <button type="button" class="quiet file-remove"><?= e(t('create.file_remove')) ?></button>
         </li>
       </template>
@@ -115,7 +115,7 @@ $counts = reads_on_offer($rules['reads']);
       <!-- A password typed once and never shown locks a secret nobody can
            open any more: the reader is told to enter one, not which one. -->
       <div class="field-row">
-        <input type="password" id="password" autocomplete="new-password" placeholder="<?= e(t('create.password_placeholder')) ?>">
+        <input type="password" id="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="<?= e(t('create.password_placeholder')) ?>">
         <?= reveal_button('password') ?>
       </div>
       <div class="buttons">
