@@ -86,6 +86,7 @@ begin {
     $ErrorActionPreference = 'Stop'
     $Iterations = 600000
     $Lines = New-Object System.Collections.Generic.List[string]
+    $Local = '^http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|\z)'
 
     function ConvertTo-Base64Url([byte[]] $Bytes) {
         [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
@@ -329,6 +330,8 @@ namespace StashBin {
             $request.ContentLength = $bytes.Length
             $stream = $request.GetRequestStream()
             $stream.Write($bytes, 0, $bytes.Length)
+            # A proxy has no business with this very machine, and would read the token there.
+            if ($Url -match $Local) { $request.Proxy = $null }
             $stream.Close()
             $answer = $request.GetResponse()
         } catch {
@@ -566,8 +569,8 @@ end {
         if ($Burn) { $fields += '"burn":true' }
         if ($PSBoundParameters.ContainsKey('Reads')) { $fields += '"max_reads":' + $Reads }
 
-        $url = (Get-Setting 'STASHBIN_URL').TrimEnd('/')
-        if (-not $Encrypt -and $url -cnotmatch '^(https://|http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|\z))') {
+        $url = (Get-Setting 'STASHBIN_URL').Trim().TrimEnd('/')
+        if (-not $Encrypt -and $url -notmatch '^https://' -and $url -notmatch $Local) {
             throw 'STASHBIN_URL must be an https:// address: a password is sent there.'
         }
         $token = (Get-Setting 'STASHBIN_TOKEN').Trim()

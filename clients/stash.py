@@ -195,13 +195,18 @@ class Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
+LOCAL = re.compile(r"http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", re.IGNORECASE)
+
+
 def send_once(url, authorization, body):
     request = urllib.request.Request(url, json.dumps(body).encode(), {
         "Content-Type": "application/json",
         "Authorization": authorization,
     })
+    # A proxy has no business with this very machine, and would read the token there.
+    handlers = [Stay, urllib.request.ProxyHandler({})] if LOCAL.match(url) else [Stay]
     try:
-        with urllib.request.build_opener(Stay).open(request, timeout=120) as answer:
+        with urllib.request.build_opener(*handlers).open(request, timeout=120) as answer:
             status, raw = answer.status, answer.read()
     except urllib.error.HTTPError as error:
         status, raw = error.code, error.read()

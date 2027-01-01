@@ -47,6 +47,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A stranger could put a site out of reach with a single request**, when it stood behind a proxy that passes on the `X-Forwarded-Proto` header visitors write, as nginx does unless told otherwise, with `trust_proxy` on. Every page then redirected to itself, for everybody, until a line was deleted from the database. Only a signed-in administrator can now establish that the site answers over HTTPS. **If that happened to yours, updating is enough**: pages open again, and an administrator's next visit settles it.
 - A secret sent in the older format (`"v": 1`) is checked as strictly as the others: what no browser could open is refused (`bad_payload`), and so is any field beyond the six described, such as a title, which the server could have read.
 - The browser of whoever creates a secret no longer writes the text, the password or the link to its own disk, to open its tabs again, and going back no longer shows the text. Nor does it check its spelling, which some do by sending it to their maker, or translate the secret on the reading page, which changed it.
+- The clients keep a token meant for this very machine away from the proxy set on it. `stash.php` no longer shows the secret when PHP has no `openssl`. The examples keep the token out of the history of the shell.
 
 ## [1.5.0] - 2027-01-01
 
