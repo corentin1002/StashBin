@@ -80,6 +80,10 @@ test('the link is over HTTPS, whatever the server was told', function () use ($a
         $link = $asking($address, ['secret' => 'x'], ['Host' => 'stash.example'])->json()['link'];
         assert_true(str_starts_with($link, 'https://stash.example/view.php?id='), $link);
     });
+    with_instance(['STASHBIN_SERVER_ENCRYPTION' => '1', 'STASHBIN_PUBLIC_URL' => 'https://example.org/stash'], static function (string $address) use ($asking): void {
+        $link = $asking($address, ['secret' => 'x'], ['Host' => 'inside'])->json()['link'];
+        assert_true(str_starts_with($link, 'https://example.org/stash/view.php?id='), $link);
+    });
 });
 
 test('visitors are told when the server may encrypt, and only then', function () use ($encrypting, $base) {

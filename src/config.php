@@ -114,9 +114,11 @@ function env_overrides(array $config): array
         $config['default_locale'] = strtolower($locale);
     }
 
-    $sender = getenv('STASHBIN_MAIL_FROM');
-    if (is_string($sender) && $sender !== '') {
-        $config['mail_from'] = $sender;
+    foreach (['STASHBIN_MAIL_FROM' => 'mail_from', 'STASHBIN_PUBLIC_URL' => 'public_url'] as $variable => $key) {
+        $value = getenv($variable);
+        if (is_string($value) && $value !== '') {
+            $config[$key] = $value;
+        }
     }
 
     // Same shape as STASHBIN_AUTH, and for the same reason: the value that

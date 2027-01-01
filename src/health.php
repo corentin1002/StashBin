@@ -21,6 +21,7 @@ function health_facts(): array
         'remote'        => $_SERVER['REMOTE_ADDR'] ?? null,
         'forwarded_for' => $_SERVER['HTTP_X_FORWARDED_FOR'] ?? null,
         'trust_proxy'   => trust_proxy(),
+        'public_url'    => public_url(config()),
         'document_root' => $root === '' ? '' : (string) realpath($root),
         'project_root'  => (string) realpath(dirname(__DIR__)),
         'writable'      => $writable,
@@ -116,6 +117,11 @@ function health_checks(array $f): array
         'root'     => $exposed ? $verdict('error', 'root_exposed') : $verdict('ok', 'root_ok'),
         'database' => $f['writable'] ? $verdict('ok', 'database_ok') : $verdict('error', 'database_readonly'),
         'proxy'    => $proxy,
+        'address'  => match (true) {
+            $f['public_url'] === null => $verdict('ok', 'address_none'),
+            $f['public_url'] === false => $verdict('error', 'address_invalid'),
+            default => $verdict('ok', 'address_ok') + ['vars' => ['address' => $f['public_url']]],
+        },
         'size'     => $f['post_max'] > 0 && $f['post_max'] < $f['max_size']
             ? $verdict('warn', 'size_capped')
             : $verdict('ok', 'size_ok'),
@@ -160,7 +166,7 @@ function instance_overview(): array
 function visible_settings(): array
 {
     $names = [
-        'auth', 'api', 'server_encryption', 'trust_proxy', 'max_size', 'default_expiration', 'max_lifetime', 'max_reads', 'access_log_max', 'access_log_days',
+        'auth', 'api', 'server_encryption', 'trust_proxy', 'public_url', 'max_size', 'default_expiration', 'max_lifetime', 'max_reads', 'access_log_max', 'access_log_days',
         'login_max_failures', 'login_max_failures_account', 'login_window', 'invitation_hours', 'mail_from',
         'secrets_per_page', 'default_locale', 'session_name',
     ];

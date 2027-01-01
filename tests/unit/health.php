@@ -10,7 +10,7 @@ $healthy = [
     'document_root' => '/srv/stashbin/public', 'project_root' => '/srv/stashbin',
     'writable' => true, 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2,
     'cron' => 1_000_000 - 900, 'mail_from' => '', 'mail_function' => true, 'mailer' => false,
-    'directory' => 'off', 'sso' => 'off', 'rules' => 'none',
+    'public_url' => null, 'directory' => 'off', 'sso' => 'off', 'rules' => 'none',
 ];
 $verdict = static fn (string $check, array $facts): array => array_values(health_checks($facts + $healthy)[$check]);
 
@@ -45,6 +45,11 @@ test('a proxy is reported when undeclared, or declared and absent', function () 
     assert_eq(['ok', 'proxy_trusted', ['address' => '198.51.100.4']], $declared('198.51.100.4'), 'both, with the address read');
     assert_eq(['error', 'proxy_several', ['address' => '192.0.2.10']], $declared('198.51.100.4, 192.0.2.10'), 'a second proxy, taken for the visitor');
     assert_eq('ok', $declared('198.51.100.4, 198.51.100.4')[0], 'a second proxy, told about the first');
+});
+
+test('an address that cannot be used is a problem', function () use ($verdict) {
+    assert_eq(['ok', 'address_ok', ['address' => 'https://example.org/']], $verdict('address', ['public_url' => 'https://example.org/']), 'set');
+    assert_eq(['error', 'address_invalid'], $verdict('address', ['public_url' => false]), 'ignored');
 });
 
 test('a database that cannot be written, or is out of date, is a problem', function () use ($verdict) {

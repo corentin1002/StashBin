@@ -166,8 +166,24 @@ function require_https(): void
     // Dropped by a browser that really is on plain HTTP. One that comes back with
     // it was on HTTPS all along, and is not sent round again.
     setcookie(https_cookie(), '1', ['secure' => true] + cookie_options());
-    header('Location: https://' . preg_replace('/:\d+$/', '', $host) . $_SERVER['REQUEST_URI'], true, 302);
+    $query = (string) ($_SERVER['QUERY_STRING'] ?? '');
+    header('Location: ' . (is_string(public_url(config()))
+        ? base_url() . basename((string) $_SERVER['SCRIPT_NAME']) . ($query === '' ? '' : "?$query")
+        : 'https://' . preg_replace('/:\d+$/', '', $host) . $_SERVER['REQUEST_URI']), true, 302);
     exit;
+}
+
+// The "public_url" setting with its final slash, null when it is empty, or false
+// when no link could start with it: over plain HTTP it could not be read.
+function public_url(array $config): string|false|null
+{
+    $url = trim((string) ($config['public_url'] ?? ''));
+    if ($url === '') {
+        return null;
+    }
+    $sound = preg_match('#^(https?)://([\w.-]+|\[[\da-f:.]+\])(:\d+)?(/[\w.~%/-]*)?$#Di', $url, $m) === 1
+        && (strtolower($m[1]) === 'https' || is_loopback($m[2]));
+    return $sound ? rtrim($url, '/') . '/' : false;
 }
 
 // The address of this directory as the visitor uses it, with its final slash.
@@ -175,6 +191,10 @@ function require_https(): void
 // could not be read, and would expose the key.
 function base_url(): string
 {
+    $set = public_url(config());
+    if (is_string($set)) {
+        return $set;
+    }
     $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
     return (request_is_https() || !is_loopback($host) ? 'https' : 'http') . '://' . $host
         . rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/')), '/') . '/';

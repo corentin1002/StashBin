@@ -61,6 +61,24 @@ test('X-Forwarded-Proto counts only from a trusted proxy', function () {
 });
 
 // ---------------------------------------------------------------------------
+group('The address of the site — public_url()');
+
+test('is read off each request unless it is set', function () {
+    foreach ([[], ['public_url' => ''], ['public_url' => null]] as $config) {
+        assert_eq(null, public_url($config), json_encode($config));
+    }
+    foreach (['https://example.org', 'https://example.org/', ' https://example.org:8443/a/b/ ', 'https://[2001:db8::1]/x', 'http://localhost:8080/'] as $url) {
+        assert_eq(rtrim(trim($url), '/') . '/', public_url(['public_url' => $url]), $url);
+    }
+});
+
+test('is not taken when a link could not start with it', function () {
+    foreach (['example.org', 'http://example.org/', 'https://', 'ftp://example.org', 'https://example.org/?a=b', 'https://example.org/#x', "https://example.org/\nX: y", 'https://a@example.org/'] as $url) {
+        assert_eq(false, public_url(['public_url' => $url]), $url);
+    }
+});
+
+// ---------------------------------------------------------------------------
 group('The browser a reader declares — clean_agent()');
 
 test('is kept to 200 characters, never cut in the middle of one', function () {

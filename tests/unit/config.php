@@ -162,6 +162,13 @@ test('STASHBIN_DB replaces the database path', function () use ($base) {
     }
 });
 
+test('STASHBIN_PUBLIC_URL gives the address of the site', function () {
+    putenv('STASHBIN_PUBLIC_URL=https://example.org/stash');
+    $config = env_overrides(['db' => 'x', 'public_url' => '']);
+    putenv('STASHBIN_PUBLIC_URL');
+    assert_eq('https://example.org/stash', $config['public_url'], 'over the file');
+});
+
 test('STASHBIN_MAIL_FROM names the sender of emails', function () {
     putenv('STASHBIN_MAIL_FROM=stashbin@example.org');
     $config = env_overrides(['db' => 'x', 'mail_from' => '']);

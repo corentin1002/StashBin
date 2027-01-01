@@ -11,6 +11,7 @@
 //   STASHBIN_LOCALE  fallback language
 //   STASHBIN_MAX_SIZE      size limit, spelled as in "max_size" below
 //   STASHBIN_TRUST_PROXY   same spelling as STASHBIN_AUTH
+//   STASHBIN_PUBLIC_URL    the setting of the same name below
 //   STASHBIN_MAIL_FROM     sender of the invitations
 //   STASHBIN_API, STASHBIN_SERVER_ENCRYPTION
 //                    "1", "true", "on" or "yes" allow it
@@ -161,6 +162,12 @@ return [
     // proxy added itself. DEPLOYMENT.md shows what the proxy has to send, and
     // what changes with two of them in a row.
     'trust_proxy' => false,
+
+    // The address visitors use, such as 'https://example.org/stash/'. Empty: read
+    // off each request. Only needed when that gives a wrong one, behind a proxy
+    // that adds a folder, or does not pass the name on: the links the server
+    // writes itself, for a program or single sign-on, would lead nowhere.
+    'public_url' => '',
 
     // How many accesses are recorded per secret. Anyone holding a link can
     // cause a row to be written, so the log is bounded: past this many, the

@@ -135,6 +135,10 @@ test('plain HTTP leads to HTTPS once an administrator was seen there, and never 
         $res = (new Http($base))->request('GET', '/login.php', null, ['Host' => 'stash.example', 'X-Forwarded-Proto' => 'https']);
         assert_eq(200, $res->status, 'an undeclared proxy already on HTTPS is not sent round');
     });
+    with_instance(['STASHBIN_PUBLIC_URL' => 'https://example.org:8443/stash'], static function (string $base): void {
+        $res = (new Http($base))->request('GET', '/view.php?id=abcdefghijkl', null, ['Host' => 'inside']);
+        assert_eq('https://example.org:8443/stash/view.php?id=abcdefghijkl', $res->header('Location'), 'to the address of the site, when it is set');
+    });
     db()->exec("DELETE FROM milestones WHERE name = 'https'");
 });
 
