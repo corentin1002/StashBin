@@ -133,7 +133,11 @@ $counts = reads_on_offer($rules['reads']);
           </svg>
         </button>
       </div>
-      <button type="button" id="password-new" class="quiet"><?= e(t('create.password_new')) ?></button>
+      <div class="buttons">
+        <button type="button" id="password-new" class="quiet"><?= e(t('create.password_new')) ?></button>
+        <!-- Once there is something to copy, typed or made up. -->
+        <button type="button" id="password-copy" class="copy quiet hidden" data-copy="password"><?= e(t('create.copy')) ?></button>
+      </div>
       <!-- Shown along with the password it made up, which follows every change. -->
       <div id="password-options" class="hidden" role="group" aria-label="<?= e(t('create.password_options')) ?>">
         <label class="slider"><?= e(t('create.password_length')) ?>

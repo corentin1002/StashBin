@@ -32,16 +32,17 @@ export function newPassword(size = 20, wanted = ['capitals', 'digits']) {
 
 let generated = null;
 
-/** They go with a password made up here: one that somebody typed is theirs. */
-function syncOptions() {
+/** The choices go with a password made up here: one that somebody typed is theirs. */
+function sync() {
   options.classList.toggle('hidden', madeUp() === null);
+  document.getElementById('password-copy').classList.toggle('hidden', field.value === '');
 }
 
 function set(value, shown) {
   field.value = value;
   field.type = shown ? 'text' : 'password';
   nameReveal(eye, shown);
-  syncOptions();
+  sync();
 }
 
 function makeUp() {
@@ -53,7 +54,7 @@ function makeUp() {
 
 document.getElementById('password-new').addEventListener('click', makeUp);
 options.addEventListener('input', makeUp);
-field.addEventListener('input', syncOptions);
+field.addEventListener('input', sync);
 
 /** What the page made up and nobody changed since, or null. */
 export const madeUp = () => (generated !== null && field.value === generated ? generated : null);

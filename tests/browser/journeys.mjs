@@ -546,7 +546,6 @@ await test('each copy button copies what it stands beside', async () => {
   const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR', permissions });
   const p = await own.newPage();
   await login(p);
-  const { share, remove } = await createSecret(p, { text: 'à copier' });
   // Pasted, as somebody would: not every browser lets a script read it.
   const desk = await own.newPage();
   await desk.goto(`${BASE}/index.php`);
@@ -557,6 +556,18 @@ await test('each copy button copies what it stands beside', async () => {
     await desk.waitForFunction(() => document.getElementById('secret').value !== '', null, { timeout: 5000 });
     return desk.inputValue('#secret');
   };
+  const password = p.locator('[data-copy="password"]');
+  assertTrue(await password.isHidden(), 'nothing to copy yet');
+  await p.fill('#password', 'typed by hand');
+  await password.click();
+  await p.waitForFunction(() => document.querySelector('[data-copy="password"]').textContent.includes('Copié'));
+  assertEq('password typed by hand', `${await p.getAttribute('#password', 'type')} ${await copied()}`, 'a password of their own, which stays hidden');
+  await p.click('#password-new');
+  await password.click();
+  assertEq(await p.inputValue('#password'), await copied(), 'the one made up');
+  await p.fill('#password', '');
+  assertTrue(await password.isHidden(), 'nothing to copy any more');
+  const { share, remove } = await createSecret(p, { text: 'à copier' });
   const button = p.locator('[data-copy="share-link"]');
   await button.click();
   await button.click();
