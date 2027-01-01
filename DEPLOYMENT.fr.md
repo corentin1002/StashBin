@@ -19,13 +19,13 @@ Ce que fait chaque réglage est dans [docs/ADMINISTRATION.fr.md](docs/ADMINISTRA
 Avec Apache :
 
 ```bash
-apt install git sqlite3 apache2 libapache2-mod-php php-cli php-sqlite3 certbot python3-certbot-apache
+apt install git sqlite3 cron curl apache2 libapache2-mod-php php-cli php-sqlite3 certbot python3-certbot-apache
 ```
 
 Avec nginx :
 
 ```bash
-apt install git sqlite3 nginx php-fpm php-cli php-sqlite3 certbot python3-certbot-nginx
+apt install git sqlite3 cron curl nginx php-fpm php-cli php-sqlite3 certbot python3-certbot-nginx
 ```
 
 ### 2. Le code
@@ -79,7 +79,13 @@ Il est administrateur. La base est créée au même moment, d'où l'identité `w
     <Directory /var/www/StashBin/public>
         AllowOverride None
         Require all granted
+        # /view.php/autre-chose n'est pas une de nos pages.
+        AcceptPathInfo Off
     </Directory>
+    # Les navigateurs n'essaient alors plus jamais le HTTP simple, même tapé à la
+    # main, pendant un an et sur tous les ports de ce nom : retirez cette ligne si
+    # autre chose y est servi sans HTTPS.
+    Header always set Strict-Transport-Security "max-age=31536000"
     # Le navigateur demande avant de réutiliser un script : après une mise à
     # jour, une page ne doit pas tourner avec celui d'hier.
     <Location /assets/>
@@ -108,6 +114,11 @@ server {
     # Au-dessus de max_size, sinon nginx rejette de lui-même les gros secrets :
     # sa propre limite est de 1 Mio.
     client_max_body_size 16m;
+
+    # Les navigateurs n'essaient alors plus jamais le HTTP simple, même tapé à la
+    # main, pendant un an et sur tous les ports de ce nom : retirez cette ligne si
+    # autre chose y est servi sans HTTPS.
+    add_header Strict-Transport-Security "max-age=31536000" always;
 
     location / {
         try_files $uri $uri/ =404;

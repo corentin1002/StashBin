@@ -103,6 +103,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The SQLite database is created closed to the other accounts of the machine, and what is erased from it is always overwritten. On shared hosting, **close your folder** as the [deployment guide](DEPLOYMENT.md#shared-hosting) now says.
 - **The sign-in page no longer tells which names exist in the company directory.** The fifth wrong password was answered differently for somebody who exists, and so was an enormous one.
 - While the company directory was down, wrong passwords for the accounts created on the instance were not counted: they could be guessed without limit.
+- The installation guide has browsers keep to HTTPS (`Strict-Transport-Security`), and pages refuse to be framed by browsers too old for `frame-ancestors`.
 
 ## [1.5.0] - 2027-01-01
 

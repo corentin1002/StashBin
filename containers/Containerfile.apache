@@ -37,6 +37,7 @@ RUN printf '%s\n' \
         '    AllowOverride None' \
         '    Require all granted' \
         '    DirectoryIndex index.php' \
+        '    AcceptPathInfo Off' \
         '</Directory>' \
         '<Location /assets/>' \
         '    Header set Cache-Control "no-cache"' \

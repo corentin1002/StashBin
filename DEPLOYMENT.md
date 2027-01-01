@@ -19,13 +19,13 @@ What each setting does is in [docs/ADMINISTRATION.md](docs/ADMINISTRATION.md#con
 With Apache:
 
 ```bash
-apt install git sqlite3 apache2 libapache2-mod-php php-cli php-sqlite3 certbot python3-certbot-apache
+apt install git sqlite3 cron curl apache2 libapache2-mod-php php-cli php-sqlite3 certbot python3-certbot-apache
 ```
 
 With nginx:
 
 ```bash
-apt install git sqlite3 nginx php-fpm php-cli php-sqlite3 certbot python3-certbot-nginx
+apt install git sqlite3 cron curl nginx php-fpm php-cli php-sqlite3 certbot python3-certbot-nginx
 ```
 
 ### 2. The code
@@ -79,7 +79,12 @@ It is an administrator. The database is created at the same time, which is why t
     <Directory /var/www/StashBin/public>
         AllowOverride None
         Require all granted
+        # /view.php/anything is not one of our pages.
+        AcceptPathInfo Off
     </Directory>
+    # Browsers then never try plain HTTP again, even typed by hand, for a year, on
+    # every port of this name: leave it out if anything else there has no HTTPS.
+    Header always set Strict-Transport-Security "max-age=31536000"
     # Browsers ask before using a script again: after an update, a page must not
     # run with yesterday's.
     <Location /assets/>
@@ -108,6 +113,10 @@ server {
     # Above max_size, or nginx rejects large secrets by itself: its own limit
     # is 1 MiB.
     client_max_body_size 16m;
+
+    # Browsers then never try plain HTTP again, even typed by hand, for a year, on
+    # every port of this name: leave it out if anything else there has no HTTPS.
+    add_header Strict-Transport-Security "max-age=31536000" always;
 
     location / {
         try_files $uri $uri/ =404;

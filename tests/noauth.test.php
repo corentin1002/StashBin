@@ -242,6 +242,7 @@ test('read-once secrets still disappear after reading', function () use ($http, 
 test('the hardening headers are still set', function () use ($base) {
     $res = (new Http($base))->get('/index.php');
     assert_contains("default-src 'none'", (string) $res->header('Content-Security-Policy'), 'strict CSP');
+    assert_eq('DENY', $res->header('X-Frame-Options'), 'never in a frame');
     assert_eq('nosniff', $res->header('X-Content-Type-Options'), 'no type sniffing');
     assert_eq('no-referrer', $res->header('Referrer-Policy'), 'no referrer sent');
 });
