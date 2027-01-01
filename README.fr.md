@@ -141,7 +141,7 @@ Un détail à connaître en montant depuis PHP 8.3 : à partir de 8.4, le coût 
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 724 tests, quelques minutes
+./tests/run.sh              # 725 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```

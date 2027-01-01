@@ -24,6 +24,9 @@ test('past the longest lifetime, nothing is created, whichever way it is asked (
                 assert_not_contains('1w', $res->json()['error'], 'and nothing else');
             }
         }
+        $unknown = $sending($at, $sealed() + ['expire' => '42centuries']);
+        assert_eq(400, $unknown->status, 'a lifetime that does not exist');
+        assert_contains('1h, 1d, custom', $unknown->json()['error'], 'is answered with what is allowed here, and nothing else');
         assert_eq($before, $count(), 'nothing created');
         foreach ([['expire' => '1d'], $custom(86000)] as $ask) {
             assert_eq(201, $sending($at, $sealed() + $ask)->status, 'within the rule');

@@ -60,6 +60,7 @@ await test('within the rules, the secret is created and opens with its password'
   assertEq('password typed by hand', `${await given.getAttribute('type')} ${await given.inputValue()}`, 'given next to the link, hidden');
   await p.locator('#result').getByRole('button', { name: 'Afficher' }).click();
   assertEq('text', await given.getAttribute('type'), 'shown on demand');
+  assertTrue(await given.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby'))?.textContent.includes('un autre moyen que le lien') ?? false), 'said to go another way, aloud too');
   assertEq('held back', await readSecret(own, await p.inputValue('#share-link'), { password: 'typed by hand', confirmBurn: true }), 'read');
 });
 
