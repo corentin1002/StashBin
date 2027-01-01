@@ -211,7 +211,8 @@ function list_accounts(): array
         $totals[(int) $row['owner_id']] = (int) $row['total'];
     }
     $readable = readable_secrets();
-    return array_map(static function (array $row) use ($totals, $readable): array {
+    $programs = array_map('intval', db()->query('SELECT DISTINCT user_id FROM api_tokens')->fetchAll(PDO::FETCH_COLUMN));
+    return array_map(static function (array $row) use ($totals, $readable, $programs): array {
         return [
             'id'         => (int) $row['id'],
             'username'   => $row['username'],
@@ -226,6 +227,7 @@ function list_accounts(): array
             'total'      => $totals[(int) $row['id']] ?? 0,
             'live'       => $readable[(int) $row['id']]['live'] ?? 0,
             'endless'    => $readable[(int) $row['id']]['endless'] ?? 0,
+            'tokens'     => in_array((int) $row['id'], $programs, true),
         ];
     }, db()->query(
         "SELECT id, username, created, is_admin, disabled, source, last_login, invite_expires,

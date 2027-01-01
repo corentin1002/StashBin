@@ -23,7 +23,7 @@ php bin/user.php add <name>      # create an account
 php bin/user.php passwd <name>   # change the password
 php bin/user.php del <name>      # delete; --delete-secrets or --keep-secrets if some can still be read
 php bin/user.php promote <name>  # make it an administrator (and back: demote)
-php bin/user.php disable <name>  # close it, keeping everything (and back: enable)
+php bin/user.php disable <name>  # close it, keeping all but its API tokens (and back: enable)
 php bin/user.php list            # list
 ```
 

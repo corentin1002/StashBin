@@ -23,7 +23,7 @@ php bin/user.php add <nom>      # créer un compte
 php bin/user.php passwd <nom>   # changer le mot de passe
 php bin/user.php del <nom>      # supprimer ; --delete-secrets ou --keep-secrets s'il en reste de lisibles
 php bin/user.php promote <nom>  # le nommer administrateur (l'inverse : demote)
-php bin/user.php disable <nom>  # le fermer sans rien perdre (l'inverse : enable)
+php bin/user.php disable <nom>  # le fermer, en ne perdant que ses tokens d'API (l'inverse : enable)
 php bin/user.php list           # lister
 ```
 

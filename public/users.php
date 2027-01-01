@@ -89,7 +89,11 @@ $confirm = static fn (int $id, string $action, string $label, string $class = ''
             <?php else: ?>
             <button type="button" command="show-modal" commandfor="promote-<?= $account['id'] ?>" class="quiet"><?= e(t('users.promote')) ?></button>
             <?php endif; ?>
+            <?php if (!$account['disabled'] && $account['tokens']): ?>
+            <button type="button" command="show-modal" commandfor="disable-<?= $account['id'] ?>" class="quiet"><?= e(t('users.disable_ask')) ?></button>
+            <?php else: ?>
             <button type="submit" name="action" value="<?= $account['disabled'] ? 'enable' : 'disable' ?>" class="quiet"><?= e(t($account['disabled'] ? 'users.enable' : 'users.disable')) ?></button>
+            <?php endif; ?>
             <button type="button" command="show-modal" commandfor="delete-<?= $account['id'] ?>" class="danger"><?= e(t('users.delete')) ?></button>
           </div>
         </form>
@@ -99,6 +103,14 @@ $confirm = static fn (int $id, string $action, string $label, string $class = ''
             t('users.promote_title', ['user' => $account['username']]),
             t('users.promote_text'),
             $confirm($account['id'], 'promote', t('users.promote_confirm'))
+        ) ?>
+        <?php endif; ?>
+        <?php if (!$account['disabled'] && $account['tokens']): ?>
+        <?= confirm_dialog(
+            'disable-' . $account['id'],
+            t('users.disable_title', ['user' => $account['username']]),
+            t('users.disable_text'),
+            $confirm($account['id'], 'disable', t('users.disable'))
         ) ?>
         <?php endif; ?>
         <?php

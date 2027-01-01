@@ -50,6 +50,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Ten wrong passwords no longer lock a whole office out.** They were counted for the address, which everybody there may share: a script left with an old password was enough. They now count for the account from that address, and fifty are needed for the address itself (`login_max_failures_address`). A new password, chosen by a link, opens the account at once.
 - The button to sign out, on a page opened before signing in again, did nothing and said nothing. It now says that you are still signed in.
 - A browser that refuses cookies is told so when signing in, rather than "session expired" for ever. One whose cookie is damaged gets another.
+- Disabling an account was said to lose nothing, when it deletes its API tokens. It asks first when there are some.
 - A name is recognised whatever its capitals, and two names can no longer differ by them alone, nor by a character that cannot be seen. A phone no longer adds a capital to the name typed.
 - `php bin/user.php` refuses words it does not understand: `add boss --admin` created an ordinary account without a word. `unlink` no longer replaces the password of a local account.
 

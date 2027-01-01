@@ -142,7 +142,7 @@ switch ($command) {
             'del'     => 'is deleted',
             'promote' => 'is now an administrator',
             'demote'  => 'is no longer an administrator',
-            'disable' => 'is disabled',
+            'disable' => 'is disabled, and its API tokens, if any, are deleted',
             'enable'  => 'is enabled',
         ][$command];
         echo "User \"$username\" $done.\n";

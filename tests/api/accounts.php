@@ -300,6 +300,18 @@ test('deleting an account says what it leaves readable, and can destroy it', fun
     delete_account($id);
 });
 
+test('disabling an account that has tokens asks first, since they do not come back', function () use ($http) {
+    $id = create_account('adm-robot', 'x');
+    assert_not_contains("id=\"disable-$id\"", $http->get('/users.php')->body, 'nothing is lost without any');
+    create_token($id, 'script', null);
+    $page = $http->get('/users.php')->body;
+    assert_contains("id=\"disable-$id\"", $page, 'asked');
+    assert_contains('supprimés pour de bon', $page, 'and told');
+    $http->submit('/users.php', ['action' => 'disable', 'id' => $id]);
+    assert_contains('ses tokens d’API supprimés', $http->get('/users.php')->body, 'and told again');
+    delete_account($id);
+});
+
 test('each action does what its button says', function () use ($http, $find) {
     $id = create_account('adm-target', 'x');
     foreach ([['promote', 'is_admin', 1], ['demote', 'is_admin', 0], ['disable', 'disabled', 1], ['enable', 'disabled', 0]]
