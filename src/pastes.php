@@ -57,9 +57,8 @@ function create_paste(string $payload, ?int $reads, bool $password, ?int $expire
 // @return array{string,string}
 function names_from_key(string $key, ?int $owner): array
 {
-    $name = static fn (string $what, int $bytes): string => rtrim(strtr(base64_encode(
-        substr(hash_hmac('sha256', "$what of " . ($owner ?? 'nobody'), $key, true), 0, $bytes)
-    ), '+/', '-_'), '=');
+    $name = static fn (string $what, int $bytes): string
+        => to_base64url(substr(hash_hmac('sha256', "$what of " . ($owner ?? 'nobody'), $key, true), 0, $bytes));
     return [$name('identifier', 12), $name('deletion token', 18)];
 }
 

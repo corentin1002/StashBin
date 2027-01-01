@@ -10,7 +10,7 @@ $sso = sso_settings(['sso' => [
 ]]);
 $now = 1_800_000_000;
 $good = ['iss' => 'https://login.example/tenant', 'aud' => 'us', 'exp' => $now + 300, 'iat' => $now, 'sub' => 'abc', 'nonce' => 'n'];
-$jwt = static fn (array $claims): string => 'e30.' . base64_url(json_encode($claims)) . '.x';
+$jwt = static fn (array $claims): string => 'e30.' . to_base64url(json_encode($claims)) . '.x';
 $read = static fn (array $change, ?string $nonce = 'n'): ?array
     => sso_claims($jwt(array_filter($change + $good, static fn ($v) => $v !== null)), $sso, $nonce, $now);
 
@@ -39,7 +39,7 @@ test('any other token is refused', function () use ($read, $now, $sso) {
     ] as $what => $change) {
         assert_eq(null, $read($change), $what);
     }
-    foreach (['', 'x', 'a.b', 'a.b.c', 'a.' . base64_url('"text"') . '.c'] as $token) {
+    foreach (['', 'x', 'a.b', 'a.b.c', 'a.' . to_base64url('"text"') . '.c'] as $token) {
         assert_eq(null, sso_claims($token, $sso, 'n', $now), "not a token: $token");
     }
 });

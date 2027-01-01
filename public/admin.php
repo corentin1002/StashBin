@@ -9,7 +9,7 @@ $user = require_admin();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
-        leave_notice('admin', 'users.expired', refused: true);
+        leave_notice('admin', 'notice.expired', refused: true);
     }
     // Whoever presses the button has seen the time of the server just above it.
     trust_clock(time());

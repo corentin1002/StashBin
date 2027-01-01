@@ -27,7 +27,7 @@ $discovery = [
     'token_endpoint' => 'https://127.0.0.1:9443/t', 'scopes_supported' => ['openid', 'offline_access'],
 ];
 $answer('discovery', 200, $discovery);
-$jwt = static fn (array $claims): string => 'e30.' . base64_url(json_encode($claims + [
+$jwt = static fn (array $claims): string => 'e30.' . to_base64url(json_encode($claims + [
     'iss' => 'https://127.0.0.1:9443', 'aud' => 'us', 'exp' => time() + 300, 'iat' => time(),
 ])) . '.x';
 // Signs somebody in with these claims; their renewal token is "renew-<sub>".

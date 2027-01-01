@@ -17,7 +17,7 @@ $open = api_open(config());
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
-        leave_notice('tokens', 'users.expired', refused: true);
+        leave_notice('tokens', 'notice.expired', refused: true);
     }
     $action = field($_POST, 'action');
     if ($action === 'create' && $open) {
@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'revoke' && revoke_token($self, (int) field($_POST, 'id'))) {
         leave_notice('tokens', 'tokens.revoked');
     }
-    leave_notice('tokens', 'users.nothing_done', refused: true);
+    leave_notice('tokens', 'notice.nothing_done', refused: true);
 }
 
 $notice = take_notice('tokens');

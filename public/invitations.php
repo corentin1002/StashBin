@@ -10,7 +10,7 @@ $self = (int) $user['id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
-        leave_notice('invitations', 'users.expired', refused: true);
+        leave_notice('invitations', 'notice.expired', refused: true);
     }
     $action = field($_POST, 'action');
     if ($action === 'create' || $action === 'create-admin') {
@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Asked about first. The script does it in a dialog, whose button sends
         // the other action; without one, this page asks.
         if ($action === 'create' && field($_POST, 'admin') === '1') {
-            leave_notice('invitations', 'confirm-admin', ['user' => $name]);
+            leave_notice('invitations', 'invitations.admin_title', ['user' => $name]);
         }
         $id = create_account($name, admin: $action === 'create-admin');
         if ($id === null) {
@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($token === null) {
             // No longer an administrator, since a moment ago.
             delete_account($id);
-            leave_notice('invitations', 'users.nothing_done', refused: true);
+            leave_notice('invitations', 'notice.nothing_done', refused: true);
         }
         log_event("\"{$user['username']}\" created the account \"$name\"" . ($action === 'create-admin' ? ', an administrator' : ''));
         leave_notice('invitations', 'users.created', ['user' => $name], token: $token);
@@ -65,12 +65,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         log_event("\"{$user['username']}\" cancelled the link of \"$name\"");
         leave_notice('invitations', 'invitations.revoked', ['user' => $name]);
     }
-    leave_notice('invitations', 'users.nothing_done', refused: true);
+    leave_notice('invitations', 'notice.nothing_done', refused: true);
 }
 
 $notice = take_notice('invitations');
 $asked = null;
-if (($notice['message'] ?? null) === 'confirm-admin') {
+if (($notice['message'] ?? null) === 'invitations.admin_title') {
     [$asked, $notice] = [$notice['vars']['user'], null];
 }
 $invitations = list_invitations();

@@ -14,7 +14,7 @@ $view = array_filter(['q' => $search, 'page' => max(1, (int) field($_GET, 'page'
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
-        leave_notice('users', 'users.expired', refused: true, query: $view);
+        leave_notice('users', 'notice.expired', refused: true, query: $view);
     }
     $action = field($_POST, 'action');
     $target = (int) field($_POST, 'id');
@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = account_name($target);
     $waiting = in_array($action, ['demote', 'disable', 'delete', 'delete-all'], true) ? invited_by($target) : [];
     if ($name === null || !manage_account($self, $target, $action)) {
-        leave_notice('users', 'users.nothing_done', refused: true, query: $view);
+        leave_notice('users', 'notice.nothing_done', refused: true, query: $view);
     }
     log_event("\"{$user['username']}\" did \"$action\" on the account \"$name\"");
     leave_notice(

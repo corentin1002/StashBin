@@ -148,7 +148,7 @@ function sso_address(array $settings, array $provider, array $attempt): string
         'scope' => $scope,
         'state' => $attempt['state'],
         'nonce' => $attempt['nonce'],
-        'code_challenge' => base64_url(hash('sha256', $attempt['verifier'], true)),
+        'code_challenge' => to_base64url(hash('sha256', $attempt['verifier'], true)),
         'code_challenge_method' => 'S256',
     ] + ($google && $settings['offline'] ? ['access_type' => 'offline'] : [])
         + (($attempt['prompt'] ?? '') === '' ? [] : ['prompt' => $attempt['prompt']]));
@@ -265,9 +265,4 @@ function sso_person(array $claims, array $settings): array
         // Belonging to no group and no longer being told about groups look alike.
         'certain' => $settings['group'] === '' || $groups !== [],
     ];
-}
-
-function base64_url(string $bytes): string
-{
-    return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
 }

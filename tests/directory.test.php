@@ -459,7 +459,7 @@ test('a wrong current password is called wrong while the directory is down', fun
     with_instance($gone, static function (string $base) use ($sign_in, $user, $pass): void {
         [, $browser] = $sign_in($user, $pass, at: $base);
         $answer = $browser->submit('/account.php', ['current' => 'no', 'new' => 'long enough', 'again' => 'long enough']);
-        assert_eq(200, $answer->status, 'no crash');
+        assert_eq(400, $answer->status, 'no crash');
         assert_matches('/id="outcome"[^>]*>[^<]*mot de passe actuel/i', $answer->body, 'and said on the page');
     });
 });

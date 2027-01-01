@@ -50,6 +50,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user['source'] === 'local') {
             leave_notice('account', 'account.changed');
         }
     }
+    if (http_response_code() === 200) {
+        http_response_code(400);
+    }
 }
 $minutes = ['minutes' => (int) ceil(login_window() / 60)];
 $csrf = csrf_token();

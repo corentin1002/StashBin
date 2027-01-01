@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         leave_notice('secrets', $message, $vars, $refused, query: $page > 1 ? ['page' => $page] : []);
     };
     if (!check_csrf(field($_POST, 'csrf'))) {
-        $say('users.expired', refused: true);
+        $say('notice.expired', refused: true);
     }
     $id = field($_POST, 'id');
     $action = field($_POST, 'action');
@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'forget' && forget_owned($owner, $id)) {
         $say('secrets.forgotten_notice');
     }
-    $say('users.nothing_done', refused: true);
+    $say('notice.nothing_done', refused: true);
 }
 
 $notice = take_notice('secrets');

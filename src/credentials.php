@@ -204,5 +204,5 @@ function note_login(int $id): void
 // An unguessable value fit for a link.
 function random_token(int $bytes): string
 {
-    return rtrim(strtr(base64_encode(random_bytes($bytes)), '+/', '-_'), '=');
+    return to_base64url(random_bytes($bytes));
 }
