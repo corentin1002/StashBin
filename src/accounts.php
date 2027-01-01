@@ -53,14 +53,15 @@ function create_account(string $username, string $passHash = '', bool $admin = f
 }
 
 // Removes an account. What only its inventory could show goes with it: finished
-// entries, and who read the rest. The links it handed out keep working.
-function delete_account(int $id): void
+// entries, and who read the rest. The links it handed out keep working, and nobody
+// can delete those secrets any more, unless $secrets has them destroyed too.
+function delete_account(int $id, bool $secrets = false): void
 {
-    atomically(static function () use ($id): void {
+    atomically(static function () use ($id, $secrets): void {
         withdraw_invitations_of($id);
         db()->prepare('DELETE FROM paste_reads WHERE paste_id IN (SELECT id FROM pastes WHERE owner_id = ?)')
             ->execute([$id]);
-        db()->prepare('DELETE FROM pastes WHERE owner_id = ? AND gone IS NOT NULL')->execute([$id]);
+        db()->prepare('DELETE FROM pastes WHERE owner_id = ?' . ($secrets ? '' : ' AND gone IS NOT NULL'))->execute([$id]);
         db()->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
     });
 }
@@ -80,12 +81,13 @@ function change_account(int $id, string $action): bool
                       invite_hash = NULL, invite_expires = NULL, invite_by = NULL',
         'enable'  => 'disabled = 0',
         'delete'  => null,
+        'delete-all' => null,
     ];
     if (!array_key_exists($action, $change)) {
         return false;
     }
-    if ($action === 'delete') {
-        delete_account($id);
+    if ($change[$action] === null) {
+        delete_account($id, secrets: $action === 'delete-all');
         return true;
     }
     return atomically(static function () use ($id, $action, $change): bool {
@@ -165,6 +167,25 @@ function is_local_account(int $id): bool
     return account_source($id) === 'local';
 }
 
+// How many secrets of each account can still be read, and how many of these never
+// expire, by account.
+//
+// @return array<int,array{live:int,endless:int}>
+function readable_secrets(?int $owner = null): array
+{
+    $stmt = db()->prepare(
+        'SELECT owner_id, COUNT(*) AS live, SUM(CASE WHEN expires IS NULL THEN 1 ELSE 0 END) AS endless
+           FROM pastes WHERE owner_id IS NOT NULL AND gone IS NULL AND (expires IS NULL OR expires >= ?)'
+        . ($owner === null ? '' : ' AND owner_id = ?') . ' GROUP BY owner_id'
+    );
+    $stmt->execute($owner === null ? [time()] : [time(), $owner]);
+    $counts = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $counts[(int) $row['owner_id']] = ['live' => (int) $row['live'], 'endless' => (int) $row['endless']];
+    }
+    return $counts;
+}
+
 function account_name(int $id): ?string
 {
     $stmt = db()->prepare('SELECT username FROM users WHERE id = ?');
@@ -185,13 +206,12 @@ function list_accounts(): array
 {
     $totals = [];
     foreach (db()->query(
-        'SELECT owner_id, COUNT(*) AS total, COUNT(gone) AS finished
-           FROM pastes WHERE owner_id IS NOT NULL GROUP BY owner_id'
+        'SELECT owner_id, COUNT(*) AS total FROM pastes WHERE owner_id IS NOT NULL GROUP BY owner_id'
     )->fetchAll() as $row) {
-        $totals[$row['owner_id']] = $row;
+        $totals[(int) $row['owner_id']] = (int) $row['total'];
     }
-    return array_map(static function (array $row) use ($totals): array {
-        $total = (int) ($totals[$row['id']]['total'] ?? 0);
+    $readable = readable_secrets();
+    return array_map(static function (array $row) use ($totals, $readable): array {
         return [
             'id'         => (int) $row['id'],
             'username'   => $row['username'],
@@ -203,8 +223,9 @@ function list_accounts(): array
             // No password yet, and what became of the link to choose one.
             'pending'    => (int) $row['pending'] === 1,
             'invitation' => invitation_state($row['invite_expires'] === null ? null : (int) $row['invite_expires']),
-            'total'      => $total,
-            'live'       => $total - (int) ($totals[$row['id']]['finished'] ?? 0),
+            'total'      => $totals[(int) $row['id']] ?? 0,
+            'live'       => $readable[(int) $row['id']]['live'] ?? 0,
+            'endless'    => $readable[(int) $row['id']]['endless'] ?? 0,
         ];
     }, db()->query(
         "SELECT id, username, created, is_admin, disabled, source, last_login, invite_expires,

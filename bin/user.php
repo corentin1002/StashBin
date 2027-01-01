@@ -4,7 +4,9 @@
 //
 //   php bin/user.php add <user>      create an account (password prompted for)
 //   php bin/user.php passwd <user>   change the password
-//   php bin/user.php del <user>      delete the account
+//   php bin/user.php del <user>      delete the account; when some of its secrets can
+//                                    still be read, say what becomes of them:
+//                                    --keep-secrets or --delete-secrets
 //   php bin/user.php promote <user>  make it an administrator
 //   php bin/user.php demote <user>   make it an ordinary account again
 //   php bin/user.php disable <user>  close it without deleting it
@@ -56,12 +58,26 @@ function account_id(string $username): int
     return (int) $id;
 }
 
+// What this account leaves behind is settled before it goes: nobody could delete
+// those secrets afterwards.
+function delete_or_ask(int $id, string $username, ?string $choice): void
+{
+    $left = readable_secrets($id)[$id] ?? null;
+    if ($left !== null && $choice === null) {
+        fwrite(STDERR, "\"$username\" has {$left['live']} secret(s) that can still be read, {$left['endless']} of them for ever,\n"
+            . "and nobody could delete them once the account is gone. Add --delete-secrets or\n--keep-secrets to say what becomes of them.\n");
+        exit(1);
+    }
+    change_account($id, $choice === '--delete-secrets' ? 'delete-all' : 'delete');
+}
+
 $command = $argv[1] ?? 'help';
 $username = trim($argv[2] ?? '');
 
 // "add boss --admin" used to create an ordinary account without a word.
 $extra = array_slice($argv, 3);
 $understood = match ($command) {
+    'del'  => $extra === [] || in_array($extra, [['--keep-secrets'], ['--delete-secrets']], true),
     'link' => count($extra) <= 1,
     default => $extra === [] && !str_starts_with($username, '-'),
 };
@@ -117,7 +133,11 @@ switch ($command) {
             fwrite(STDERR, "The administrators among these accounts are the members of \"admin_group\": change it there.\n");
             exit(1);
         }
-        change_account($id, $command === 'del' ? 'delete' : $command);
+        if ($command === 'del') {
+            delete_or_ask($id, $username, $extra[0] ?? null);
+        } else {
+            change_account($id, $command);
+        }
         $done = [
             'del'     => 'is deleted',
             'promote' => 'is now an administrator',

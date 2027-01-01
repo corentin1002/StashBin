@@ -6,7 +6,7 @@ Pour qui installe une instance et s'en occupe : ses utilisateurs, ses réglages,
 
 ## Gestion des utilisateurs
 
-Le premier compte se crée en ligne de commande — la page de connexion dit comment tant qu'il n'y en a aucun — et il est administrateur. Ensuite, tout se passe dans l'interface : l'**Administration** a trois onglets. **État** montre l'état de l'instance. **Utilisateurs** gère les comptes ; nommer un administrateur et supprimer un compte demandent une confirmation. **Invitations** crée les comptes et remet un lien par lequel chacun choisit son propre mot de passe — il sert une fois, pendant `invitation_hours` — puis liste les liens en attente, pour les renouveler ou les annuler. Le même lien réinitialise un mot de passe oublié. Personne ne peut y agir sur son propre compte : il reste donc toujours un administrateur.
+Le premier compte se crée en ligne de commande — la page de connexion dit comment tant qu'il n'y en a aucun — et il est administrateur. Ensuite, tout se passe dans l'interface : l'**Administration** a trois onglets. **État** montre l'état de l'instance. **Utilisateurs** gère les comptes ; nommer un administrateur et supprimer un compte demandent une confirmation. La suppression dit combien de ses secrets sont encore lisibles, et les garde ou les détruit avec lui : une fois le compte parti, plus personne ne le peut. Désactiver ferme un compte sans le supprimer, sauf ses tokens d'API, qui ne reviennent pas. **Invitations** crée les comptes et remet un lien par lequel chacun choisit son propre mot de passe — il sert une fois, pendant `invitation_hours` — puis liste les liens en attente, pour les renouveler ou les annuler. Le même lien réinitialise un mot de passe oublié. Personne ne peut y agir sur son propre compte : il reste donc toujours un administrateur.
 
 À la mise à jour d'une instance qui n'a qu'un compte, celui-ci devient administrateur. S'il y en a plusieurs, rien ne dit lequel l'est : désignez-le avec `promote`.
 
@@ -21,7 +21,7 @@ La ligne de commande fait la même chose, et sert de recours quand plus personne
 ```bash
 php bin/user.php add <nom>      # créer un compte
 php bin/user.php passwd <nom>   # changer le mot de passe
-php bin/user.php del <nom>      # révoquer
+php bin/user.php del <nom>      # supprimer ; --delete-secrets ou --keep-secrets s'il en reste de lisibles
 php bin/user.php promote <nom>  # le nommer administrateur (l'inverse : demote)
 php bin/user.php disable <nom>  # le fermer sans rien perdre (l'inverse : enable)
 php bin/user.php list           # lister

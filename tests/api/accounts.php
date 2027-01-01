@@ -50,6 +50,30 @@ test('the first account is an administrator, the next ones are not', function ()
     assert_true($code !== 0 && str_contains($output, 'not found'), 'an unknown account is reported');
 });
 
+// Two secrets of an account, one of them without an end.
+$two_secrets = static function (int $owner): array {
+    $insert = db()->prepare('INSERT INTO pastes (id, payload, created, expires, owner_id, delete_hash) VALUES (?, ?, ?, ?, ?, ?)');
+    $ids = ['left' . bin2hex(random_bytes(4)), 'left' . bin2hex(random_bytes(4))];
+    foreach ([time() + 3600, null] as $i => $expires) {
+        $insert->execute([$ids[$i], json_encode(sealed_payload()), time(), $expires, $owner, 'x']);
+    }
+    return $ids;
+};
+$left = static fn (array $ids): int
+    => (int) db()->query("SELECT COUNT(*) FROM pastes WHERE id IN ('" . implode("', '", $ids) . "')")->fetchColumn();
+
+test('the command line asks what becomes of the secrets before it deletes an account', function () use ($two_secrets, $left) {
+    foreach (['--keep-secrets' => 2, '--delete-secrets' => 0] as $choice => $remaining) {
+        $ids = $two_secrets(create_account('cli-leaving', 'x'));
+        [$code, $said] = run_cli('user.php', ['del', 'cli-leaving']);
+        assert_eq(1, $code, 'not without an answer');
+        assert_contains('2 secret(s) that can still be read, 1 of them for ever', $said, 'how many');
+        assert_eq(0, run_cli('user.php', ['del', 'cli-leaving', $choice])[0], $choice);
+        assert_eq([$remaining, null], [$left($ids), known_username('cli-leaving')], $choice);
+        db()->exec("DELETE FROM pastes WHERE id IN ('" . implode("', '", $ids) . "')");
+    }
+});
+
 test('the command line does nothing with words it does not understand', function () {
     [$code, $said] = run_cli('user.php', ['add', 'cli-boss', '--admin'], "a long password\n");
     assert_eq([1, null], [$code, known_username('cli-boss')], 'no ordinary account in place of an administrator');
@@ -255,6 +279,25 @@ test('two names cannot look the same, and either way of writing one signs in', f
     assert_eq(['Adm-Case', 'adm-case', null], [known_username('Adm-Case'), known_username('adm-case'), known_username('ADM-CASE')], 'never one for the other');
     delete_account($id);
     delete_account((int) db()->query("SELECT id FROM users WHERE username = 'adm-case'")->fetchColumn());
+});
+
+test('deleting an account says what it leaves readable, and can destroy it', function () use ($http, $two_secrets, $left) {
+    foreach (['delete' => 2, 'delete-all' => 0] as $action => $remaining) {
+        $id = create_account('adm-leaving', 'x');
+        $ids = $two_secrets($id);
+        $page = $http->get('/users.php')->body;
+        preg_match('/<dialog id="delete-' . $id . '".*?<\/dialog>/s', $page, $dialog);
+        assert_contains("encore lisibles\u{A0}: 2, dont 1 pour toujours", $dialog[0], 'how many');
+        assert_not_contains($ids[0], $page, 'never which');
+        $http->submit('/users.php', ['action' => $action, 'id' => $id]);
+        assert_contains('Compte adm-leaving supprimé', $http->get('/users.php')->body, $action);
+        assert_eq($remaining, $left($ids), $action);
+        db()->exec("DELETE FROM pastes WHERE id IN ('" . implode("', '", $ids) . "')");
+    }
+    $id = create_account('adm-empty', 'x');
+    preg_match('/<dialog id="delete-' . $id . '".*?<\/dialog>/s', $http->get('/users.php')->body, $dialog);
+    assert_not_contains('delete-all', $dialog[0], 'nothing to choose without secrets');
+    delete_account($id);
 });
 
 test('each action does what its button says', function () use ($http, $find) {

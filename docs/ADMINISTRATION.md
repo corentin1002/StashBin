@@ -6,7 +6,7 @@ For whoever installs an instance and looks after it: its users, its settings, it
 
 ## User management
 
-The first account is created from the command line — the sign-in page says how as long as there is none — and is an administrator. From then on, everything happens in the interface: the **Administration** has three tabs. **Status** shows the state of the instance. **Users** manages the accounts; naming an administrator and deleting an account ask for confirmation. **Invitations** creates accounts and hands out a link through which each person chooses their own password — it works once, for `invitation_hours` — then lists the pending links, to renew or cancel them. The same link resets a forgotten password. Nobody can act on their own account from there, so an administrator always remains.
+The first account is created from the command line — the sign-in page says how as long as there is none — and is an administrator. From then on, everything happens in the interface: the **Administration** has three tabs. **Status** shows the state of the instance. **Users** manages the accounts; naming an administrator and deleting an account ask for confirmation. Deleting says how many of its secrets can still be read, and keeps them or destroys them with it: once the account is gone, nobody can. Disabling closes an account without deleting it, except for its API tokens, which do not come back. **Invitations** creates accounts and hands out a link through which each person chooses their own password — it works once, for `invitation_hours` — then lists the pending links, to renew or cancel them. The same link resets a forgotten password. Nobody can act on their own account from there, so an administrator always remains.
 
 When updating an instance that has a single account, that account becomes the administrator. With several, nothing says which one is: name it with `promote`.
 
@@ -21,7 +21,7 @@ The command line does the same, and is the way back in when nobody can administe
 ```bash
 php bin/user.php add <name>      # create an account
 php bin/user.php passwd <name>   # change the password
-php bin/user.php del <name>      # revoke
+php bin/user.php del <name>      # delete; --delete-secrets or --keep-secrets if some can still be read
 php bin/user.php promote <name>  # make it an administrator (and back: demote)
 php bin/user.php disable <name>  # close it, keeping everything (and back: enable)
 php bin/user.php list            # list

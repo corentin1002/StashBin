@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - "Specific date and time" starts from tomorrow at the same time, and no longer from two minutes ahead.
 - **The clients no longer send what is on the standard input along with `--file`**, unless `--stdin` asks for it: in a loop, it was the rest of the list, for the wrong person. They stop and say so, rather than leave a text out.
 - **"Never" is no longer among the lifetimes on offer.** Such a secret outlived even the account of its author. To offer it again, add `'never' => null` to `expirations` in `config.php`; until then, scripts that ask for it are answered `unknown_expiration`. Secrets already created are left as they are.
+- `php bin/user.php del` stops when some secrets of the account can still be read, and wants `--delete-secrets` or `--keep-secrets`.
 - Signing in lasts two hours without a visit and a day at most, unless "Stay signed in" is ticked. It used to depend on the server, some twenty minutes on most.
 - Updating signs everybody out once, where the site is on HTTPS: the session cookie has another name.
 
@@ -22,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `public_url`, the address of the site, for the links the server writes itself behind a proxy that changes it. Nothing to set otherwise.
 - Once a secret is created, the page says until when it can be read and how many times.
 - Files can be dropped onto the creation page. One that was used to open in its place, and the text was lost.
+- **Deleting an account says how many of its secrets can still be read**, and can destroy them with it. Nobody could delete them afterwards.
 - The server's log says what administrators do to accounts, which sign-ins are refused, and which addresses are turned away.
 - Signing in leads to the page that asked for it, and the sign-in page says what to do about a forgotten password.
 

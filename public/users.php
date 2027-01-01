@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         leave_notice('users', 'users.nothing_done', refused: true);
     }
     log_event("\"{$user['username']}\" did \"$action\" on the account \"$name\"");
-    leave_notice('users', "users.done_$action", ['user' => $name]);
+    leave_notice('users', 'users.done_' . strtr($action, '-', '_'), ['user' => $name]);
 }
 
 $notice = take_notice('users');
@@ -101,12 +101,19 @@ $confirm = static fn (int $id, string $action, string $label, string $class = ''
             $confirm($account['id'], 'promote', t('users.promote_confirm'))
         ) ?>
         <?php endif; ?>
-        <?= confirm_dialog(
+        <?php
+        // Nobody could delete them once the account is gone: it is asked now.
+        $left = $account['live'] === 0 ? '' : t('users.delete_left', ['live' => $account['live'], 'endless' => $account['endless']]) . ' ';
+        echo confirm_dialog(
             'delete-' . $account['id'],
             t('users.delete_title', ['user' => $account['username']]),
-            t($account['source'] === 'local' ? 'users.delete_warning' : 'users.delete_directory'),
-            $confirm($account['id'], 'delete', t('users.delete_confirm'), 'danger')
-        ) ?>
+            $left . t($account['source'] === 'local' ? 'users.delete_warning' : 'users.delete_directory'),
+            $account['live'] === 0
+                ? $confirm($account['id'], 'delete', t('users.delete_confirm'), 'danger')
+                : $confirm($account['id'], 'delete', t('users.delete_keep'), 'danger')
+                    . $confirm($account['id'], 'delete-all', t('users.delete_all'), 'danger')
+        );
+        ?>
         <?php endif; ?>
       </div>
     </details>
