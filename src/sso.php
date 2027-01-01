@@ -22,15 +22,21 @@ function sso_begin(array $settings, string $prompt = ''): never
 {
     $provider = reach('sso', static fn () => sso_provider($settings));
     start_session();
-    $_SESSION['sso'] = [
-        'state' => random_token(24),
+    if ($prompt === '' && !empty($_SESSION['sso_refused'])) {
+        $prompt = sso_account_chooser($settings, $provider);
+    }
+    unset($_SESSION['sso_refused']);
+    // One for each tab: whoever clicks twice may come back from either.
+    $state = random_token(24);
+    $_SESSION['sso'] = array_slice(array_filter((array) ($_SESSION['sso'] ?? []), 'is_array'), -4) + [$state => [
+        'state' => $state,
         'nonce' => random_token(24),
         'verifier' => random_token(48),
         'redirect' => base_url() . 'sso.php',
         'prompt' => $prompt,
         'at' => time(),
-    ];
-    header('Location: ' . sso_address($settings, $provider, $_SESSION['sso']));
+    ]];
+    header('Location: ' . sso_address($settings, $provider, $_SESSION['sso'][$state]));
     exit;
 }
 
@@ -40,11 +46,10 @@ function sso_begin(array $settings, string $prompt = ''): never
 function sso_finish(array $settings, array $answer): array|string
 {
     start_session();
-    $attempt = $_SESSION['sso'] ?? null;
+    $attempt = $_SESSION['sso'][field($answer, 'state')] ?? null;
     // Once, whatever comes of it.
-    unset($_SESSION['sso']);
-    if ($attempt === null || time() - $attempt['at'] > SSO_ATTEMPT
-        || !hash_equals($attempt['state'], field($answer, 'state'))) {
+    unset($_SESSION['sso'][field($answer, 'state')]);
+    if (!is_array($attempt) || time() - $attempt['at'] > SSO_ATTEMPT) {
         return 'expired';
     }
     if (field($answer, 'error') !== '') {

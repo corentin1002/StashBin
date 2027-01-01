@@ -154,6 +154,16 @@ function sso_address(array $settings, array $provider, array $attempt): string
         + (($attempt['prompt'] ?? '') === '' ? [] : ['prompt' => $attempt['prompt']]));
 }
 
+// What has the provider ask who somebody is although it knows: turned away under one
+// account, they would otherwise be sent back at once under the same one. Every provider
+// has to understand "login"; the other one only lists the accounts.
+function sso_account_chooser(array $settings, array $provider): string
+{
+    $lists = in_array('select_account', (array) ($provider['prompt_values_supported'] ?? []), true)
+        || in_array(strtolower((string) parse_url($settings['issuer'], PHP_URL_HOST)), ['accounts.google.com', 'login.microsoftonline.com'], true);
+    return $lists ? 'select_account' : 'login';
+}
+
 // Exchanges a code, or a refresh token, for what the provider says of somebody.
 // Null when it refuses.
 function sso_tokens(array $settings, array $provider, array $grant): ?array

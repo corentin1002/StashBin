@@ -138,6 +138,26 @@ test('an answer only works once, in the browser that asked for it', function () 
     assert_eq(false, $is_in($browser), 'not twice');
 });
 
+test('whoever clicked twice comes back from either tab', function () use ($base, $at_provider, $path, $is_in, $message) {
+    $browser = new Http($base);
+    $tabs = array_map(static fn (): string => (string) $browser->get('/sso.php')->header('Location'), range(1, 2));
+    $first = $browser->get($path($at_provider($tabs[0], 'alice', 'Alice-pass-1')));
+    assert_eq('index.php', $first->header('Location'), 'the first one works although there was a second');
+    assert_true($is_in($browser), 'signed in');
+    $second = $browser->get($path($at_provider($tabs[1], 'alice', 'Alice-pass-1')));
+    assert_eq(['index.php', true], [$second->header('Location'), $is_in($browser)], 'the second one finds the door open');
+});
+
+test('whoever was turned away can choose another account', function () use ($sign_in, $base) {
+    $asked = static function (Http $browser): ?string {
+        parse_str((string) parse_url((string) $browser->get('/sso.php')->header('Location'), PHP_URL_QUERY), $asked);
+        return $asked['prompt'] ?? null;
+    };
+    [, $carol] = $sign_in('carol');
+    assert_eq(['login', null], [$asked($carol), $asked($carol)], 'the provider is told to ask who they are, once');
+    assert_eq(null, $asked(new Http($base)), 'and not for somebody who was not');
+});
+
 test('a code taken from somebody else is worth nothing with our own attempt', function () use ($base, $at_provider, $path, $is_in) {
     $theirs = new Http($base);
     parse_str((string) parse_url($at_provider((string) $theirs->get('/sso.php')->header('Location'), 'bob', 'Bob-pass-1'), PHP_URL_QUERY), $stolen);

@@ -78,6 +78,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An outage at the single sign-on provider is no longer told as "you do not have access", and the server's log says why somebody was turned away: not in the group, or a group the provider never sends.
 - With `'offline' => false`, people signed in through the provider stay for the day that is documented, and their API tokens as long. Access ended after half an hour without a visit.
 - **With Google, somebody who leaves the company is noticed within a quarter of an hour**, like everywhere else, instead of a day. People no longer have to sign in again every day, nor API tokens stop overnight. Each person is asked to agree once more.
+- Clicking twice on the button of the single sign-on provider, or opening it in two tabs, no longer makes both fail.
+- Turned away under one account of the single sign-on provider, you can choose another: it asks again who you are, instead of sending you straight back.
 
 ### Security
 

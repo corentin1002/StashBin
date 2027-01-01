@@ -98,6 +98,13 @@ test('Google is asked for the same thing in its own words', function () use ($ss
     assert_not_contains('access_type', $at([]), 'nobody else is');
 });
 
+test('a provider that can list the accounts is asked to, the others ask for a password', function () use ($sso) {
+    assert_eq('login', sso_account_chooser($sso, []), 'nothing known');
+    assert_eq('login', sso_account_chooser($sso, ['prompt_values_supported' => ['none', 'login']]), 'it cannot');
+    assert_eq('select_account', sso_account_chooser($sso, ['prompt_values_supported' => ['login', 'select_account']]), 'it can');
+    assert_eq('select_account', sso_account_chooser(['issuer' => 'https://login.microsoftonline.com/x/v2.0'] + $sso, []), 'it can, and does not say so');
+});
+
 test('what is kept to ask again is sealed, and only opens with the client secret', function () use ($sso) {
     $id = create_account('sealed', 'x');
     keep_grant($id, $sso, 'refresh-token-value');

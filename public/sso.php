@@ -25,7 +25,13 @@ try {
     log_breakdown('sso', $e);
     $outcome = 'down';
 }
+if ($outcome === 'expired' && current_user() !== null) {
+    // The other tab was quicker.
+    header('Location: index.php' . lang_param());
+    exit;
+}
 if (is_string($outcome)) {
+    $_SESSION['sso_refused'] = $outcome === 'refused';
     leave_notice('login', "sso.$outcome", ['label' => $settings['label']], refused: true);
 }
 // Whoever this browser was kept signed in as is not who signs in now.
