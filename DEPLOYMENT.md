@@ -187,6 +187,8 @@ runuser -u www-data -- /usr/local/sbin/stashbin-backup
 With MariaDB or MySQL, `mysqldump --single-transaction stashbin` does the same; with PostgreSQL, `pg_dump stashbin`. Keep a copy of `config.php` too, and send the backups to another machine: on this one, they do not survive its loss.
 
 > **A backup remembers what the site has forgotten.** It still holds the ciphertext of secrets read, deleted or expired since. Nobody can decrypt it without the link, but that is a reason to keep backups for days, not years.
+>
+> **So does the journal of a database server.** MySQL keeps every change for 30 days by default, ciphertext included: `binlog_expire_logs_seconds = 86400` in its settings makes it a day. MariaDB and PostgreSQL keep less, for a time that depends on traffic. SQLite keeps nothing.
 
 ## Updating
 
@@ -236,6 +238,15 @@ runuser -u www-data -- php -r 'require "src/bootstrap.php"; db()->prepare("DELET
 ```
 
 > **Restoring also undoes what happened since the backup.** A single-use secret already read can be read again, a number of reads starts over from where it was, a deleted one is back, and so are disabled accounts, revoked tokens and old passwords. Restore the most recent backup, and disable again whatever has to be. Expired secrets stay unreadable.
+
+## Changing the address
+
+Links already sent lead to the old name for as long as their secrets live. **Keep that name, and have it redirect**: whoever takes it over after you would receive the whole link each time somebody opens one, its key included, and could read the secret.
+
+1. Have both names answer over HTTPS, and redirect the old one, with the same path. Browsers carry over what follows the `#`. With nginx, in the old name's `server` block: `return 301 https://new.example.com$request_uri;`. With Apache: `Redirect permanent / https://new.example.com/`.
+2. Set `public_url` if you use it, the return address at the single sign-on provider, and the address in every script: programs do not follow a redirection, which would take their token elsewhere.
+3. Tell people to sign in again, and to install the application again on their phones.
+4. Keep the old name until the last secret created under it has expired, and for good if some never do: **Administration → Status** counts those.
 
 ## Behind a reverse proxy
 

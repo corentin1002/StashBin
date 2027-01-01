@@ -187,6 +187,8 @@ runuser -u www-data -- /usr/local/sbin/stashbin-backup
 Avec MariaDB ou MySQL, `mysqldump --single-transaction stashbin` fait la même chose ; avec PostgreSQL, `pg_dump stashbin`. Gardez aussi une copie de `config.php`, et envoyez les sauvegardes sur une autre machine : sur celle-ci, elles ne survivent pas à sa perte.
 
 > **Une sauvegarde se souvient de ce que le site a oublié.** Elle contient encore le chiffré des secrets lus, supprimés ou expirés depuis. Personne ne peut le déchiffrer sans le lien, mais c'est une raison de garder les sauvegardes quelques jours, pas des années.
+>
+> **Le journal d'un serveur de base de données aussi.** MySQL garde chaque modification pendant 30 jours par défaut, chiffré compris : `binlog_expire_logs_seconds = 86400` dans ses réglages ramène cela à un jour. MariaDB et PostgreSQL gardent moins, pour une durée qui dépend du trafic. SQLite ne garde rien.
 
 ## Mettre à jour
 
@@ -236,6 +238,15 @@ runuser -u www-data -- php -r 'require "src/bootstrap.php"; db()->prepare("DELET
 ```
 
 > **Restaurer annule aussi ce qui s'est passé depuis la sauvegarde.** Un secret à usage unique déjà lu peut l'être de nouveau, un nombre de lectures repart d'où il en était, un secret supprimé est de retour, tout comme les comptes désactivés, les tokens révoqués et les anciens mots de passe. Restaurez la sauvegarde la plus récente, et désactivez à nouveau ce qui doit l'être. Les secrets expirés restent illisibles.
+
+## Changer d'adresse
+
+Les liens déjà envoyés mènent à l'ancien nom tant que leurs secrets vivent. **Gardez ce nom, et faites-le rediriger** : qui le reprendrait après vous recevrait le lien entier à chaque ouverture, clé comprise, et pourrait lire le secret.
+
+1. Faites répondre les deux noms en HTTPS, et redirigez l'ancien, avec le même chemin. Les navigateurs conservent ce qui suit le `#`. Avec nginx, dans le bloc `server` de l'ancien nom : `return 301 https://new.example.com$request_uri;`. Avec Apache : `Redirect permanent / https://new.example.com/`.
+2. Changez `public_url` si vous l'utilisez, l'adresse de retour chez le fournisseur de connexion unique, et l'adresse dans chaque script : les programmes ne suivent pas une redirection, qui emmènerait leur token ailleurs.
+3. Prévenez qu'il faut se reconnecter, et réinstaller l'application sur les téléphones.
+4. Gardez l'ancien nom jusqu'à ce que le dernier secret créé sous ce nom ait expiré, et pour toujours si certains n'expirent jamais : **Administration → État** les compte.
 
 ## Derrière un proxy inverse
 
