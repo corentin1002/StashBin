@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - With accounts, the page no longer shows a deletion link next to the one to send, which was easy to mistake for it. The list of secrets deletes just as well.
 - "Specific date and time" starts from tomorrow at the same time, and no longer from two minutes ahead.
 - **The clients no longer send what is on the standard input along with `--file`**, unless `--stdin` asks for it: in a loop, it was the rest of the list, for the wrong person. They stop and say so, rather than leave a text out.
+- Signing in lasts two hours without a visit and a day at most, unless "Stay signed in" is ticked. It used to depend on the server, some twenty minutes on most.
 - Updating signs everybody out once, where the site is on HTTPS: the session cookie has another name.
 
 ### Added

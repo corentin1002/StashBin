@@ -5,6 +5,9 @@ declare(strict_types=1);
 // How long "stay signed in" lasts, counted from signing in.
 const REMEMBER_DAYS = 30;
 
+// Otherwise, in seconds: how long a session lasts without a visit, and at most.
+const SESSION_IDLE = 2 * 3600;
+const SESSION_LONGEST = 24 * 3600;
 
 function start_session(): void
 {
@@ -17,7 +20,17 @@ function start_session(): void
         return;
     }
     session_set_cookie_params(cookie_options());
+    // PHP cleans up after some twenty minutes, now and then: our own limits decide.
+    ini_set('session.gc_maxlifetime', (string) SESSION_IDLE);
     session_start();
+    if (!empty($_SESSION['user_id'])) {
+        $now = time();
+        if ($now - ($_SESSION['seen'] ?? $now) > SESSION_IDLE || $now - ($_SESSION['since'] ??= $now) > SESSION_LONGEST) {
+            $_SESSION = [];
+        } else {
+            $_SESSION['seen'] = $now;
+        }
+    }
     // Here rather than in current_user(): a form left open must find its CSRF
     // token again even when the session that issued it is gone.
     if (empty($_SESSION['user_id']) && auth_enabled()) {
@@ -68,6 +81,7 @@ function open_session(array $user): void
     $_SESSION = [];
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['fingerprint'] = session_fingerprint($user);
+    $_SESSION['since'] = $_SESSION['seen'] = time();
 }
 
 function remember_cookie(): string

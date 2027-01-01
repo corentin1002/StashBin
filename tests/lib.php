@@ -297,6 +297,16 @@ final class Http
         file_put_contents($this->jar, '');
     }
 
+    /** The cookies kept so far, each as "name=value". @return list<string> */
+    public function cookies(): array
+    {
+        $kept = array_map(static fn (string $line): array => explode("\t", $line), file($this->jar, FILE_IGNORE_NEW_LINES) ?: []);
+        return array_values(array_map(
+            static fn (array $cookie): string => "$cookie[5]=$cookie[6]",
+            array_filter($kept, static fn (array $cookie): bool => count($cookie) === 7)
+        ));
+    }
+
     /** Another client with the same cookies, except the session's: this browser
      *  after PHP has forgotten its session, or a thief's with a copy of them. */
     public function withoutSession(): self

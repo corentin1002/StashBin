@@ -132,6 +132,23 @@ test('over HTTPS, a neighbouring site cannot plant a session here', function () 
     db()->exec("DELETE FROM milestones WHERE name = 'https'");
 });
 
+test('a session ends by itself, unused for two hours or a day old', function () use ($base, $user, $pass) {
+    $age = static function (string $field, int $seconds) use ($base, $user, $pass): int {
+        $c = new Http($base);
+        $c->login($user, $pass);
+        $cookie = implode("\n", $c->cookies());
+        assert_eq(1, preg_match('/^stashbin=(\S+)/m', $cookie, $m), $cookie);
+        $file = (session_save_path() ?: sys_get_temp_dir()) . "/sess_$m[1]";
+        $kept = (string) file_get_contents($file);
+        $older = preg_replace_callback("/$field\|i:(\d+);/", static fn (array $n): string => "$field|i:" . ($n[1] - $seconds) . ';', $kept, -1, $found);
+        assert_eq(1, $found, "$field in $kept");
+        file_put_contents($file, $older);
+        return $c->get('/index.php')->status;
+    };
+    assert_eq([200, 302], [$age('seen', SESSION_IDLE - 60), $age('seen', SESSION_IDLE + 60)], 'without a visit');
+    assert_eq([200, 302], [$age('since', SESSION_LONGEST - 60), $age('since', SESSION_LONGEST + 60)], 'whatever the visits');
+});
+
 test('nobody can be signed out by a link, or by another site', function () use ($base, $user, $pass) {
     $c = new Http($base);
     $c->login($user, $pass);
