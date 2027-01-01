@@ -503,7 +503,7 @@ await test('what appears is announced to a screen reader, and fields are named w
   const role = (p, id) => p.getAttribute(`#${id}`, 'role');
   await page.goto(`${BASE}/index.php`);
   assertEq('alert', await role(page, 'create-error'), 'a failed creation');
-  assertEq(1, await page.getByRole('textbox', { name: 'Mot de passe (optionnel)', exact: true }).count(), 'the password field');
+  assertEq(1, await page.getByRole('textbox', { name: 'Mot de passe (facultatif)', exact: true }).count(), 'the password field');
   assertEq(1, await page.getByRole('textbox', { name: 'Lien de partage', exact: true, includeHidden: true }).count(), 'the link to share');
   await page.goto(`${BASE}/view.php`);
   assertEq('status', await role(page, 'status'), 'the state of a reading');
@@ -798,7 +798,7 @@ await test('a deletion link without its token says so and offers no button', asy
   const p = await context.newPage();
   await p.goto(remove.split('#')[0]);
   await p.waitForSelector('#delete-error:not(.hidden)', { timeout: 5000 });
-  assertTrue((await p.textContent('#delete-error')).includes('jeton de suppression'), 'the reason is named');
+  assertTrue((await p.textContent('#delete-error')).includes('il en manque la fin'), 'the reason is named');
   assertTrue(await p.isDisabled('#delete-btn'), 'nothing to press');
   await p.close();
 });

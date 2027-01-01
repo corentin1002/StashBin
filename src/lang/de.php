@@ -96,7 +96,7 @@ return [
     'delete.not_found'  => 'Dieses Geheimnis existiert nicht mehr.',
     'delete.bad_token'  => 'Dieser Link zum Löschen ist ungültig: Das Geheimnis wurde nicht verändert.',
     'delete.bad_csrf'   => 'Sitzung abgelaufen: Drücken Sie die Schaltfläche erneut.',
-    'delete.sign_in_first'   => 'Melden Sie sich an und öffnen Sie dann den Löschlink erneut.',
+    'delete.sign_in_first'   => 'Melden Sie sich an und öffnen Sie dann den Link zum Löschen erneut.',
 
     // --- Inventory page -----------------------------------------------------
     'secrets.page_title'       => 'StashBin — Meine Geheimnisse',
@@ -150,7 +150,7 @@ return [
     'nav.secrets'     => 'Meine Geheimnisse',
     'nav.account'     => 'Mein Konto',
     'nav.tokens'  => 'API-Tokens',
-    'nav.admin'       => 'Admin',
+    'nav.admin'       => 'Verwaltung',
     'nav.status'      => 'Status',
     'nav.users'       => 'Benutzer',
     'nav.invitations' => 'Einladungen',
@@ -505,8 +505,8 @@ return [
     'js.file_too_many'        => 'Zu viele Dateien: höchstens {max}.',
     'js.byte_units'           => 'B KiB MiB GiB',
     'js.insecure_context'     => 'Dieser Browser bietet auf dieser Seite keine Verschlüsselung an: Sie muss über HTTPS ausgeliefert werden.',
-    'js.missing_invitation'   => 'Unvollständiger Link: Das Einladungs-Token (hinter dem #) fehlt.',
-    'js.missing_token'        => 'Unvollständiger Link: Das Lösch-Token (hinter dem #) fehlt.',
+    'js.missing_invitation'   => 'Unvollständiger Link: Das Ende fehlt. Bitten Sie die Person, die Sie eingeladen hat, den ganzen Link erneut zu senden.',
+    'js.missing_token'        => 'Unvollständiger Link: Das Ende fehlt. Verwenden Sie den ganzen Link zum Löschen.',
     'js.not_found'            => 'Dieses Geheimnis existiert nicht mehr (abgelaufen, gelöscht oder bereits gelesen). Bitten Sie den Absender um ein neues.',
     'js.error'                => 'Fehler: {error}',
     'js.network_error'        => 'Der Server hat nicht wie erwartet geantwortet. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',

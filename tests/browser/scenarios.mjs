@@ -85,7 +85,7 @@ async function choosePassword(p, invitation, password) {
 async function send(p, text, { reads = null, password = null, file = null } = {}) {
   await p.getByRole('textbox', { name: 'Texte' }).fill(text);
   if (reads) await p.getByLabel('Nombre de lectures').first().selectOption({ label: reads });
-  if (password) await p.getByRole('textbox', { name: 'Mot de passe (optionnel)' }).fill(password);
+  if (password) await p.getByRole('textbox', { name: 'Mot de passe (facultatif)' }).fill(password);
   if (file) {
     const [chooser] = await Promise.all([p.waitForEvent('filechooser'), press(p, 'Ajouter des fichiers')]);
     await chooser.setFiles(file);
