@@ -68,7 +68,7 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `max_lifetime` / `max_reads` | `null` / `null` | [Rules](#rules-for-new-secrets) every new secret has to follow |
 | `trust_proxy` | `false` | Whether `X-Forwarded-For` and `X-Forwarded-Proto` may be believed. Turn it on **only** behind a proxy you control — and do turn it on there, or the session cookie loses its `Secure` flag and every access is logged as the proxy's. The proxy has [lines of its own](../DEPLOYMENT.md#behind-a-reverse-proxy) to add |
 | `public_url` | empty | The address visitors use, such as `https://example.org/stash/`. Empty, it is read off each request. Only needed behind a proxy that adds a folder or does not pass the name on: the links the server writes itself, for a program or single sign-on, would lead nowhere |
-| `access_log_max` | `100` | Accesses recorded per secret, after which later ones are dropped. Anyone holding a link can cause a row to be written |
+| `access_log_max` | `100` | Accesses recorded per secret, after which later ones are dropped. Anyone holding a link can cause a row to be written. `0` records nothing |
 | `access_log_days` | `90` | Days a reader's IP address and browser are kept; the date and the outcome stay. `null` keeps them as long as the entry |
 | `secrets_per_page` | `50` | Entries shown at a time in a creator's inventory |
 | `login_max_failures` | `10` | Failed sign-ins tolerated on one account from one address, before the next ones get a `429`. A new password starts the count again |

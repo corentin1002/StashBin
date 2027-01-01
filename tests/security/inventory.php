@@ -240,3 +240,29 @@ test('a secret whose time has passed is not listed as live', function () use ($h
 
 db()->prepare('DELETE FROM pastes WHERE owner_id = ?')->execute([$librarianId]);
 db()->prepare('DELETE FROM users WHERE id = ?')->execute([$librarianId]);
+
+test('a secret that expired is dated by its expiry, not by the purge', function () use ($http, $token) {
+    $id = $http->createSecret(['expire' => '1h'], $token)->json()['id'];
+    $expired = time() - 40 * 86400;
+    db()->prepare('UPDATE pastes SET created = ?, expires = ? WHERE id = ?')->execute([time(), $expired, $id]);
+    preg_match('/aria-label="' . $id . '".*?<\/article>/s', $http->get('/secrets.php')->body, $entry);
+    assert_contains('Expiré le', $entry[0], 'says so');
+    assert_contains('data-stamp="' . $expired . '"', $entry[0], 'the day it stopped opening');
+});
+
+test('a log that is full does not pass for an exact count', function () use ($http, $token) {
+    $id = $http->createSecret([], $token)->json()['id'];
+    $seed = db()->prepare("INSERT INTO paste_reads (paste_id, at, outcome, ip, agent) VALUES (?, ?, 'served', NULL, NULL)");
+    $shown = static function () use ($http, $id): string {
+        preg_match('/aria-label="' . $id . '".*?<\/article>/s', $http->get('/secrets.php')->body, $entry);
+        return $entry[0];
+    };
+    $most = config()['access_log_max'];
+    for ($i = 1; $i < $most; $i++) {
+        $seed->execute([$id, time()]);
+    }
+    assert_contains('Ouvert ' . ($most - 1) . ' fois', $shown(), 'exact so far');
+    $seed->execute([$id, time()]);
+    assert_contains("Ouvert au moins $most fois", $shown(), 'then a minimum');
+    assert_contains("garde les $most premiers", $shown(), 'and why');
+});

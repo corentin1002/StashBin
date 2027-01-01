@@ -121,10 +121,13 @@ return [
     'secrets.state_unread'    => 'Jamais ouvert',
     'secrets.state_read_one'  => 'Ouvert une fois',
     'secrets.state_read_many' => 'Ouvert {count} fois',
+    'secrets.state_read_least' => 'Ouvert au moins {count} fois',
+    'secrets.state_unlogged'   => 'Ouvertures non suivies',
     'secrets.state_burned'    => 'Détruit après ouverture',
     'secrets.state_deleted'   => 'Supprimé',
     'secrets.state_expired'   => 'Expiré',
     'secrets.gone_on'         => 'Disparu le {date}',
+    'secrets.expired_on'      => 'Expiré le {date}',
     'secrets.delete'          => 'Supprimer',
     'secrets.forget'          => 'Retirer de l’historique',
     'secrets.deleted_notice'  => 'Secret supprimé : le contenu chiffré a été effacé.',
@@ -145,7 +148,8 @@ return [
     'secrets.access_agent'    => 'Navigateur',
     'secrets.outcome_served'  => 'Secret remis',
     'secrets.outcome_gone'    => 'Lien rejoué, secret déjà disparu',
-    'secrets.access_note'     => '« Remis » : le secret est parti, toujours chiffré. Le site ne peut pas savoir si la personne a pu le lire, faute du bon mot de passe par exemple.',
+    'secrets.access_note'     => '« Remis » : le secret est parti, toujours chiffré. Le site ne peut pas savoir si la personne a pu le lire, faute du bon mot de passe par exemple, ni si c’était une personne : un antivirus ou une messagerie ouvre parfois les liens pour les vérifier.',
+    'secrets.access_full'     => 'Le journal garde les {max} premiers accès : les suivants n’y sont pas.',
     'secrets.unknown'         => '—',
 
     // --- Navigation ----------------------------------------------------------

@@ -113,10 +113,13 @@ return [
     'secrets.state_unread'     => 'Nie geöffnet',
     'secrets.state_read_one'   => 'Einmal geöffnet',
     'secrets.state_read_many'  => '{count}-mal geöffnet',
+    'secrets.state_read_least' => 'Mindestens {count}-mal geöffnet',
+    'secrets.state_unlogged'   => 'Öffnungen nicht erfasst',
     'secrets.state_burned'     => 'Nach dem Öffnen vernichtet',
     'secrets.state_deleted'    => 'Gelöscht',
     'secrets.state_expired'    => 'Abgelaufen',
     'secrets.gone_on'          => 'Entfernt am {date}',
+    'secrets.expired_on'       => 'Abgelaufen am {date}',
     'secrets.delete'           => 'Löschen',
     'secrets.forget'           => 'Aus dem Verlauf entfernen',
     'secrets.deleted_notice'   => 'Geheimnis gelöscht: Der verschlüsselte Inhalt wurde entfernt.',
@@ -137,7 +140,8 @@ return [
     'secrets.access_agent'     => 'Browser',
     'secrets.outcome_served'   => 'Geheimnis ausgeliefert',
     'secrets.outcome_gone'     => 'Link erneut geöffnet, Geheimnis bereits entfernt',
-    'secrets.access_note'      => '„Ausgeliefert“: Das Geheimnis wurde gesendet, weiterhin verschlüsselt. Die Website kann nicht wissen, ob die Person es lesen konnte, etwa ohne das richtige Passwort.',
+    'secrets.access_note'      => '„Ausgeliefert“: Das Geheimnis wurde verschickt, weiterhin verschlüsselt. Die Website kann nicht wissen, ob die Person es lesen konnte, etwa mangels richtigen Passworts, und auch nicht, ob es eine Person war: Virenscanner und Mailprogramme öffnen Links manchmal zur Prüfung.',
+    'secrets.access_full'      => 'Das Protokoll behält die ersten {max} Zugriffe: Spätere fehlen.',
     'secrets.unknown'          => '—',
 
     // --- Navigation ----------------------------------------------------------

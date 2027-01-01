@@ -68,7 +68,7 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `max_lifetime` / `max_reads` | `null` / `null` | [Règles](#règles-des-nouveaux-secrets) que tout nouveau secret doit suivre |
 | `trust_proxy` | `false` | Si `X-Forwarded-For` et `X-Forwarded-Proto` peuvent être crus. À activer **uniquement** derrière un proxy que vous contrôlez — et à activer là, sans quoi le cookie de session perd son drapeau `Secure` et chaque accès est journalisé comme venant du proxy. Le proxy a [ses propres lignes](../DEPLOYMENT.fr.md#derrière-un-proxy-inverse) à ajouter |
 | `public_url` | vide | L'adresse qu'utilisent les visiteurs, comme `https://example.org/stash/`. Vide, elle est lue dans chaque demande. Utile seulement derrière un proxy qui ajoute un dossier ou ne transmet pas le nom : les liens que le serveur écrit lui-même, pour un programme ou la connexion unique, ne mèneraient nulle part |
-| `access_log_max` | `100` | Accès enregistrés par secret, au-delà desquels les suivants sont ignorés. Quiconque détient un lien peut faire écrire une ligne |
+| `access_log_max` | `100` | Accès enregistrés par secret, au-delà desquels les suivants sont ignorés. Quiconque détient un lien peut faire écrire une ligne. `0` n'enregistre rien |
 | `access_log_days` | `90` | Nombre de jours pendant lesquels l'adresse IP et le navigateur d'un lecteur sont conservés ; la date et l'issue restent. `null` les garde aussi longtemps que l'entrée |
 | `secrets_per_page` | `50` | Entrées affichées à la fois dans l'inventaire d'un créateur |
 | `login_max_failures` | `10` | Échecs de connexion tolérés sur un même compte depuis une même adresse, avant que les suivants reçoivent un `429`. Un nouveau mot de passe remet le compteur à zéro |

@@ -55,6 +55,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A browser that refuses cookies is told so when signing in, rather than "session expired" for ever. One whose cookie is damaged gets another.
 - **A disk that fills up no longer stops everything.** With SQLite, creating a secret is refused while there is still room to sign in, read and delete; nobody could, not even to make room.
 - **A server clock set wrong no longer destroys secrets that are still good.** When it jumps by more than three days, nothing is erased for a day, and **Status** says so. It also notices a cron job that stopped behind a date to come.
+- In the list, an expired secret is dated by its expiry and no longer by the day it was erased, "opened 100 times" says "at least" when the log is full, and the page says that a robot may have opened the link.
 - A time that the server finds already past is explained in plain words, and the messages about a link cut short no longer speak of tokens.
 - Disabling an account was said to lose nothing, when it deletes its API tokens. It asks first when there are some.
 - Taking an administrator's rights away cancels the links they issued: the page now says for whom.

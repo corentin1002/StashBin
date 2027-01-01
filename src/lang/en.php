@@ -114,10 +114,13 @@ return [
     'secrets.state_unread'    => 'Never opened',
     'secrets.state_read_one'  => 'Opened once',
     'secrets.state_read_many' => 'Opened {count} times',
+    'secrets.state_read_least' => 'Opened at least {count} times',
+    'secrets.state_unlogged'   => 'Openings not recorded',
     'secrets.state_burned'    => 'Destroyed once opened',
     'secrets.state_deleted'   => 'Deleted',
     'secrets.state_expired'   => 'Expired',
     'secrets.gone_on'         => 'Gone on {date}',
+    'secrets.expired_on'      => 'Expired on {date}',
     'secrets.delete'          => 'Delete',
     'secrets.forget'          => 'Remove from history',
     'secrets.deleted_notice'  => 'Secret deleted: the ciphertext has been wiped.',
@@ -138,7 +141,8 @@ return [
     'secrets.access_agent'    => 'Browser',
     'secrets.outcome_served'  => 'Secret served',
     'secrets.outcome_gone'    => 'Link replayed, secret already gone',
-    'secrets.access_note'     => '“Served”: the secret was sent, still encrypted. The site cannot know whether the person was able to read it, without the right password for instance.',
+    'secrets.access_note'     => '“Served”: the secret left, still encrypted. The site cannot know whether the person could read it, for want of the right password for instance, nor whether it was a person: an antivirus or a mail program sometimes opens links to check them.',
+    'secrets.access_full'     => 'The log keeps the first {max} accesses: later ones are not there.',
     'secrets.unknown'         => '—',
 
     // --- Navigation ----------------------------------------------------------

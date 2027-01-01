@@ -58,6 +58,7 @@ $page = min($pages, max(1, (int) field($_GET, 'page')));
 
 $secrets = list_owned($owner, $page, $perPage);
 [$readCounts, $accessesOf] = accesses_of(array_column($secrets, 'id'));
+$most = config()['access_log_max'];
 
 $csrf = csrf_token();
 
@@ -97,16 +98,20 @@ $here = $pageLink($page);
   <?php foreach ($secrets as $secret): ?>
   <?php
     $reads = (int) ($readCounts[$secret['id']] ?? 0);
+    $accesses = $accessesOf[$secret['id']] ?? [];
+    // Nothing is recorded past that.
+    $full = $most > 0 && count($accesses) >= $most;
     if ($secret['gone'] !== null) {
         $state = t('secrets.state_' . ($secret['gone_cause'] ?? 'deleted'));
+    } elseif ($most === 0) {
+        $state = t('secrets.state_unlogged');
     } elseif ($reads === 0) {
         $state = t('secrets.state_unread');
     } elseif ($reads === 1) {
         $state = t('secrets.state_read_one');
     } else {
-        $state = t('secrets.state_read_many', ['count' => $reads]);
+        $state = t($full ? 'secrets.state_read_least' : 'secrets.state_read_many', ['count' => $reads]);
     }
-    $accesses = $accessesOf[$secret['id']] ?? [];
     $gone = $secret['gone'] !== null;
   ?>
   <article class="secret<?= $gone ? ' gone' : '' ?>" aria-label="<?= e($secret['id']) ?>">
@@ -121,7 +126,9 @@ $here = $pageLink($page);
           <span class="ident" translate="no"><?= e($secret['id']) ?></span>
           <span class="facts muted">
             <span><?= t_html('secrets.created', ['{date}' => time_tag((int) $secret['created'])]) ?></span>
-            <?php if ($gone): ?>
+            <?php if ($secret['gone_cause'] === 'expired'): ?>
+            <span><?= t_html('secrets.expired_on', ['{date}' => time_tag((int) $secret['expires'])]) ?></span>
+            <?php elseif ($gone): ?>
             <span><?= t_html('secrets.gone_on', ['{date}' => time_tag((int) $secret['gone'])]) ?></span>
             <?php elseif ($secret['expires'] === null): ?>
             <span><?= e(t('secrets.expires_never')) ?></span>
@@ -172,6 +179,9 @@ $here = $pageLink($page);
             </tbody>
           </table>
         </div>
+        <?php if ($full): ?>
+        <p class="muted"><?= e(t('secrets.access_full', ['max' => $most])) ?></p>
+        <?php endif; ?>
         <?php if (in_array('served', array_column($accesses, 'outcome'), true)): ?>
         <p class="muted"><?= e(t('secrets.access_note')) ?></p>
         <?php endif; ?>
