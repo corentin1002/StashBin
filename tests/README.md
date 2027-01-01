@@ -50,7 +50,7 @@ The PHP tests run **inside the application container**, under the `www-data` ide
 
 The browser tests drive Chromium against the real application, or Firefox and WebKit with `--browser`. One test needs Chromium's own tools (`chromiumTest()`), and is named as skipped elsewhere. WebKit here is a build for Linux: it shares its engine with Safari, not everything around it, such as the way an iPhone saves a file. They cover the part nothing else exercises: `deriveKey` from `public/assets/js/crypto.js`, `seal` and `open` from `content.js`, called directly in the page, then the complete journeys — creation, reading back, password, burn after reading, deletion link, and the whole journey replayed in an English-speaking browser.
 
-`rules.mjs` visits a second instance on the same database, which the runner starts on port 8098 with a longest lifetime and a highest number of reads.
+`rules.mjs` visits a second instance on the same database, which the runner starts on port 8098 with a longest lifetime and a highest number of reads; `open.mjs`, one without authentication on port 8097; `signing-in.mjs`, one connected to OpenLDAP on port 8096.
 
 `scenarios.mjs` tells **stories of people at work**: an employee invited on their first day, a colleague who scans the code and mistypes the password, a secret sent to the wrong person, somebody disabled while writing. Each person has a browser of their own, and the tests only use what is written on the screen, labels, buttons and messages, never one of our identifiers. A label that stops saying what it does fails there. They are robots all the same: whether somebody understands the page at first sight takes a person to find out.
 

@@ -21,6 +21,8 @@ const parts = [
   'writing',
   'reading',
   'rules',
+  'open',
+  'signing-in',
   'proxy',
   'attachment',
   'qr',

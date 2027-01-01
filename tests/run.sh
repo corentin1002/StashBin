@@ -362,6 +362,7 @@ start_directory() {
         sleep 0.5
         (( i == 90 )) && { podman logs --tail 20 "$DIRECTORY" >&2; die "The directory is not answering."; }
     done
+    # The volume first: run_browser_suite() takes it apart from the settings.
     directory_env=(
         -v "$TLS:/tls:ro,z"
         -e "STASHBIN_LDAP_TYPE=$kind"
@@ -388,6 +389,14 @@ run_browser_suite() {
         "$APP" php -S 127.0.0.1:8098 -t /var/www/stashbin/public >/dev/null \
         || die "Could not start the instance with rules."
 
+    # Another open to all (open.mjs), and one connected to a directory (signing-in.mjs).
+    podman exec -d -u www-data -e STASHBIN_AUTH=0 \
+        "$APP" php -S 127.0.0.1:8097 -t /var/www/stashbin/public >/dev/null \
+        || die "Could not start the open instance."
+    podman exec -d -u www-data "${directory_env[@]:2}" \
+        "$APP" php -S 127.0.0.1:8096 -t /var/www/stashbin/public >/dev/null \
+        || die "Could not start the instance with a directory."
+
     # "--network container:" makes the browser share the application's network
     # namespace: the app is therefore reachable on 127.0.0.1, an origin
     # browsers consider secure. Without this, crypto.subtle is unavailable and
@@ -403,6 +412,8 @@ run_browser_suite() {
         -e "STASHBIN_BROWSER=$engine" \
         -e "STASHBIN_ONLY=$(parts_of browser)" \
         -e "STASHBIN_RULED_URL=http://127.0.0.1:8098" \
+        -e "STASHBIN_OPEN_URL=http://127.0.0.1:8097" \
+        -e "STASHBIN_COMPANY_URL=http://127.0.0.1:8096" \
         "$BROWSER_IMAGE" \
         sh -c 'cp -r /app/tests/browser.test.mjs /app/tests/browser /opt/harness/ && node /opt/harness/browser.test.mjs'
 }
@@ -435,7 +446,8 @@ if (( matrix )); then
     if (( browser )); then
         info ""
         info "${BOLD}══ Browser ($REF_VERSION/$REF_SERVER) ══${OFF}"
-        start_app "$REF_VERSION" "$REF_SERVER"
+        start_directory ldap
+        start_app "$REF_VERSION" "$REF_SERVER" "${directory_env[@]:0:2}"
         if run_browser_suite; then record "browser" OK; else record "browser" FAILED; fi
     fi
 else
@@ -444,7 +456,8 @@ else
     if (( browser )); then
         # The "noauth" suite left an open instance behind: the browser, for its
         # part, plays the authenticated journey and needs an ordinary one.
-        start_app "$version" "$server"
+        start_directory ldap
+        start_app "$version" "$server" "${directory_env[@]:0:2}"
         if run_browser_suite; then record "$engine" OK; else record "$engine" FAILED; fi
     elif (( keep )); then
         start_app "$version" "$server"
