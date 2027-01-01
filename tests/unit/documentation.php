@@ -96,6 +96,33 @@ test('every link between the documents leads somewhere', function () {
     assert_true($checked > 40, "links were actually found: $checked");
 });
 
+test('the pages link to documents that exist', function () {
+    foreach (glob(ROOT . '/public/*.php') as $page) {
+        $source = (string) file_get_contents($page);
+        preg_match_all("/documentation_url\\('([^']+)'\\)/", $source, $m);
+        foreach ($m[1] as $name) {
+            foreach (['', '.fr'] as $language) {
+                assert_true(file_exists(ROOT . "/docs/$name$language.md"), basename($page) . ": docs/$name$language.md");
+            }
+        }
+        // A section is renamed without anybody thinking of the pages.
+        assert_not_contains("PROJECT_URL) . '#", $source, basename($page) . ' names a document, not a section of the README');
+    }
+    assert_contains('/docs/API.fr.md', documentation_url('API', 'fr'), 'in French for a French reader');
+    assert_contains('/' . STASHBIN_VERSION . '/docs/API.md', documentation_url('API', 'de'), 'in English for the others, and for this version');
+});
+
+test('config.php lists every environment variable it accepts', function () {
+    preg_match_all("/'(STASHBIN_[A-Z_]+)'/", (string) file_get_contents(ROOT . '/src/config.php'), $m);
+    assert_true(count($m[1]) > 25, 'variables were actually found');
+    // The comment shortens a family to its endings: STASHBIN_LDAP_URI, _TYPE.
+    $comment = strstr((string) file_get_contents(ROOT . '/config.php'), "\nreturn [", true);
+    foreach ($m[1] as $variable) {
+        $ending = (string) preg_replace('/^STASHBIN_(DB|LDAP|SSO)(?=_)/', '', $variable);
+        assert_matches("/(?<![A-Z_])($variable|$ending)(?![A-Z_])/", $comment, $variable);
+    }
+});
+
 test('the same test count is announced everywhere, and the suites add up to it', function () {
     // A figure updated on one side only is the easiest drift to commit, and
     // the most visible to a reader.

@@ -46,7 +46,7 @@ $csrf = csrf_token();
   <div>
     <h1><?= e(t('tokens.heading')) ?></h1>
     <p class="muted"><?= t_html('tokens.intro', [
-        '{docs}' => '<a href="' . e(PROJECT_URL) . '#-api" target="_blank" rel="noopener">' . e(t('tokens.docs')) . '</a>',
+        '{docs}' => '<a href="' . e(documentation_url('API')) . '" target="_blank" rel="noopener">' . e(t('tokens.docs')) . '</a>',
     ]) ?></p>
   </div>
 <?= notice_line($notice) ?>

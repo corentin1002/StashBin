@@ -8,7 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **The API is closed by default.** Programs can create secrets only once the administrator sets `'api' => true` in `config.php`, or `STASHBIN_API=1`. **If scripts already use your instance, add this line when you update**: until then they are answered `api_closed`. Tokens are kept, and the site itself is not affected.
+- **The API is closed by default.** Programs can create secrets only once the administrator sets `'api' => true` in `config.php`, or `STASHBIN_API=1`. **If scripts already use your instance, add this line when you update**: until then they are answered `api_closed`. Tokens are kept and can still be revoked, and the site itself is not affected.
+
+### Fixed
+
+- "How to use one", on the tokens page, leads to the API documentation again.
 
 ## [1.5.0] - 2027-01-01
 

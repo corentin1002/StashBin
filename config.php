@@ -12,7 +12,8 @@
 //   STASHBIN_MAX_SIZE      size limit, spelled as in "max_size" below
 //   STASHBIN_TRUST_PROXY   same spelling as STASHBIN_AUTH
 //   STASHBIN_MAIL_FROM     sender of the invitations
-//   STASHBIN_SERVER_ENCRYPTION   "1", "true", "on" or "yes" allow it
+//   STASHBIN_API, STASHBIN_SERVER_ENCRYPTION
+//                    "1", "true", "on" or "yes" allow it
 //   STASHBIN_MAX_LIFETIME, STASHBIN_MAX_READS
 //                    the settings of the same names below
 //
