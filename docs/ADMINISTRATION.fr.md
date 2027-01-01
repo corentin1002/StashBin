@@ -229,7 +229,7 @@ STASHBIN_AUTH=0 …                     # ou par l'environnement
 AUTH=0 ./containers/stashbin.sh up    # ou sur le banc d'essai
 ```
 
-La création et la suppression deviennent alors accessibles à tout visiteur : plus de comptes, plus de page de connexion, `login.php` renvoie vers la page de création et le lien de suppression n'exige plus que son jeton.
+La création et la suppression deviennent alors accessibles à tout visiteur : plus de comptes, plus de page de connexion, `login.php` renvoie vers la page de création et le lien de suppression, que la page affiche alors une fois le secret créé, n'exige plus que son jeton.
 
 > **⚠️ Ne le faites que si l'accès à l'instance est déjà restreint autrement** — réseau interne, VPN, proxy authentifiant. Sur l'Internet public, c'est un dépôt de secrets ouvert à l'écriture par n'importe qui.
 

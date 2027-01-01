@@ -136,6 +136,10 @@ public/             document root — pages, api.php, assets/
   assets/js/crypto.js toute la cryptographie navigateur, sans toucher à la page ;
                       content.js, texte et fichiers réunis avant chiffrement ;
                       upload.js, l'envoi qui dit où il en est, et receive.js, la réception ;
+                      create.js, l'envoi, aidé de limits.js (expiration, lectures), picked.js
+                      (fichiers choisis) et result.js (le lien, et s'il a été pris) ;
+                      arrived.js, importé en dernier : il retire l'avertissement de
+                      unfinished_notice() quand tous les scripts sont là ;
                       qr.js, le QR code du lien, dessiné sur place, sans toucher à la page ;
                       à côté, un module par page, et common.js pour le partagé
 src/bootstrap.php   charge les fichiers de domaine ci-dessous, rien d'autre

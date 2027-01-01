@@ -158,6 +158,13 @@ await test('untouched, the form makes a secret that is read once, and says what 
   assertTrue(await page.isVisible('#reads-open') && await page.isHidden('#reads-help'), 'and another warning without a limit');
 });
 
+await test('there is one link to send, and deleting is done from the list', async () => {
+  await createSecret(page, { text: 'un seul lien' });
+  assertEq(1, await page.locator('#result input[type="text"]').count(), 'no other link to send by mistake');
+  await page.locator('#result').getByRole('link', { name: 'Mes secrets' }).click();
+  await page.waitForURL('**/secrets.php*');
+});
+
 await test('a link nobody has copied is not let go without a question', async () => {
   const p = await context.newPage();
   const asked = [];

@@ -184,18 +184,25 @@ $counts = reads_on_offer($rules['reads'], $rules['usual_reads']);
       </div>
       <p class="muted" id="password-apart"><?= e(t('create.password_apart')) ?></p>
     </div>
+    <?php if ($user === null): ?>
+    <!-- Only without accounts: with them, it is one link too many to send by mistake,
+         and the list of secrets does the same. -->
     <div>
-      <label for="delete-link" id="delete-link-label"><?= e(t(auth_enabled() ? 'create.delete_link_auth' : 'create.delete_link')) ?></label>
+      <label for="delete-link" id="delete-link-label"><?= e(t('create.delete_link')) ?></label>
       <div class="copy-row">
         <input type="text" id="delete-link" readonly autocomplete="off">
         <?= copy_button('delete-link', 'quiet') ?>
       </div>
     </div>
+    <?php else: ?>
+    <p class="muted"><?= t_html('create.delete_later', [
+        '{link}' => '<a href="secrets.php' . e(lang_param()) . '">' . e(t('secrets.heading')) . '</a>',
+    ]) ?></p>
+    <?php endif; ?>
     <div class="actions">
       <button type="button" id="new-paste" class="quiet wide"><?= e(t('create.another')) ?></button>
     </div>
   </section>
-<?= page_end('create') ?>
 
   <?= confirm_dialog(
       'without-link',
@@ -203,3 +210,4 @@ $counts = reads_on_offer($rules['reads'], $rules['usual_reads']);
       t('create.without_link_text'),
       '<button type="button" id="without-link-go" class="danger">' . e(t('create.without_link_confirm')) . '</button>'
   ) ?>
+<?= page_end('create') ?>

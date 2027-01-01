@@ -229,7 +229,7 @@ STASHBIN_AUTH=0 …                     # or through the environment
 AUTH=0 ./containers/stashbin.sh up    # or on the test bench
 ```
 
-Creation and deletion then become available to any visitor: no more accounts, no more sign-in page, `login.php` redirects to the creation page, and the deletion link requires nothing but its token.
+Creation and deletion then become available to any visitor: no more accounts, no more sign-in page, `login.php` redirects to the creation page, and the deletion link, which the page then shows once the secret is created, requires nothing but its token.
 
 > **⚠️ Only do this if access to the instance is already restricted some other way** — internal network, VPN, authenticating proxy. On the public Internet, this is a secret store open to writing by anyone.
 

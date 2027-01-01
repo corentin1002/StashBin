@@ -129,6 +129,12 @@ test('a wrong token is still refused (403) and the secret survives', function ()
     assert_eq(200, $http->get('/api.php?id=' . $d['id'])->status, 'secret intact');
 });
 
+test('the page hands over a deletion link, the only way to delete without a list', function () use ($http) {
+    $page = $http->get('/index.php')->body;
+    assert_contains('id="delete-link"', $page, 'the link');
+    assert_not_contains('secrets.php', $page, 'and no list to go to');
+});
+
 test('opening the deletion link is still not enough', function () use ($http, $token) {
     // This is where it mattered most: with no session to ask for, any robot
     // following the link used to delete the secret.

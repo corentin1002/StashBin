@@ -19,7 +19,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **Un nombre de lectures** — une seule sauf avis contraire, quelques-unes, un nombre précis jusqu'à 100, ou sans limite ; la dernière détruit le secret. Un écran de confirmation précède chacune, pour qu'aucune ne se perde par erreur.
 - **Des règles, si vous en voulez** — une durée maximale, un nombre de lectures maximal : fixées dans `config.php`, elles valent pour le site comme pour l'API.
 - **Un QR code du lien** — pour quelqu'un à côté de vous, qui le scanne avec son téléphone. Le navigateur le dessine, et ne le montre que si vous le dépliez : le serveur ne voit jamais le lien.
-- **Lien de suppression** — remis au créateur, utilisable uniquement par un utilisateur connecté.
+- **Suppression à tout moment** — depuis la liste de vos secrets. Un programme reçoit aussi un lien de suppression, utilisable uniquement par un utilisateur connecté.
 - **Interface multilingue** — français, anglais et allemand, choisis d'après la langue du navigateur ou par le menu en haut de chaque page ; ajouter une langue, c'est déposer un fichier dans `src/lang/`.
 - **Clair ou sombre** — selon le système, ou selon le choix fait par le menu en haut de chaque page.
 - **Annuaire d'entreprise** — chacun se connecte avec son mot de passe Active Directory ou LDAP, et perd l'accès en partant.

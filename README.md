@@ -19,7 +19,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **A number of reads** — one unless you say otherwise, a few, any number up to 100, or no limit; the last one destroys the secret. A confirmation screen comes before each, so that none is spent by mistake.
 - **Rules, if you want them** — a longest lifetime, a highest number of reads: set in `config.php`, they apply to the site and to the API alike.
 - **A QR code of the link** — for someone next to you, who scans it with their phone. The browser draws it, and shows it only once you unfold it: the server never sees the link.
-- **Deletion link** — handed to the creator, usable only by a signed-in user.
+- **Deletion at any time** — from your list of secrets. A program also gets a deletion link, usable only by a signed-in user.
 - **Multilingual interface** — English, French and German, chosen from the browser's language or from the menu at the top of any page; adding a language means dropping a file into `src/lang/`.
 - **Light or dark** — as the system says, or as chosen from the menu at the top of any page.
 - **Company directory** — people sign in with their Active Directory or LDAP password, and lose access when they leave.
