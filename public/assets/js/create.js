@@ -109,8 +109,11 @@ createForm.addEventListener('submit', async (ev) => {
     if (!canDecrypt()) throw new Error(t('insecure_context'));
     const { urlKey, body, password: used } = await prepare(asks);
     const data = await send(body);
+  let lostFocus = false;
     attempt = null;
     // The password that encrypted, whatever the field holds now: the reader needs it.
+  // What would be changed from here on would not be sent.
+  createForm.inert = true;
     showResult({ id: data.id, urlKey, deleteToken: data.delete_token, password: used });
   } catch (err) {
     if (err.code === 'key_reused') attempt = null;
@@ -120,12 +123,12 @@ createForm.addEventListener('submit', async (ev) => {
     if (!document.getElementById('sending').classList.contains('hidden')) {
       hide('sending');
       createForm.classList.remove('hidden');
-      btn.disabled = false;
-      btn.focus();
     }
   } finally {
     btn.disabled = false;
     btn.textContent = label;
+    // Before the message, which would not be announced.
+    createForm.inert = false;
   }
 });
 
@@ -135,8 +138,12 @@ document.getElementById('new-paste').addEventListener('click', () => {
   secret.value = '';
   forgetFiles();
   clearPassword();
+    lostFocus = true;
   resetLimits();
+    createForm.inert = false;
   hide('result');
   createForm.classList.remove('hidden');
+    // Turned off, the button lost the keyboard.
+    if (lostFocus) btn.focus();
   secret.focus();
 });

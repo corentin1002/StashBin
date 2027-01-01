@@ -91,6 +91,7 @@ syncReads();
 export const limits = () => ({ expire: expire.value, expires_at: expiresAt(), max_reads: chosenReads() });
 
 export function resetLimits() {
+  expire.value = [...expire.options].find((option) => option.defaultSelected).value;
   reads.value = [...reads.options].find((option) => option.defaultSelected).value;
   readsCustom.value = '';
   syncReads();

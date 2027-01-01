@@ -5,11 +5,12 @@ import { qrModules } from './qr.js';
 
 /** Draws the link for a phone held next to this screen. */
 function drawCode(link) {
-  const modules = qrModules(link);
   const fold = document.getElementById('qr');
   fold.open = false;
-  fold.classList.toggle('hidden', modules === null);
+  hide('qr');
+  const modules = qrModules(link);
   if (modules === null) return;
+  show('qr');
   // Readers need the four empty modules all around.
   const side = modules.length + 8;
   document.getElementById('qr-image').setAttribute('viewBox', `0 0 ${side} ${side}`);
@@ -23,7 +24,6 @@ export function showResult({ id, urlKey, deleteToken, password }) {
   const at = (page, rest) => `${new URL(page, window.location.href).href}?id=${id}#${rest}`;
   const link = at('view.php', urlKey);
   document.getElementById('share-link').value = link;
-  drawCode(link);
   document.getElementById('password-result').classList.toggle('hidden', password === '');
   fill(document.getElementById('password-used'), password, false);
   document.getElementById('delete-link').value = at('delete.php', deleteToken);
@@ -33,4 +33,10 @@ export function showResult({ id, urlKey, deleteToken, password }) {
   // What was being used is gone from the page: without this the keyboard
   // starts over from the top, and a screen reader says nothing.
   document.getElementById('created').focus();
+  // Last: whatever goes wrong here, the link is there.
+  try {
+    drawCode(link);
+  } catch (err) {
+    console.error(err);
+  }
 }

@@ -9,6 +9,52 @@ import {
 
 group('Writing a secret');
 
+await test('what is being sent can no longer be changed', async () => {
+  const p = await context.newPage();
+  await p.goto(`${BASE}/index.php`);
+  await p.fill('#secret', 'ce qui part');
+  let go;
+  const held = new Promise((done) => { go = done; });
+  await p.route('**/api.php', async (route) => { await held; await route.continue(); });
+  await p.focus('#submit-btn');
+  await p.keyboard.press('Enter');
+  await p.waitForSelector('#submit-btn:disabled');
+  await p.locator('#secret').click({ force: true, timeout: 1000 }).catch(() => {});
+  await p.keyboard.type(' et ce qui ne part pas');
+  assertEq('ce qui part', await p.inputValue('#secret'), 'the text stays as it was');
+  go();
+  await p.waitForSelector('#result:not(.hidden)');
+  assertEq('ce qui part', await readSecret(context, await p.inputValue('#share-link')), 'and that is what is read');
+
+  await p.click('#new-paste');
+  await p.unroute('**/api.php');
+  await p.route('**/api.php', (route) => route.fulfill({ status: 400, json: { code: 'bad_payload', error: 'non' } }));
+  await p.fill('#secret', 'refusé');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#create-error:not(.hidden)');
+  await p.keyboard.press('Shift+Tab');
+  await p.fill('#secret', 'corrigé');
+  assertEq('corrigé', await p.inputValue('#secret'), 'a refusal gives the form back');
+  await p.close({ runBeforeUnload: false });
+});
+
+await test('another secret starts from the usual choices, lifetime included', async () => {
+  await createSecret(page, { text: 'pour toujours', expire: 'never', reads: 5 });
+  await page.click('#new-paste');
+  const usual = await page.evaluate(() => [...document.querySelectorAll('#expire, #reads')].every((list) => list.selectedOptions[0].defaultSelected));
+  assertTrue(usual, 'and not from the previous ones');
+  assertTrue(await page.isHidden('#forever-warning'), 'nor with their warning');
+});
+
+await test('a code that cannot be drawn does not take the link with it', async () => {
+  const p = await context.newPage();
+  await p.addInitScript(() => { delete Array.prototype.at; });
+  const { share } = await createSecret(p, { text: 'sans dessin' });
+  assertTrue(await p.isHidden('#qr'), 'no code');
+  assertEq('sans dessin', await readSecret(context, share), 'but a link');
+  await p.close();
+});
+
 await test('a page whose script does not arrive says so, and only then', async () => {
   const sound = await context.newPage();
   await sound.goto(`${BASE}/index.php`);
