@@ -155,15 +155,32 @@ test('whatever comes back in the address is refused politely', function () use (
     }
     foreach ([
         [['error' => 'access_denied'], 'Connexion annulée'],
-        [['error' => 'server_error'], 'vous n’avez pas accès'],
-        [['code' => 'made-up'], 'vous n’avez pas accès'],
-        [['code' => 'x', 'iss' => 'https://elsewhere'], 'vous n’avez pas accès'],
+        [['error' => 'server_error'], 'Keycloak ne répond pas, ou refuse'],
+        [['error' => 'temporarily_unavailable', 'error_description' => "x\xff"], 'Keycloak ne répond pas, ou refuse'],
+        [['code' => 'made-up'], 'Réessayez'],
+        [['code' => 'x', 'iss' => 'https://elsewhere'], 'Réessayez'],
     ] as [$answer, $words]) {
         $browser = new Http($base);
         parse_str((string) parse_url((string) $browser->get('/sso.php')->header('Location'), PHP_URL_QUERY), $own);
         $browser->get('/sso.php?' . http_build_query($answer + ['state' => $own['state']]));
-        assert_contains($words, $message($browser), json_encode($answer));
+        assert_contains($words, $message($browser), json_encode($answer, JSON_INVALID_UTF8_SUBSTITUTE));
     }
+});
+
+test('what keeps people out is in the log', function () use ($sign_in, $at_provider) {
+    $log = (string) tempnam(sys_get_temp_dir(), 'log');
+    foreach ([[], ['STASHBIN_SSO_GROUPS_CLAIM' => 'roles']] as $env) {
+        with_instance($env, static function (string $at) use ($sign_in): void {
+            $sign_in('carol', $at);
+            $browser = new Http($at);
+            parse_str((string) parse_url((string) $browser->get('/sso.php')->header('Location'), PHP_URL_QUERY), $own);
+            $browser->get('/sso.php?' . http_build_query(['error' => 'invalid_scope', 'error_description' => "no such\nscope", 'state' => $own['state']]));
+        }, $log);
+        $said[] = (string) file_get_contents($log);
+    }
+    assert_matches('/turns "carol" away: not in "group"; the provider gives \d+ value\(s\) in "groups"/', $said[0], 'not in the group');
+    assert_contains('the provider gives no "roles" at all', $said[1], 'a claim that was never added');
+    assert_contains('["invalid_scope","no such\\nscope"]', $said[0], 'what the provider complains about, on one line');
 });
 
 test('an answer in the name of another provider, or that took too long, is refused with a good code', function () use ($base, $at_provider, $path, $is_in) {

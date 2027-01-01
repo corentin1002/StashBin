@@ -32,7 +32,8 @@ function sso_begin(array $settings): never
 }
 
 // The account the provider's answer opens, or the reason there is none:
-// "expired", "cancelled" or "refused".
+// "expired", "cancelled" or "refused". Throws DirectoryUnavailable when nothing was
+// said about the person.
 function sso_finish(array $settings, array $answer): array|string
 {
     start_session();
@@ -44,12 +45,17 @@ function sso_finish(array $settings, array $answer): array|string
         return 'expired';
     }
     if (field($answer, 'error') !== '') {
-        return field($answer, 'error') === 'access_denied' ? 'cancelled' : 'refused';
+        if (field($answer, 'error') === 'access_denied') {
+            return 'cancelled';
+        }
+        // Out of order, or our settings: nothing was said about the person.
+        throw new DirectoryUnavailable('the provider sent the visitor back with '
+            . json_encode([substr(field($answer, 'error'), 0, 100), substr(field($answer, 'error_description'), 0, 300)], JSON_INVALID_UTF8_SUBSTITUTE));
     }
     // RFC 9207: a provider that signs its answers with its name.
     $issuer = field($answer, 'iss');
     if ($issuer !== '' && rtrim($issuer, '/') !== rtrim($settings['issuer'], '/')) {
-        return 'refused';
+        return 'expired';
     }
     $tokens = sso_tokens($settings, reach('sso', static fn () => sso_provider($settings)), [
         'grant_type' => 'authorization_code',
@@ -58,18 +64,26 @@ function sso_finish(array $settings, array $answer): array|string
         'code_verifier' => $attempt['verifier'],
     ]);
     if ($tokens === null) {
-        return 'refused';
+        // The code is not worth anything, any more or for us.
+        return 'expired';
     }
     $claims = sso_claims(field($tokens, 'id_token'), $settings, $attempt['nonce'], time());
     if ($claims === null) {
         throw new DirectoryUnavailable(SSO_BAD_TOKEN);
     }
     $person = sso_person($claims, $settings);
-    if (!$person['member'] || !valid_username($person['name'])) {
+    $name = valid_username($person['name']) ? "\"{$person['name']}\"" : 'somebody whose name cannot be used here';
+    if (!$person['member']) {
+        // A group given by name where the provider sends identifiers, or a claim it was
+        // never told to add, refuses everybody: this is where it shows.
+        $given = $claims[$settings['groups_claim']] ?? null;
+        log_event("single sign-on turns $name away: not in \"group\"; the provider gives "
+            . ($given === null ? "no \"{$settings['groups_claim']}\" at all" : count((array) $given) . " value(s) in \"{$settings['groups_claim']}\""));
         return 'refused';
     }
-    $account = directory_account($person);
+    $account = valid_username($person['name']) ? directory_account($person) : null;
     if ($account === null) {
+        log_event("single sign-on turns $name away" . (valid_username($person['name']) ? ': the account is disabled here' : ''));
         return 'refused';
     }
     keep_grant((int) $account['id'], $settings, $tokens['refresh_token'] ?? null);

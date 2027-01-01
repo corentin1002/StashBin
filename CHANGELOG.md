@@ -75,6 +75,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - With two directory servers, losing the first one no longer adds ten seconds to every sign-in.
 - **A mistake in the `group` of the company directory no longer passes for an empty group.** Everybody was signed out within a quarter of an hour, and their API tokens deleted, while **Status** said that all was well.
 - **Status** notices a client secret that is wrong or ran out at the single sign-on provider. It said that all was well while nobody could sign in.
+- An outage at the single sign-on provider is no longer told as "you do not have access", and the server's log says why somebody was turned away: not in the group, or a group the provider never sends.
 
 ### Security
 
