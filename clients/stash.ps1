@@ -5,8 +5,9 @@ Creates a StashBin secret, and prints the link that reads it.
 .DESCRIPTION
 The secret is encrypted here, files and their names included: the server never
 receives them, nor the key. This file stands on its own, so that it can be copied
-anywhere. It needs nothing but Windows PowerShell 5.1, which comes with Windows, or
-PowerShell 7. stash.php and stash.py do the same.
+anywhere. It needs nothing but PowerShell 7, or Windows PowerShell 5.1, which comes
+with Windows, and .NET Framework 4.7.2, which comes with it since 2018. stash.php and
+stash.py do the same.
 
 In a terminal, the link comes with its QR code, for a phone to scan. A program that
 reads the output, or a variable that takes it, gets the link alone: a password made
@@ -274,6 +275,9 @@ namespace StashBin {
         $content.Write($header, 0, $header.Length)
         foreach ($one in $Files) { $content.Write($one.Bytes, 0, $one.Bytes.Length) }
 
+        if ($null -eq [Security.Cryptography.Rfc2898DeriveBytes].GetConstructor([type[]] @([byte[]], [byte[]], [int], [Security.Cryptography.HashAlgorithmName]))) {
+            throw 'This needs .NET Framework 4.7.2 or later, or PowerShell 7.'
+        }
         [byte[]] $secret = $UrlKey + (ConvertTo-Utf8 $Password)
         $derived = New-Object Security.Cryptography.Rfc2898DeriveBytes $secret, $Salt, $Iterations, ([Security.Cryptography.HashAlgorithmName]::SHA256)
         $sealed = Protect-Bytes $derived.GetBytes(32) $Iv $content.ToArray() ([Text.Encoding]::ASCII.GetBytes('stashbin:3'))
@@ -565,7 +569,9 @@ end {
     }
     try {
         $fields = @()
-        if ($Expire -ne '') { $fields += ConvertTo-Lifetime $Expire }
+        if ($PSBoundParameters.ContainsKey('Expire')) { $fields += ConvertTo-Lifetime $Expire }
+    # Left by whatever ran before, it would say that this failed.
+    $global:LASTEXITCODE = 0
         if ($Burn) { $fields += '"burn":true' }
         if ($PSBoundParameters.ContainsKey('Reads')) { $fields += '"max_reads":' + $Reads }
 
