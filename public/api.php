@@ -127,62 +127,7 @@ if ($method === 'GET') {
 
 // --- Creation (authenticated, unless configured otherwise) ------------------
 if ($method === 'POST') {
-    // Our own pages always send this header. Without it the caller is a program,
-    // which has neither session nor cookie: it names its account, or
-    // shows a token, with each request. The order matters behind a web server with a Basic password of
-    // its own, which the browser adds to everything it sends.
-    $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
-    $bearer = $csrf === null ? bearer_token() : null;
-    $credentials = $csrf === null ? basic_credentials() : null;
-    $program = $bearer !== null || $credentials !== null;
-    // Before looking at who they are: closed, it is no place to try passwords.
-    if ($program && !api_open(config())) {
-        json_error(403, 'api_closed');
-    }
-    if ($bearer !== null) {
-        if (!sent_json()) {
-            json_error(415, 'json_expected');
-        }
-        $user = auth_enabled() ? token_owner($bearer, $unknown) : null;
-        if ($user === null && auth_enabled() && $unknown === true) {
-            // Called revoked, it would be replaced for nothing.
-            json_error(503, 'directory_down');
-        }
-        if ($user === null && auth_enabled()) {
-            header('WWW-Authenticate: Bearer realm="StashBin", error="invalid_token"');
-            json_error(401, 'bad_token');
-        }
-    } elseif ($credentials !== null) {
-        if (!sent_json()) {
-            json_error(415, 'json_expected');
-        }
-        try {
-            $user = auth_enabled() ? sign_in(...$credentials) : null;
-        } catch (DirectoryUnavailable $e) {
-            log_breakdown('ldap', $e);
-            json_error(503, 'directory_down');
-        }
-        if (is_int($user)) {
-            json_error(429, 'throttled');
-        }
-        if ($user === null && auth_enabled()) {
-            basic_challenge();
-            json_error(401, 'bad_credentials');
-        }
-    } else {
-        if (!is_authorized()) {
-            if ($csrf === null && api_open(config())) {
-                basic_challenge();
-            }
-            json_error(401, 'unauthorized');
-        }
-        // The CSRF check does not depend on authentication: it stops another
-        // site from having a visitor's browser create secrets.
-        if (!check_csrf((string) $csrf)) {
-            json_error(403, 'bad_csrf');
-        }
-        $user = current_user();
-    }
+    [$program, $user] = creation_caller();
 
     // The announced length too: past post_max_size, PHP hands over an empty body.
     $max = max_size();
@@ -194,97 +139,10 @@ if ($method === 'POST') {
     if (!is_array($body)) {
         json_error(400, 'bad_request', message: 'bad_json');
     }
-    // Refused rather than ignored: with "max_read" for "max_reads", the secret
-    // would be created without the limit, and nobody told.
-    $unknown = unknown_field($body);
-    if ($unknown !== null) {
-        json_error(400, 'unknown_field', ['field' => $unknown, 'fields' => implode(', ', CREATION_FIELDS)]);
-    }
-
-    $key = $body['idempotency_key'] ?? null;
-    if ($key !== null && !valid_idempotency_key($key)) {
-        json_error(400, 'bad_request', ['field' => 'idempotency_key'], 'bad_field');
-    }
-    // With "secret", the key is ours to draw, and so is the proof.
-    $proof = $body['link_proof'] ?? null;
-    if ($proof !== null && (!valid_link_proof($proof) || isset($body['secret']))) {
-        json_error(400, 'bad_request', ['field' => 'link_proof'], 'bad_field');
-    }
-
-    // A program may leave the encryption to us, where that is allowed. The key
-    // is then handed back in the link, and forgotten with the text.
-    $urlKey = null;
-    if ($program && isset($body['secret'])) {
-        if (!server_encryption(config())) {
-            json_error(403, 'encryption_disabled');
-        }
-        if (strlen($raw) > CLEAR_REQUEST_MAX) {
-            json_error(413, 'too_large');
-        }
-        $password = $body['password'] ?? '';
-        foreach (['secret' => is_string($body['secret']) && $body['secret'] !== '', 'password' => is_string($password), 'payload' => !isset($body['payload'])] as $field => $valid) {
-            if (!$valid) {
-                json_error(400, 'bad_request', ['field' => $field], 'bad_field');
-            }
-        }
-        // Encrypted anew each time, under a key we forget: the link of the first
-        // attempt could not be given again.
-        if ($key !== null) {
-            json_error(400, 'bad_request', message: 'key_with_secret');
-        }
-        [$body['payload'], $urlKey, $proof] = encrypt_secret($body['secret'], $password);
-    } elseif (isset($body['password'])) {
-        // Whoever sends it believes the reader will be asked for it.
-        json_error(400, 'bad_request', message: 'password_alone');
-    }
-    if (!isset($body['payload']) || !is_array($body['payload'])) {
-        json_error(400, 'bad_request', message: 'nothing_to_store');
-    }
-
-    // The payload is opaque to us; we only check that it has the expected shape.
-    $payload = $body['payload'];
-    foreach (['v', 'iv', 'salt', 'iter', 'pwd', 'ct'] as $field) {
-        if (!array_key_exists($field, $payload)) {
-            json_error(400, 'incomplete_payload');
-        }
-    }
-    if (!valid_payload($payload)) {
-        json_error(400, 'bad_payload');
-    }
-    $stored = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-
-    // Neither guess is safe: "false" would destroy the secret, 1 would keep it.
-    $burn = $body['burn'] ?? false;
-    if (!is_bool($burn)) {
-        json_error(400, 'bad_request', ['field' => 'burn'], 'bad_field');
-    }
-    $reads = read_limit($burn, $body['max_reads'] ?? null);
-    if ($reads === false) {
-        json_error(400, 'bad_reads');
-    }
-
-    // "custom" is not one of the configured lifetimes: it carries an instant of
-    // the creator's own choosing, sent as a Unix timestamp.
-    $rules = creation_rules(config());
-    $expirations = config()['expirations'];
-    $expireKey = $body['expire'] ?? $rules['default'];
-    if ($expireKey !== 'custom' && isset($body['expires_at'])) {
-        json_error(400, 'bad_expiry');
-    }
-    if ($expireKey === 'custom') {
-        $expires = custom_expiry($body['expires_at'] ?? null, time());
-        if ($expires === null) {
-            json_error(400, 'bad_expiry', message: $program ? null : 'past_expiry');
-        }
-    } elseif (!is_string($expireKey) || !array_key_exists($expireKey, $expirations)) {
-        json_error(400, 'unknown_expiration', ['choices' => implode(', ', [...array_keys($rules['lifetimes']), 'custom'])]);
-    } else {
-        $expires = $expirations[$expireKey] === null ? null : time() + $expirations[$expireKey];
-    }
-
-    $broken = broken_rule($rules, $reads, $expires, time());
-    if ($broken !== null) {
-        json_error(403, 'against_rules', $broken[1], $broken[0]);
+    try {
+        [$asked, $urlKey] = asked_secret($body, strlen($raw), $program);
+    } catch (Refusal $no) {
+        json_error($no->status, $no->name, $no->vars, $no->say);
     }
 
     run_purge('web');
@@ -296,18 +154,11 @@ if ($method === 'POST') {
 
     // What it returns is what was understood, so that a program can check it is
     // what it meant.
-    $created = create_once(
-        $key,
-        $stored,
-        reads: $reads,
-        password: (bool) $payload['pwd'],
-        expires: $expires,
-        // Recorded so that the creator's list can exist at all. It is the only
-        // thing the server learns about a secret beyond its lifetime: nothing
-        // describes the content, not even a label.
-        owner: $user === null ? null : (int) $user['id'],
-        proof: $proof,
-    );
+    //
+    // The owner is recorded so that the creator's list can exist at all. It is the
+    // only thing the server learns about a secret beyond its lifetime: nothing
+    // describes the content, not even a label.
+    $created = create_once(...$asked, owner: $user === null ? null : (int) $user['id']);
     if ($created === null) {
         json_error(409, 'key_reused');
     }

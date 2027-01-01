@@ -19,6 +19,7 @@ foreach ([
     'directory',
     'tokens',
     'accounts',
+    'creation',
     'pastes',
     'reading',
     'rules',

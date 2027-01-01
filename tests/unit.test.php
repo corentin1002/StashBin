@@ -33,6 +33,7 @@ foreach (parts('unit', [
     'config',
     'database',
     'migration',
+    'creation',
     'pastes',
     'rules',
     'health',

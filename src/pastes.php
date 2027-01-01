@@ -1,69 +1,7 @@
 <?php
-// A secret accepted, stored, found and deleted; reading.php has what happens when it
+// A secret stored, found and deleted; reading.php has what happens when it
 // is read. The server only ever handles an opaque payload.
 declare(strict_types=1);
-
-// Everything a request that creates a secret may hold.
-const CREATION_FIELDS = ['payload', 'secret', 'password', 'expire', 'expires_at', 'burn', 'max_reads', 'idempotency_key', 'link_proof'];
-
-// The first field of a request that means nothing to us, or null. Shortened: it
-// goes back in the answer.
-function unknown_field(array $body): ?string
-{
-    foreach (array_keys($body) as $name) {
-        if (!in_array($name, CREATION_FIELDS, true)) {
-            return preg_replace('/^(.{40}).+$/su', '$1…', (string) $name);
-        }
-    }
-    return null;
-}
-
-// Validates an expiry instant chosen by the creator, given as a Unix timestamp
-// in seconds. Returns null when it cannot be used, which the caller turns into
-// a 400: never a silently corrected value, since a secret outliving what its
-// author asked for is the one mistake that matters here.
-//
-// The upper bound is the end of year 9999, which is what a date input can
-// express — a guard against a mistyped year, not a policy: "never" is on offer
-// in the list above it.
-function custom_expiry(mixed $value, int $now): ?int
-{
-    // JSON integers arrive as int; a numeric string is accepted rather than
-    // refused on a technicality, but "12abc" or a float is not.
-    if (is_string($value) && preg_match('/^\d{1,12}$/D', $value)) {
-        $value = (int) $value;
-    }
-    if (!is_int($value) || $value <= $now || $value > 253402300799) {
-        return null;
-    }
-    return $value;
-}
-
-// Whether each field of a payload has the type the reader's browser needs. The
-// server understands none of the values, but it can tell that no browser could
-// decrypt them — and it is better said to the author now than discovered by the
-// recipient.
-//
-// "iter" is bounded because it is work imposed on whoever opens the link.
-function valid_payload(array $payload): bool
-{
-    foreach (['iv', 'salt', 'ct'] as $field) {
-        if (!is_string($payload[$field])) {
-            return false;
-        }
-    }
-    // These six fields and no other: one more would be a way to tell the server
-    // something about a content it must know nothing of.
-    return count($payload) === 6
-        && in_array($payload['v'], [1, 2, 3], true)
-        && preg_match('/^[A-Za-z0-9_-]{16}$/D', $payload['iv']) === 1
-        && preg_match('/^[A-Za-z0-9_-]{22}$/D', $payload['salt']) === 1
-        // The tag of AES-GCM at least, and what comes before the text from "v": 2 on.
-        && strlen($payload['ct']) >= ($payload['v'] === 1 ? 22 : 28)
-        && strspn($payload['ct'], 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_') === strlen($payload['ct'])
-        && is_int($payload['iter']) && $payload['iter'] >= 1 && $payload['iter'] <= 10_000_000
-        && in_array($payload['pwd'], [0, 1, true, false], true);
-}
 
 // Whether this can be the identifier of a secret at all. Asked before any query:
 // PostgreSQL fails on text that is not UTF-8 where the others find nothing.
@@ -84,19 +22,6 @@ function find_paste(string $id): ?array
     // depends on this line.
     $stmt->closeCursor();
     return $paste === false ? null : $paste;
-}
-
-// How many times a secret may be read, from what the request asks: null for no
-// limit, false for what makes no sense. "burn" is the older way to ask for one.
-function read_limit(bool $burn, mixed $reads): int|false|null
-{
-    if ($reads !== null && (!is_int($reads) || $reads < 1 || $reads > 100)) {
-        return false;
-    }
-    if ($burn) {
-        return $reads === null || $reads === 1 ? 1 : false;
-    }
-    return $reads;
 }
 
 // Stores a payload as it was received, already encoded. $reads is how many times

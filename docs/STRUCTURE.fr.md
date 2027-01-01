@@ -55,6 +55,7 @@ src/                code partagé, un fichier par domaine, chargé par bootstrap
 ├── oidc.php, sso.php               interroger un fournisseur OpenID Connect ; s'y connecter
 ├── accounts.php, inventory.php     comptes ; secrets d'un créateur
 ├── tokens.php                      tokens d'API
+├── creation.php                    ce que traverse une demande de création
 ├── pastes.php, reading.php         un secret stocké, supprimé ; lu
 ├── maintenance.php                 purge
 ├── rules.php                       ce que l'administrateur exige des nouveaux secrets

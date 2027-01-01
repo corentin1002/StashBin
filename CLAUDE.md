@@ -157,7 +157,8 @@ src/credentials.php mots de passe, invitations      src/i18n.php        langue
 src/attempts.php    connexion, et frein à qui devine
 src/accounts.php    comptes                         src/inventory.php   secrets d'un créateur
 src/encryption.php  chiffrement pour un programme   src/tokens.php      tokens d'API
-src/pastes.php      un secret accepté, supprimé     src/reading.php     sa lecture, et qui l'obtient
+src/creation.php    ce qu'une création doit passer, dans l'ordre qui la rend sûre
+src/pastes.php      un secret stocké, supprimé      src/reading.php     sa lecture, et qui l'obtient
 src/maintenance.php purge, cron
 src/storage.php     place restante, et qui la prend
 src/rules.php       règles imposées aux nouveaux secrets
