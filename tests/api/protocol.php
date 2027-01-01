@@ -58,8 +58,9 @@ test('a language picked once is served from then on, in this browser alone', fun
     $browser->get('/login.php?lang=klingon');
     assert_eq('fr', $served($browser), 'a language that does not exist is not a choice');
 
+    // PHP works it out from a date: a second less when the clock ticks in between.
     $cookie = implode("\n", preg_grep('/^stashbin_lang=/', $browser->get('/login.php?lang=de')->headerAll('Set-Cookie')));
-    assert_matches('/^stashbin_lang=de;.*Max-Age=31536000/', $cookie, 'kept for a year');
+    assert_matches('/^stashbin_lang=de;.*Max-Age=(31536000|31535999);/', $cookie, 'kept for a year');
     assert_contains('HttpOnly', $cookie, 'like the other cookies');
     assert_eq('de', $served($browser), 'the choice outranks the browser');
     assert_eq('nicht gefunden', $browser->get('/api.php?id=' . str_repeat('z', 16))->json()['error'], 'in the messages too');
@@ -80,7 +81,7 @@ test('a theme picked once is served from then on, in this browser alone', functi
     assert_eq($system, $dark($browser, '/login.php?theme=pink'), 'a theme that does not exist is not a choice');
 
     $cookie = implode("\n", preg_grep('/^stashbin_theme=/', $browser->get('/login.php?theme=dark')->headerAll('Set-Cookie')));
-    assert_matches('/^stashbin_theme=dark;.*Max-Age=31536000/', $cookie, 'kept for a year');
+    assert_matches('/^stashbin_theme=dark;.*Max-Age=(31536000|31535999);/', $cookie, 'kept for a year');
     assert_contains('HttpOnly', $cookie, 'like the other cookies');
     assert_eq('all', $dark($browser), 'dark from then on');
     assert_eq('not all', $dark($browser, '/login.php?theme=light'), 'the address outranks it');
