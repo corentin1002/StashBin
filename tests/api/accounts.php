@@ -326,6 +326,22 @@ test('whoever loses their rights takes their invitations with them, and the page
     }
 });
 
+test('a long list of accounts is searched, and comes in pages', function () use ($http) {
+    $made = array_map(static fn (int $n): int => (int) create_account(sprintf('adm-many-%03d', $n), 'x'), range(1, 55));
+    $shown = static fn (string $page): int => substr_count($page, '<article class="account');
+    $first = $http->get('/users.php')->body;
+    assert_eq(50, $shown($first), 'fifty at a time');
+    assert_contains('rel="next"', $first, 'then the rest');
+    assert_eq(200, $http->get('/users.php?page=99')->status, 'past the end');
+    $found = $http->get('/users.php?q=MANY-01')->body;
+    assert_eq(10, $shown($found), 'those whose name contains it, whatever the capitals');
+    assert_contains('Aucun compte', $http->get('/users.php?q=%3Cb%3E')->body, 'or nobody');
+    assert_not_contains('<b>', $http->get('/users.php?q=%3Cb%3E')->body, 'as text');
+    $res = $http->submit('/users.php?q=many-01&page=1', ['action' => 'disable', 'id' => $made[0]]);
+    assert_contains('q=many-01', (string) $res->header('Location'), 'an action comes back to the same list');
+    array_map('delete_account', $made);
+});
+
 test('each action does what its button says', function () use ($http, $find) {
     $id = create_account('adm-target', 'x');
     foreach ([['promote', 'is_admin', 1], ['demote', 'is_admin', 0], ['disable', 'disabled', 1], ['enable', 'disabled', 0]]
