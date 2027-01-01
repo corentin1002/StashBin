@@ -73,6 +73,7 @@ syncExpiry();
 const reads = document.getElementById('reads');
 const readsCustom = document.getElementById('reads-custom');
 function syncReads() {
+  document.getElementById('reads-open').classList.toggle('hidden', reads.value !== '');
   const custom = reads.value === 'custom';
   document.getElementById('reads-help').classList.toggle('hidden', reads.value === '');
   document.getElementById('reads-custom-field').classList.toggle('hidden', !custom);

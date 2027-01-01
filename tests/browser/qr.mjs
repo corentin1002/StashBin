@@ -2,6 +2,7 @@
 import { PNG } from 'pngjs';
 import {
   BASE,
+  another,
   assertEq,
   assertTrue,
   browser,
@@ -47,7 +48,7 @@ await test('showing the code sends nothing to the server', async () => {
 await test('the next secret gets its own code, folded again', async () => {
   const first = await createSecret(p, { text: 'premier' });
   await p.click('#qr summary');
-  await p.click('#new-paste');
+  await another(p);
   await p.fill('#secret', 'second');
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });

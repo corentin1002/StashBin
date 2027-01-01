@@ -139,6 +139,14 @@ await test('each button that copies or shows says what', async () => {
 
 group('Once it is created');
 
+await test('untouched, the form makes a secret that is read once, and says what no limit means', async () => {
+  await page.goto(`${BASE}/index.php`);
+  assertEq('1', await page.inputValue('#reads'), 'a single time');
+  assertTrue(await page.isHidden('#reads-open') && await page.isVisible('#reads-help'), 'with what that means');
+  await page.selectOption('#reads', '');
+  assertTrue(await page.isVisible('#reads-open') && await page.isHidden('#reads-help'), 'and another warning without a limit');
+});
+
 await test('a file dropped anywhere on the page is added, and never opened in its place', async () => {
   const p = await context.newPage();
   await p.goto(`${BASE}/index.php`);

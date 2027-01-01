@@ -7,7 +7,9 @@ declare(strict_types=1);
 // cannot be understood stops creation rather than being left out: whoever wrote
 // it believes it applies.
 //
-// @return array{longest:?int,reads:?int,lifetimes:array<string,?int>,default:string}
+// "usual_reads" is no rule: what the form starts with, where the rules leave it.
+//
+// @return array{longest:?int,reads:?int,usual_reads:?int,lifetimes:array<string,?int>,default:string}
 function creation_rules(array $config): array
 {
     $longest = $config['max_lifetime'] ?? null;
@@ -18,6 +20,15 @@ function creation_rules(array $config): array
     $reads = $config['max_reads'] ?? null;
     if ($reads !== null && (!is_int($reads) || $reads < 1 || $reads > 100)) {
         throw new InvalidArgumentException('max_reads, in config.php, is a whole number from 1 to 100, or null.');
+    }
+
+    // Absent from a file written before it existed: the careful choice.
+    $usual = array_key_exists('default_reads', $config) ? $config['default_reads'] : 1;
+    if ($usual !== null && (!is_int($usual) || $usual < 1 || $usual > 100)) {
+        throw new InvalidArgumentException('default_reads, in config.php, is a whole number from 1 to 100, or null.');
+    }
+    if ($reads !== null) {
+        $usual = min($usual ?? $reads, $reads);
     }
 
     $lifetimes = $config['expirations'];
@@ -32,19 +43,18 @@ function creation_rules(array $config): array
             $default = (string) array_search(max($lifetimes), $lifetimes, true);
         }
     }
-    return ['longest' => $longest, 'reads' => $reads, 'lifetimes' => $lifetimes, 'default' => $default];
+    return ['longest' => $longest, 'reads' => $reads, 'usual_reads' => $usual, 'lifetimes' => $lifetimes, 'default' => $default];
 }
 
-// The numbers of reads the form lists, the highest allowed among them.
+// The numbers of reads the form lists, the highest allowed among them, and the one it
+// starts with.
 //
 // @return list<int>
-function reads_on_offer(?int $most): array
+function reads_on_offer(?int $most, ?int $first): array
 {
-    $usual = [1, 2, 3, 5, 10, 20];
-    if ($most === null) {
-        return $usual;
-    }
-    return [...array_filter($usual, static fn (int $count): bool => $count < $most), $most];
+    $counts = array_filter([1, 2, 3, 5, 10, 20, $most, $first], static fn (?int $count): bool => $count !== null && $count <= ($most ?? 100));
+    sort($counts);
+    return array_values(array_unique($counts));
 }
 
 // The rule a new secret breaks, as the message to answer with and what goes in

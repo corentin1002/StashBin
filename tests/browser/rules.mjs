@@ -1,6 +1,6 @@
 // The form where the administrator imposes rules: a second instance, started by
 // tests/run.sh on the same database, with a day at most and seven reads at most.
-import { USER, PASS, assertEq, assertTrue, browser, dateValue, group, readSecret, test, timeValue } from './setup.mjs';
+import { another, USER, PASS, assertEq, assertTrue, browser, dateValue, group, readSecret, test, timeValue } from './setup.mjs';
 
 const RULED = process.env.STASHBIN_RULED_URL || 'http://127.0.0.1:8098';
 
@@ -21,7 +21,7 @@ await test('the form only offers what the rules allow', async () => {
   assertEq('1h 1d custom', await values('expire'), 'lifetimes');
   assertEq('1d', await p.inputValue('#expire'), 'the longest one first');
   assertEq('1 2 3 5 7 custom', await values('reads'), 'numbers of reads');
-  assertEq('7', await p.inputValue('#reads'), 'the highest one first');
+  assertEq('1', await p.inputValue('#reads'), 'a single one first');
   assertTrue(await p.isVisible('#reads-help'), 'and what it means is explained');
 });
 
@@ -65,13 +65,13 @@ await test('within the rules, the secret is created and opens with its password'
 });
 
 await test('the next secret starts from the rules again', async () => {
-  await p.click('#new-paste');
-  assertEq('7', await p.inputValue('#reads'), 'the number of reads');
+  await another(p);
+  assertEq('1', await p.inputValue('#reads'), 'the number of reads');
   await p.fill('#secret', 'no password');
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
   assertTrue(await p.isHidden('#password-result'), 'without a password, none is given');
-  await p.click('#new-paste');
+  await another(p);
   assertEq('', await p.inputValue('#password'), 'no password left');
   assertTrue(await p.isVisible('#reads-help'), 'explained');
 });
@@ -101,7 +101,7 @@ await test('the password the page makes up is as long and as varied as asked, an
   await p.setViewportSize({ width: 360, height: 640 });
   assertTrue(await p.evaluate(() => { const el = document.getElementById('password-used'); return el.scrollWidth <= el.clientWidth; }), 'whole on a phone, to be read aloud');
   assertEq('made up', await readSecret(own, await p.inputValue('#share-link'), { password: last, confirmBurn: true }), 'read');
-  await p.click('#new-paste');
+  await another(p);
   assertEq(' password', `${await made()} ${await p.getAttribute('#password', 'type')}`, 'gone with the next one');
 });
 

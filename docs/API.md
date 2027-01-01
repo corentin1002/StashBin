@@ -84,7 +84,7 @@ Written this way, in bash or zsh, neither the token nor the secret shows in the 
 | `expire` | `1h`, `1d`, `1w`, `1m` or `never`, as set by `expirations`; `default_expiration` when left out. Or `custom`, with `expires_at` |
 | `expires_at` | The instant it expires, a Unix timestamp (`date -d '2027-01-31 18:00' +%s`), only with `"expire": "custom"` |
 | `burn` | `true` to destroy it as soon as it is read, `false` when left out |
-| `max_reads` | How many times it can be read before it is destroyed, from 1 to 100; no limit when left out. `1` is the same as `burn` |
+| `max_reads` | How many times it can be read before it is destroyed, from 1 to 100; no limit when left out, whatever the form of the site offers. `1` is the same as `burn` |
 | `password` | One the reader must type, none when left out |
 
 The answer is a `201`, and `link` is what to send. `expires` (a Unix timestamp) and `max_reads` say what was understood, `null` meaning no limit. An instance may impose [rules](ADMINISTRATION.md#rules-for-new-secrets), such as a highest number of reads: what does not follow them is refused (`against_rules`). A field that is not in this table is refused by name (`unknown_field`), so that a slip of the finger never leaves a secret less protected than you asked. Creating is always a `POST`: `curl` does it by itself as soon as there is a `-d`, other tools have to be told. A `GET` reads a secret, and answers `invalid_id` without one.

@@ -34,7 +34,8 @@ async function somebody(options = {}) {
 
 const see = (p, words) => p.getByText(words).filter({ visible: true }).first().waitFor();
 const press = (p, name) => p.getByRole('button', { name, exact: true }).click();
-const follow = (p, name) => p.getByRole('link', { name, exact: true }).click();
+// The first one: the bar at the top, when the page says it as well.
+const follow = (p, name) => p.getByRole('link', { name, exact: true }).first().click();
 const unfold = (p, words) => p.locator('summary', { hasText: words }).click();
 const identifier = (link) => new URL(link).searchParams.get('id');
 const entry = (p, link) => p.getByRole('article', { name: identifier(link), exact: true });
@@ -117,15 +118,16 @@ await scenario('first day: Camille is invited, and sends a password to a custome
 
   const customer = await somebody({ ...phone, locale: 'de-DE' });
   await customer.goto(link);
-  await see(customer, 'Accès au wiki : tulipe-42');
   await see(customer, 'Ein Geheimnis wurde mit Ihnen geteilt');
+  await press(customer, 'Geheimnis anzeigen');
+  await see(customer, 'Accès au wiki : tulipe-42');
 
   await follow(camille, 'Mes secrets');
-  await entry(camille, link).getByText('Ouvert une fois').waitFor();
+  await entry(camille, link).getByText('Détruit après ouverture').waitFor();
 
   // Her administrator knows that there is one, and nothing else about it.
   await account(admin, 'camille');
-  await see(admin, 'Secrets\u00A0: 1 actifs, 1 au total');
+  await see(admin, 'Secrets\u00A0: 0 actifs, 1 au total');
   assertTrue(!(await admin.content()).includes(identifier(link)), 'the administrator is not told which');
 });
 
@@ -174,6 +176,7 @@ await scenario('sent to the wrong person: it is taken back before being read, an
   const link = await send(denis, 'salaire de Denis');
   const accountant = await somebody();
   await accountant.goto(link);
+  await press(accountant, 'Afficher le secret');
   await see(accountant, 'salaire de Denis');
 });
 
@@ -268,6 +271,8 @@ await scenario('a password made up for a customer: it goes by another way than t
   const { p: karim } = await hire('karim');
   if (ENGINE === 'chromium') await karim.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await karim.getByRole('textbox', { name: 'Texte' }).fill('accès au serveur : saule-19');
+  // Whoever has the link and no password would use up the only read.
+  await karim.getByLabel('Nombre de lectures').first().selectOption({ label: 'Sans limite' });
   await press(karim, 'Générer un mot de passe');
   await karim.getByRole('slider', { name: 'Longueur' }).fill('16');
   await karim.getByLabel('Symboles').check();
@@ -351,7 +356,10 @@ await scenario('a forgotten password: the administrator hands out a link, and th
 
 await scenario('somebody leaves while writing: nothing more goes out, what was sent still opens, and coming back works', async () => {
   const { p: jules, admin } = await hire('jules');
-  const link = await send(jules, 'envoyé avant de partir');
+  if (ENGINE === 'chromium') await jules.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const link = await send(jules, 'envoyé avant de partir', { reads: 'Sans limite' });
+  await press(jules, 'Copier Lien de partage');
+  await see(jules, 'Copié ✔');
   await press(jules, 'Créer un autre secret');
   await jules.getByRole('textbox', { name: 'Texte' }).fill('écrit trop tard');
 

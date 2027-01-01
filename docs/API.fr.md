@@ -84,7 +84,7 @@ JSON
 | `expire` | `1h`, `1d`, `1w`, `1m` ou `never`, selon `expirations` ; `default_expiration` s'il est omis. Ou `custom`, avec `expires_at` |
 | `expires_at` | L'instant de l'expiration, un horodatage Unix (`date -d '2027-01-31 18:00' +%s`), seulement avec `"expire": "custom"` |
 | `burn` | `true` pour le détruire dès sa lecture, `false` s'il est omis |
-| `max_reads` | Combien de fois il peut être lu avant d'être détruit, de 1 à 100 ; sans limite s'il est omis. `1` équivaut à `burn` |
+| `max_reads` | Combien de fois il peut être lu avant d'être détruit, de 1 à 100 ; sans limite s'il est omis, quoi que propose le formulaire du site. `1` équivaut à `burn` |
 | `password` | Celui que le lecteur devra saisir, aucun s'il est omis |
 
 La réponse est un `201`, et `link` est le lien à envoyer. `expires` (un horodatage Unix) et `max_reads` disent ce qui a été compris, `null` signifiant sans limite. Une instance peut imposer des [règles](ADMINISTRATION.fr.md#règles-des-nouveaux-secrets), comme un nombre de lectures maximal : ce qui ne les suit pas est refusé (`against_rules`). Un champ absent de ce tableau est refusé en étant nommé (`unknown_field`), pour qu'une faute de frappe ne laisse jamais un secret moins protégé que demandé. Créer se fait toujours en `POST` : `curl` s'en charge dès qu'il y a un `-d`, les autres outils doivent le préciser. Un `GET` lit un secret, et répond `invalid_id` si aucun n'est indiqué.

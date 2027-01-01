@@ -91,12 +91,19 @@ export async function createSecret(page, { text, password = '', expire = '1h', b
   const offered = await page.locator(`#reads option[value="${reads}"]`).count();
   await page.selectOption('#reads', offered ? String(reads) : 'custom');
   if (!offered) await page.fill('#reads-custom', String(reads));
-  await page.click('#submit-btn');
+  const [answer] = await Promise.all([page.waitForResponse('**/api.php'), page.click('#submit-btn')]);
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  return {
-    share: await page.inputValue('#share-link'),
-    remove: await page.inputValue('#delete-link'),
-  };
+  const made = await answer.json();
+  const share = await page.inputValue('#share-link');
+  // As if somebody had: the page asks before letting go of a link nobody took.
+  await page.dispatchEvent('#share-link', 'copy');
+  return { share, remove: `${new URL('delete.php', share).href}?id=${made.id}#${made.delete_token}` };
+}
+
+/** Starts another secret, the link of the previous one being copied. */
+export async function another(page) {
+  await page.dispatchEvent('#share-link', 'copy');
+  await page.click('#new-paste');
 }
 
 /** Opens a sharing link and returns the decrypted text displayed. */

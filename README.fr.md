@@ -16,7 +16,7 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **Lecture par lien** — la clé de déchiffrement voyage dans le fragment `#` de l'URL, jamais envoyé au serveur.
 - **Mot de passe optionnel** — mélangé à la clé lors de la dérivation (PBKDF2-SHA256, 600 000 itérations) ; sans lui, le lien seul ne suffit pas. La page et les clients peuvent en générer un, et le donnent à côté du lien.
 - **Expiration** — de 1 heure à jamais, ou une date et une heure précises, purge automatique.
-- **Un nombre de lectures** — une, quelques-unes, un nombre précis jusqu'à 100, ou sans limite ; la dernière détruit le secret. Un écran de confirmation précède chacune, pour qu'aucune ne se perde par erreur.
+- **Un nombre de lectures** — une seule sauf avis contraire, quelques-unes, un nombre précis jusqu'à 100, ou sans limite ; la dernière détruit le secret. Un écran de confirmation précède chacune, pour qu'aucune ne se perde par erreur.
 - **Des règles, si vous en voulez** — une durée maximale, un nombre de lectures maximal : fixées dans `config.php`, elles valent pour le site comme pour l'API.
 - **Un QR code du lien** — pour quelqu'un à côté de vous, qui le scanne avec son téléphone. Le navigateur le dessine, et ne le montre que si vous le dépliez : le serveur ne voit jamais le lien.
 - **Lien de suppression** — remis au créateur, utilisable uniquement par un utilisateur connecté.

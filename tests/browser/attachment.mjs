@@ -2,7 +2,7 @@
 // whoever opens the link.
 import { readFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
-import { BASE, ENGINE, assertEq, assertTrue, browser, context, createSecret, group, lab, login, page, readSecret, statusSays, test } from './setup.mjs';
+import { another, BASE, ENGINE, assertEq, assertTrue, browser, context, createSecret, group, lab, login, page, readSecret, statusSays, test } from './setup.mjs';
 
 await lab.evaluate(async () => { globalThis.bundle = await import('/assets/js/content.js'); });
 
@@ -311,6 +311,7 @@ await test('several files are picked in several goes, and each is saved under it
   assertTrue((await page.textContent('#file-limit')).includes('10,4 Mio au plus'), 'the limit is said beforehand');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#file-add')]);
   assertTrue(chooser.isMultiple(), 'several at once');
+  await page.selectOption('#reads', '');
   await chooser.setFiles([file('a.txt', 1), file('b.exe', 2, 2)]);
   await page.setInputFiles('#file', [file('c.txt', 3), file('d.txt', 4)]);
   assertEq('a.txt,b.exe,c.txt,d.txt', (await page.locator('#files .file-name').allTextContents()).join(), 'added to the first ones');
@@ -450,6 +451,7 @@ await test('leaving with a file picked and nothing typed asks first', async () =
 
 await test('an empty file, or one too large, is refused before anything is sent', async () => {
   await page.goto(`${BASE}/index.php`);
+  await page.selectOption('#reads', '');
   let sent = 0;
   const count = (req) => { if (req.method() === 'POST') sent += 1; };
   page.on('request', count);
@@ -513,7 +515,7 @@ await test('a file can be taken back, and does not follow into the next secret',
   await page.setInputFiles('#file', one);
   await page.click('#submit-btn');
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  await page.click('#new-paste');
+  await another(page);
   assertEq(0, await page.locator('#files li').count(), 'none left');
 });
 

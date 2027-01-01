@@ -28,6 +28,7 @@ test('a rule that makes no sense stops everything rather than being left out', f
         ['max_lifetime' => '7 days'], ['max_lifetime' => 0], ['max_lifetime' => -1], ['max_lifetime' => 86400.0], ['max_lifetime' => false],
         ['max_lifetime' => 600],
         ['max_reads' => 0], ['max_reads' => 101], ['max_reads' => '3'], ['max_reads' => true],
+        ['default_reads' => 0], ['default_reads' => 101], ['default_reads' => '1'],
     ] as $wrong) {
         $said = '';
         try {
@@ -51,10 +52,24 @@ test('each rule is held to the second and to the unit', function () use ($ruled)
     assert_eq('rule_reads', $broken(['max_reads' => 3], null, null), 'no limit');
 });
 
+test('the form starts with a single read, unless the settings say otherwise, and never past the rule', function () use ($ruled) {
+    foreach ([
+        'a file written before the setting' => [[], 1],
+        'no limit, chosen' => [['default_reads' => null], null],
+        'another number' => [['default_reads' => 4], 4],
+        'more than the rule allows' => [['default_reads' => 10, 'max_reads' => 3], 3],
+        'no limit where there is a rule' => [['default_reads' => null, 'max_reads' => 3], 3],
+    ] as $what => [$set, $first]) {
+        $rules = $ruled($set);
+        assert_eq($first, $rules['usual_reads'], $what);
+        assert_true($first === null || in_array($first, reads_on_offer($rules['reads'], $first), true), "$what: on the list");
+    }
+});
+
 test('the numbers of reads on offer stop at the highest allowed, and include it', function () {
-    assert_eq([1, 2, 3, 5, 10, 20], reads_on_offer(null), 'no rule');
+    assert_eq([1, 2, 3, 5, 10, 20], reads_on_offer(null, 1), 'no rule');
     foreach ([1 => [1], 3 => [1, 2, 3], 7 => [1, 2, 3, 5, 7], 100 => [1, 2, 3, 5, 10, 20, 100]] as $most => $list) {
-        assert_eq($list, reads_on_offer($most), "$most at most");
+        assert_eq($list, reads_on_offer($most, 1), "$most at most");
     }
 });
 

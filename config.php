@@ -216,6 +216,11 @@ return [
     ],
     'default_expiration' => '1w',
 
+    // How many times a secret can be read, as the form offers it to start with: 1 for
+    // a single time, null for no limit. Whoever creates the secret can change it. A
+    // program says what it wants: without "burn" or "max_reads", there is no limit.
+    'default_reads' => 1,
+
     // Rules every new secret has to follow, whether it is created from the site
     // or by a program. The form only offers what they allow, and the server
     // refuses the rest. Secrets created before are left as they are. A value

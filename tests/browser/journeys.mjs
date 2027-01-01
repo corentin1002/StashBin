@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import {
   BASE,
+  another,
   ENGINE,
   assertEq,
   assertTrue,
@@ -122,7 +123,7 @@ await test('the next secret starts with its password empty and masked', async ()
   await page.click('#submit-btn');
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
 
-  await page.click('#new-paste');
+  await another(page);
   assertEq('', await page.inputValue('#secret'), 'text cleared');
   assertEq('', await page.inputValue('#password'), 'password cleared');
   assertEq('password', await page.getAttribute('#password', 'type'), 'and hidden again');
@@ -203,15 +204,15 @@ await test('a secret with two reads says so before each, and is gone after the s
 
 await test('the number of reads explains itself, and does not follow into the next secret', async () => {
   await page.goto(`${BASE}/index.php`);
+  await page.selectOption('#reads', '');
   assertTrue(await page.isHidden('#reads-help'), 'nothing to explain without a limit');
   await page.fill('#secret', 'x');
   await page.selectOption('#reads', '5');
   assertTrue(await page.isVisible('#reads-help'), 'explained once there is one');
   await page.click('#submit-btn');
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  await page.click('#new-paste');
-  assertEq('', await page.inputValue('#reads'), 'no limit again');
-  assertTrue(await page.isHidden('#reads-help'), 'nor its explanation');
+  await another(page);
+  assertEq('1', await page.inputValue('#reads'), 'a single one again');
 });
 
 await test('any number of reads from 1 to 100 can be typed', async () => {
@@ -244,7 +245,7 @@ await test('any number of reads from 1 to 100 can be typed', async () => {
   assertTrue(await page.isHidden('#reads-custom'), 'gone with another choice');
   await page.click('#submit-btn');
   await page.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  await page.click('#new-paste');
+  await another(page);
   await page.selectOption('#reads', 'custom');
   assertEq('', await page.inputValue('#reads-custom'), 'and what was typed there does not come back');
 });
@@ -270,8 +271,8 @@ await test('when the server cannot be reached, the text stays and can be sent ag
   await context.setOffline(false);
   for (const [answer, words] of [
     [{ status: 502, contentType: 'text/html', body: '<html>Bad Gateway' }, 'Vérifiez votre connexion'],
-    [{ status: 401, contentType: 'application/json', body: '{"code":"unauthorized","error":"x"}' }, 'Copiez votre texte'],
-    [{ status: 403, contentType: 'application/json', body: '{"code":"bad_csrf","error":"x"}' }, 'Copiez votre texte'],
+    [{ status: 401, contentType: 'application/json', body: '{"code":"unauthorized","error":"x"}' }, 'sont toujours là'],
+    [{ status: 403, contentType: 'application/json', body: '{"code":"bad_csrf","error":"x"}' }, 'sont toujours là'],
   ]) {
     await page.route('**/api.php', (route) => route.fulfill(answer));
     await page.evaluate(() => { document.getElementById('create-error').textContent = ''; });
@@ -347,14 +348,14 @@ await test('what was changed after a lost answer is another secret, and so is th
   await p.fill('#secret', 'first words');
   await p.click('#submit-btn');
   await p.waitForSelector('#create-error:not(.hidden)');
-  await p.selectOption('#reads', '1');
+  await p.selectOption('#reads', '3');
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  assertEq(1, seen[2].said.max_reads, 'the limit asked for in the end');
+  assertEq(3, seen[2].said.max_reads, 'the limit asked for in the end');
   assertTrue(seen[2].said.id !== seen[0].said.id, 'not the first one, which had none');
-  await p.click('#new-paste');
+  await another(p);
   await p.fill('#secret', 'first words');
-  await p.selectOption('#reads', '1');
+  await p.selectOption('#reads', '3');
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
   assertTrue(seen[3].said.id !== seen[2].said.id, 'the same words again are a new secret');
@@ -415,7 +416,7 @@ await test('sending again a secret deleted in the meantime says so, then creates
   assertTrue((await p.textContent('#create-error')).includes(seen[2].said.error), 'and the page says why');
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  assertEq('deleted meanwhile', await readSecret(context, await p.inputValue('#share-link')), 'a new one');
+  assertEq('deleted meanwhile', await readSecret(context, await p.inputValue('#share-link'), { confirmBurn: true }), 'a new one');
   await p.close();
 });
 
@@ -435,7 +436,7 @@ await test('on a slow network, sending before the page is ready does not lose th
   deliver();
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
-  assertEq('typed early', await readSecret(context, await p.inputValue('#share-link')), 'what was typed was sent');
+  assertEq('typed early', await readSecret(context, await p.inputValue('#share-link'), { confirmBurn: true }), 'what was typed was sent');
   await p.close();
 });
 
@@ -453,8 +454,9 @@ await test('leaving with a text not yet sent asks first, and only then', async (
   await p.locator('#secret').pressSequentially('sent');
   await p.click('#submit-btn');
   await p.waitForSelector('#result:not(.hidden)');
+  await p.dispatchEvent('#share-link', 'copy');
   await p.reload();
-  assertEq(1, asked.length, 'not once it is sent');
+  assertEq(1, asked.length, 'not once it is sent, and its link copied');
   await p.close();
 });
 
@@ -676,15 +678,12 @@ await test('each copy button copies what it stands beside', async () => {
   assertEq(await p.inputValue('#password'), await copied(), 'the one made up');
   await p.fill('#password', '');
   assertTrue(await password.isHidden(), 'nothing to copy any more');
-  const { share, remove } = await createSecret(p, { text: 'à copier', password: 'for the reader' });
+  const { share } = await createSecret(p, { text: 'à copier', password: 'for the reader' });
   const button = p.locator('[data-copy="share-link"]');
   await button.click();
   await button.click();
   await p.waitForFunction(() => document.querySelector('[data-copy="share-link"]').textContent.includes('Copié'));
   assertEq(share, await copied(), 'the sharing link');
-  await p.click('[data-copy="delete-link"]');
-  await p.waitForFunction(() => document.querySelector('[data-copy="delete-link"]').textContent.includes('Copié'));
-  assertEq(remove, await copied(), 'the deletion link');
   await p.click('[data-copy="password-used"]');
   await p.waitForFunction(() => document.querySelector('[data-copy="password-used"]').textContent.includes('Copié'));
   assertEq('password for the reader', `${await p.getAttribute('#password-used', 'type')} ${await copied()}`, 'the password, without showing it');
@@ -758,7 +757,7 @@ await test('the keyboard follows what appears, instead of starting over from the
   assertEq('created', await focused(page), 'on the confirmation');
   await page.keyboard.press('Tab');
   assertEq('share-link', await focused(page), 'then the link to share');
-  await page.click('#new-paste');
+  await another(page);
   assertEq('secret', await focused(page), 'back to the form');
   const p = await context.newPage();
   await p.goto(share);
@@ -817,18 +816,12 @@ await test('the date and time fields appear only once "specific date" is picked'
   assertTrue(!(await page.isVisible('#expire-date')), 'and folded away again');
 });
 
-await test('they open on today, at the time it is', async () => {
-  // An empty pair of fields would have to be filled twice over; what the
-  // visitor usually changes is the day, not the minute.
+await test('they open on tomorrow at this time, so that sent as it is the secret can still be opened', async () => {
   await page.goto(`${BASE}/index.php`);
   await page.selectOption('#expire', 'custom');
   const [date, time] = await Promise.all([page.inputValue('#expire-date'), page.inputValue('#expire-time')]);
-  const soon = new Date(Date.now() + 120000);
-  assertEq(dateValue(soon), date, "today's date");
-  // Rounded up to the next whole minute, so the offer is never already past.
-  const drift = Math.abs(new Date(`${date}T${time}`).getTime() - soon.getTime());
-  assertTrue(drift < 61000, `within two minutes of now (got ${time})`);
-  assertTrue(new Date(`${date}T${time}`).getTime() > Date.now(), 'and in the future');
+  const ahead = new Date(`${date}T${time}`).getTime() - Date.now();
+  assertTrue(Math.abs(ahead - 24 * 3600 * 1000) < 61000, `a day ahead (got ${date} ${time})`);
 });
 
 await test('a secret that never expires is warned about before it is created', async () => {
@@ -855,6 +848,7 @@ await test('a secret expires at the instant its creator picked', async () => {
   when.setUTCSeconds(0, 0);
   const there = new Date(when.getTime() + 9 * 3600 * 1000).toISOString();
   await author.fill('#secret', 'à durée choisie');
+  await author.selectOption('#reads', '');
   await author.selectOption('#expire', 'custom');
   await author.fill('#expire-date', there.slice(0, 10));
   await author.fill('#expire-time', there.slice(11, 16));

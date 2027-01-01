@@ -13,7 +13,7 @@ $user = require_login();
 $csrf = csrf_token();
 
 $rules = creation_rules(config());
-$counts = reads_on_offer($rules['reads']);
+$counts = reads_on_offer($rules['reads'], $rules['usual_reads']);
 ?>
 <?= page_start(
     'create.page_title',
@@ -74,10 +74,10 @@ $counts = reads_on_offer($rules['reads']);
       <label><?= e(t('create.reads_label')) ?>
         <select id="reads">
           <?php if ($rules['reads'] === null): ?>
-          <option value="" selected><?= e(t('create.reads_unlimited')) ?></option>
+          <option value="" <?= $rules['usual_reads'] === null ? 'selected' : '' ?>><?= e(t('create.reads_unlimited')) ?></option>
           <?php endif; ?>
           <?php foreach ($counts as $count): ?>
-          <option value="<?= $count ?>" <?= $count === $rules['reads'] ? 'selected' : '' ?>><?= $count === 1 ? e(t('create.reads_one')) : $count ?></option>
+          <option value="<?= $count ?>" <?= $count === $rules['usual_reads'] ? 'selected' : '' ?>><?= $count === 1 ? e(t('create.reads_one')) : $count ?></option>
           <?php endforeach; ?>
           <?php if ($rules['reads'] === null || count($counts) < $rules['reads']): ?>
           <option value="custom"><?= e(t('create.reads_custom')) ?></option>
@@ -107,6 +107,7 @@ $counts = reads_on_offer($rules['reads']);
     </label>
 
     <p class="muted hidden" id="reads-help" role="status"><?= e(t('create.reads_help')) ?></p>
+    <p class="warn hidden" id="reads-open" role="status"><?= e(t('create.reads_open')) ?></p>
 
     <p class="warn hidden" id="forever-warning" role="status"><?= e(t('create.forever_warning')) ?></p>
 

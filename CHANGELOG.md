@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **The API is closed by default.** Programs can create secrets only once the administrator sets `'api' => true` in `config.php`, or `STASHBIN_API=1`. **If scripts already use your instance, add this line when you update**: until then they are answered `api_closed`. Tokens are kept and can still be revoked, and the site itself is not affected.
+- **A secret is read once, unless its author chooses otherwise.** The form used to start without a limit. `default_reads`, in `config.php`, changes that; programs are not concerned.
+- With accounts, the page no longer shows a deletion link next to the one to send, which was easy to mistake for it. The list of secrets deletes just as well.
+- "Specific date and time" starts from tomorrow at the same time, and no longer from two minutes ahead.
 
 ### Added
 

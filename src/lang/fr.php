@@ -43,6 +43,7 @@ return [
     'create.reads_custom'        => 'Nombre précis…',
     'create.reads_custom_label'  => 'Nombre de lectures, de 1 à {max}',
     'create.reads_help'          => 'Le secret est détruit à la dernière lecture. Ouvrir le lien vous-même en compte une.',
+    'create.reads_open'          => 'Toute personne qui a le lien pourra l’ouvrir, autant de fois qu’elle veut, jusqu’à l’expiration.',
     'create.password_label'      => 'Mot de passe (optionnel)',
     'create.password_placeholder' => 'Protection supplémentaire',
     'create.password_new'        => 'Générer un mot de passe',
@@ -402,7 +403,7 @@ return [
     'health.rules' => 'Règles des secrets',
     'health.rules_none' => 'Aucune règle imposée : chacun choisit la durée, les lectures et le mot de passe.',
     'health.rules_ok' => 'Tout nouveau secret suit les règles de config.php.',
-    'health.rules_invalid' => 'Une règle de config.php n’est pas comprise : plus personne ne peut créer de secret. Corrigez max_lifetime ou max_reads ; le journal du serveur dit lequel.',
+    'health.rules_invalid' => 'Une règle de config.php n’est pas comprise : plus personne ne peut créer de secret. Corrigez max_lifetime, max_reads ou default_reads ; le journal du serveur dit lequel.',
 
     // --- Sign-in page -------------------------------------------------------
     'login.page_title'      => 'StashBin — Connexion',

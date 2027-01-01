@@ -35,6 +35,7 @@ return [
     'create.reads_custom'        => 'Bestimmte Anzahl…',
     'create.reads_custom_label'  => 'Anzahl der Lesevorgänge, von 1 bis {max}',
     'create.reads_help'          => 'Das Geheimnis wird beim letzten Lesen vernichtet. Wenn Sie den Link selbst öffnen, zählt das mit.',
+    'create.reads_open'          => 'Wer den Link hat, kann es bis zum Ablauf beliebig oft öffnen.',
     'create.password_label'      => 'Passwort (optional)',
     'create.password_placeholder' => 'Zusätzlicher Schutz',
     'create.password_new'        => 'Passwort erzeugen',
@@ -394,7 +395,7 @@ return [
     'health.rules' => 'Regeln für Geheimnisse',
     'health.rules_none' => 'Keine Regel vorgegeben: Laufzeit, Lesevorgänge und Passwort sind frei wählbar.',
     'health.rules_ok' => 'Jedes neue Geheimnis folgt den Regeln aus config.php.',
-    'health.rules_invalid' => 'Eine Regel in config.php ist nicht verständlich: Niemand kann mehr ein Geheimnis erstellen. Korrigieren Sie max_lifetime oder max_reads; welche, steht im Protokoll des Servers.',
+    'health.rules_invalid' => 'Eine Regel in config.php ist nicht verständlich: Niemand kann mehr ein Geheimnis erstellen. Korrigieren Sie max_lifetime, max_reads oder default_reads; welche, steht im Protokoll des Servers.',
 
     // --- Sign-in page -------------------------------------------------------
     'login.page_title'      => 'StashBin — Anmeldung',
