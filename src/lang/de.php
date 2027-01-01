@@ -415,6 +415,7 @@ return [
     'login.remember_help'   => '{days} Tage lang in diesem Browser. Auf einem gemeinsam genutzten Computer nicht empfohlen.',
     'login.submit'          => 'Anmelden',
     'login.expired'         => 'Sitzung abgelaufen, bitte erneut versuchen.',
+    'login.no_cookie'       => 'Ihr Browser hat das Cookie dieser Seite nicht zurückgeschickt. Erlauben Sie Cookies für diese Website und versuchen Sie es erneut.',
     'login.bad_credentials' => 'Benutzername oder Passwort falsch.',
     'login.directory_down' => 'Das Firmenverzeichnis antwortet nicht. Versuchen Sie es in einigen Minuten erneut.',
     'sso.button' => 'Mit {label} anmelden',

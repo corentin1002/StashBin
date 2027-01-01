@@ -423,6 +423,7 @@ return [
     'login.remember_help'   => 'Pendant {days} jours sur ce navigateur. À éviter sur un ordinateur partagé.',
     'login.submit'          => 'Se connecter',
     'login.expired'         => 'Session expirée, réessayez.',
+    'login.no_cookie'       => 'Votre navigateur n’a pas renvoyé le cookie de cette page. Autorisez les cookies pour ce site, puis réessayez.',
     'login.bad_credentials' => 'Identifiants incorrects.',
     'login.directory_down' => 'L’annuaire de l’entreprise ne répond pas. Réessayez dans quelques minutes.',
     'sso.button' => 'Se connecter avec {label}',

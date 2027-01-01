@@ -20,9 +20,16 @@ function start_session(): void
         return;
     }
     session_set_cookie_params(cookie_options());
+    // PHP refuses a malformed identifier without replacing it, and that browser would
+    // be shut out until its cookies are cleared.
+    if (preg_match('/^[A-Za-z0-9,-]{22,256}$/D', field($_COOKIE, session_cookie())) !== 1) {
+        session_id((string) session_create_id());
+    }
     // PHP cleans up after some twenty minutes, now and then: our own limits decide.
     ini_set('session.gc_maxlifetime', (string) SESSION_IDLE);
-    session_start();
+    if (!session_start()) {
+        throw new RuntimeException('no session can be kept: check session.save_path in php.ini, and that there is room left.');
+    }
     if (!empty($_SESSION['user_id'])) {
         $now = time();
         if ($now - ($_SESSION['seen'] ?? $now) > SESSION_IDLE || $now - ($_SESSION['since'] ??= $now) > SESSION_LONGEST) {

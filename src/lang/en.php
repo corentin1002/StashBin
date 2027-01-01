@@ -416,6 +416,7 @@ return [
     'login.remember_help'   => 'For {days} days in this browser. Best avoided on a shared computer.',
     'login.submit'          => 'Sign in',
     'login.expired'         => 'Session expired, try again.',
+    'login.no_cookie'       => 'Your browser did not send back the cookie of this page. Allow cookies for this site, then try again.',
     'login.bad_credentials' => 'Incorrect credentials.',
     'login.directory_down' => 'The company directory is not answering. Try again in a few minutes.',
     'sso.button' => 'Sign in with {label}',

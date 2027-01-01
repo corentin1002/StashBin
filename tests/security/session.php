@@ -149,6 +149,14 @@ test('a session ends by itself, unused for two hours or a day old', function () 
     assert_eq([200, 302], [$age('since', SESSION_LONGEST - 60), $age('since', SESSION_LONGEST + 60)], 'whatever the visits');
 });
 
+test('a browser that keeps no cookie is told so, and one with a damaged cookie gets another', function () use ($base, $user, $pass) {
+    $res = (new Http($base))->post('/login.php', ['csrf' => 'x', 'username' => $user, 'password' => $pass]);
+    assert_contains('Autorisez les cookies', $res->body, 'not "session expired" for ever');
+    $res = (new Http($base))->request('GET', '/login.php', null, ['Cookie' => 'stashbin=!!!']);
+    assert_matches('/^stashbin=[A-Za-z0-9,-]{22,}/', implode("\n", $res->headerAll('Set-Cookie')), 'a sound one');
+    assert_not_contains('Warning', $res->body, 'and no error shown');
+});
+
 test('nobody can be signed out by a link, or by another site', function () use ($base, $user, $pass) {
     $c = new Http($base);
     $c->login($user, $pass);

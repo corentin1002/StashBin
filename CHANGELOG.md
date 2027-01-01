@@ -44,6 +44,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `stash.ps1` refuses an empty `-Expire` instead of ignoring it, and says `0` when it succeeds whatever ran before.
 - The clients say why a server could not be reached and where a redirection leads, and `stash.py` gives the link on the error output when it cannot write it: the secret exists.
 - **Ten wrong passwords no longer lock a whole office out.** They were counted for the address, which everybody there may share: a script left with an old password was enough. They now count for the account from that address, and fifty are needed for the address itself (`login_max_failures_address`). A new password, chosen by a link, opens the account at once.
+- A browser that refuses cookies is told so when signing in, rather than "session expired" for ever. One whose cookie is damaged gets another.
 
 ### Security
 

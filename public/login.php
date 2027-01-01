@@ -23,7 +23,7 @@ if (current_user() !== null) {
 $error = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
-        $error = t('login.expired');
+        $error = t(field($_COOKIE, session_cookie()) === '' ? 'login.no_cookie' : 'login.expired');
     } else {
         // Counted rather than slowed down: a sleep() holds a PHP process for
         // its whole duration, and a handful of failures sent together was
