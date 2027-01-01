@@ -563,7 +563,10 @@ await test('each copy button copies what it stands beside', async () => {
   await p.waitForFunction(() => document.querySelector('[data-copy="password"]').textContent.includes('Copié'));
   assertEq('password typed by hand', `${await p.getAttribute('#password', 'type')} ${await copied()}`, 'a password of their own, which stays hidden');
   await p.click('#password-new');
+  // The answer to the press before has to go first, or it is taken for this one's.
+  await p.waitForFunction(() => document.querySelector('[data-copy="password"]').textContent === 'Copier', null, { timeout: 5000 });
   await password.click();
+  await p.waitForFunction(() => document.querySelector('[data-copy="password"]').textContent.includes('Copié'));
   assertEq(await p.inputValue('#password'), await copied(), 'the one made up');
   await p.fill('#password', '');
   assertTrue(await password.isHidden(), 'nothing to copy any more');
