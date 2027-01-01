@@ -135,7 +135,9 @@ function directory_state(): string
         // Nobody has this name; the point is to go through every question.
         ldap_person($ldap, $settings, ldap_by_login($settings, random_token(16)));
         foreach (array_filter([$settings['group'], $settings['admin_group']]) as $group) {
-            ldap_in_group($ldap, $settings, $group, $settings['base'], random_token(16));
+            if (!ldap_group_speaks($ldap, $settings, $group)) {
+                return 'group';
+            }
         }
     } catch (DirectoryUnavailable $e) {
         log_breakdown('ldap', $e);

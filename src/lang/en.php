@@ -421,6 +421,7 @@ return [
     'health.directory_ok' => 'The company directory answers.',
     'health.directory_no_local_admin' => 'The directory answers, but no administrator was created here: if it goes down, nobody will be able to administer StashBin. Create one from “Invitations”.',
     'health.directory_unreachable' => 'The directory does not answer, or rejects the settings: its people cannot sign in. Run “php bin/directory.php” on the server to find out why.',
+    'health.directory_group'       => 'A group of the ldap setting shows no member: either its name is wrong, or bind_dn may not see who is in it. Nobody is thrown out on that ground, but nobody gets in. See “php bin/directory.php”.',
     'health.directory_no_extension' => 'PHP lacks the ldap extension: the directory cannot be asked anything. Install php-ldap.',
     'health.directory_incomplete' => 'The ldap setting in config.php is incomplete: check type and base.',
     'health.directory_cleartext' => 'The connection to the directory is not encrypted: passwords would travel in the clear, so it is not used. Set ldaps:// or starttls in config.php.',

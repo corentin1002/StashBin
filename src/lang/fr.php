@@ -428,6 +428,7 @@ return [
     'health.directory_ok' => 'L’annuaire de l’entreprise répond.',
     'health.directory_no_local_admin' => 'L’annuaire répond, mais aucun administrateur n’a été créé ici : s’il tombe en panne, plus personne ne pourra administrer StashBin. Créez-en un depuis « Invitations ».',
     'health.directory_unreachable' => 'L’annuaire ne répond pas, ou refuse les réglages : ses utilisateurs ne peuvent pas se connecter. Lancez « php bin/directory.php » sur le serveur pour savoir pourquoi.',
+    'health.directory_group'       => 'Un groupe du réglage ldap ne montre aucun membre : soit son nom est faux, soit bind_dn n’a pas le droit de voir ses membres. Personne n’est mis dehors sur cette base, mais personne n’entre. Voir « php bin/directory.php ».',
     'health.directory_no_extension' => 'PHP n’a pas l’extension ldap : l’annuaire ne peut pas être interrogé. Installez php-ldap.',
     'health.directory_incomplete' => 'Le réglage ldap de config.php est incomplet : vérifiez type et base.',
     'health.directory_cleartext' => 'La connexion à l’annuaire n’est pas chiffrée : les mots de passe circuleraient en clair, donc elle n’est pas utilisée. Employez ldaps:// ou starttls dans config.php.',

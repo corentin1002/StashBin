@@ -228,7 +228,8 @@ function ldap_person(LDAP\Connection $ldap, array $settings, string $condition):
 {
     $wanted = [$settings['name'], $settings['id'], $settings['stamp'], 'accountExpires'];
     $found = @ldap_search($ldap, $settings['base'], "(&{$settings['filter']}$condition)", $wanted, 0, 2);
-    if ($found === false) {
+    // 4: more people than the two asked for.
+    if ($found === false || !in_array(ldap_errno($ldap), [0, 4], true)) {
         ldap_fail($ldap, 'the search failed');
     }
     $entry = ldap_first_entry($ldap, $found);
@@ -256,6 +257,10 @@ function ldap_person(LDAP\Connection $ldap, array $settings, string $condition):
         return null;
     }
     $dn = (string) ldap_get_dn($ldap, $entry);
+    $member = $settings['group'] === '' || ldap_in_group($ldap, $settings, $settings['group'], $dn, $name);
+    if (!$member && !ldap_group_speaks($ldap, $settings, $settings['group'])) {
+        throw new DirectoryUnavailable("the group {$settings['group']} shows no member: check its name, and what bind_dn may read");
+    }
     $expired = ldap_account_expired($value('accountExpires'), time());
     return [
         'source' => 'ldap',
@@ -263,7 +268,7 @@ function ldap_person(LDAP\Connection $ldap, array $settings, string $condition):
         'id' => bin2hex($id),
         'name' => $name,
         'stamp' => $value($settings['stamp']),
-        'member' => !$expired && ($settings['group'] === '' || ldap_in_group($ldap, $settings, $settings['group'], $dn, $name)),
+        'member' => !$expired && $member,
         'admin' => !$expired && $settings['admin_group'] !== ''
             && ldap_in_group($ldap, $settings, $settings['admin_group'], $dn, $name),
     ];
@@ -284,8 +289,22 @@ function ldap_in_group(LDAP\Connection $ldap, array $settings, string $group, st
         '{dn}' => ldap_escape($dn, '', LDAP_ESCAPE_FILTER),
         '{name}' => ldap_escape($name, '', LDAP_ESCAPE_FILTER),
     ]);
+    return ldap_group_meets($ldap, $group, $condition);
+}
+
+// Whether this group shows at least one member. One that is empty, one whose members the
+// reading account may not see, and something that is no group at all look the same.
+function ldap_group_speaks(LDAP\Connection $ldap, array $settings, string $group): bool
+{
+    return ldap_group_meets($ldap, $group, preg_replace('/(?::[\w.]+:)?=\{\w+\}/', '=*', $settings['member']));
+}
+
+function ldap_group_meets(LDAP\Connection $ldap, string $group, string $condition): bool
+{
     $found = @ldap_read($ldap, $group, $condition, ['1.1']);
-    if ($found === false) {
+    // Sent to another server, as Active Directory does for a name outside its domain,
+    // PHP finds nothing and does not call it a failure.
+    if ($found === false || ldap_errno($ldap) !== 0) {
         ldap_fail($ldap, "the group $group cannot be read");
     }
     return ldap_count_entries($ldap, $found) > 0;

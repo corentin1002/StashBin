@@ -420,6 +420,7 @@ return [
     'health.directory_ok' => 'Das Firmenverzeichnis antwortet.',
     'health.directory_no_local_admin' => 'Das Verzeichnis antwortet, aber hier wurde kein Administrator erstellt: Fällt es aus, kann niemand StashBin verwalten. Erstellen Sie einen unter „Einladungen“.',
     'health.directory_unreachable' => 'Das Verzeichnis antwortet nicht oder lehnt die Einstellungen ab: Seine Benutzer können sich nicht anmelden. Führen Sie „php bin/directory.php“ auf dem Server aus, um den Grund zu erfahren.',
+    'health.directory_group'       => 'Eine Gruppe der Einstellung ldap zeigt kein Mitglied: Entweder ist ihr Name falsch, oder bind_dn darf ihre Mitglieder nicht sehen. Niemand wird deshalb ausgeschlossen, aber niemand kommt hinein. Siehe „php bin/directory.php“.',
     'health.directory_no_extension' => 'PHP fehlt die Erweiterung ldap: Das Verzeichnis kann nicht abgefragt werden. Installieren Sie php-ldap.',
     'health.directory_incomplete' => 'Die Einstellung ldap in config.php ist unvollständig: Prüfen Sie type und base.',
     'health.directory_cleartext' => 'Die Verbindung zum Verzeichnis ist nicht verschlüsselt: Passwörter würden im Klartext übertragen, daher wird sie nicht verwendet. Setzen Sie ldaps:// oder starttls in config.php.',

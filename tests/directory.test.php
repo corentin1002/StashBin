@@ -452,8 +452,11 @@ test('a mistake in the settings throws nobody out', function () use ($sign_in, $
     $mistakes = [
         'base' => ['STASHBIN_LDAP_BASE' => 'dc=elsewhere,dc=org'],
         'group' => ['STASHBIN_LDAP_GROUP' => 'cn=missing,dc=example,dc=org'],
+        'not a group' => ['STASHBIN_LDAP_GROUP' => $ad ? 'CN=Users,DC=example,DC=org' : 'ou=groups,dc=example,dc=org'],
         'password' => ['STASHBIN_LDAP_BIND_PASS' => 'wrong'],
     ] + ($ad ? [] : [
+        'a group of another domain' => ['STASHBIN_LDAP_GROUP' => 'cn=stashbin,ou=groups,dc=elsewhere,dc=org'],
+        'members nobody may see' => ['STASHBIN_LDAP_BIND_DN' => 'cn=short-sighted,dc=example,dc=org', 'STASHBIN_LDAP_BIND_PASS' => 'Short-pass-1'],
         'an account that sees nobody' => ['STASHBIN_LDAP_BIND_DN' => 'cn=blind,dc=example,dc=org', 'STASHBIN_LDAP_BIND_PASS' => 'Blind-pass-1'],
     ]);
     foreach ($mistakes as $name => $env) {
@@ -464,9 +467,23 @@ test('a mistake in the settings throws nobody out', function () use ($sign_in, $
             ])->status;
             assert_eq(400, $status, $name);
         });
+        assert_eq(1, run_cli('directory.php', ['alice'], env: $env)[0], "$name: and the command says that something is wrong");
     }
     db()->exec("DELETE FROM milestones WHERE name = 'directory_down'");
     assert_true(token_owner($token) !== null, 'the token is still there');
+});
+
+test('an administrator stays one when their group is looked for in the wrong place', function () use ($sign_in, $row, $age, $ad) {
+    if ($ad) {
+        return; // Samba says that there is no such thing; other servers point elsewhere.
+    }
+    [, $bob] = $sign_in('bob', 'Bob-pass-1');
+    with_instance(['STASHBIN_LDAP_ADMIN_GROUP' => 'cn=admins,dc=elsewhere,dc=org'], static function (string $base) use ($sign_in, $age, $row): void {
+        $age('bob', 1000);
+        $token = create_token((int) $row('bob')['id'], 'check', null);
+        (new Http($base))->request('POST', '/api.php', '{}', ['Authorization' => "Bearer $token", 'Content-Type' => 'application/json']);
+        assert_eq(1, (int) $row('bob')['is_admin'], 'nothing was said about him');
+    });
 });
 
 group('The connection');
@@ -497,7 +514,8 @@ test('the administration page reports on it, without its password', function () 
     $page = $sign_in($user, $pass)[1]->get('/admin.php')->body;
     assert_contains('L’annuaire de l’entreprise répond.', $page, 'fine');
     assert_not_contains('Reader-pass-1', $page, 'no password');
-    foreach ([[$gone, 'L’annuaire ne répond pas'], [['STASHBIN_LDAP_URI' => 'ldap://directory'], 'n’est pas chiffrée'], [['STASHBIN_LDAP_TYPE' => 'x'], 'est incomplet']] as [$env, $words]) {
+    foreach ([[$gone, 'L’annuaire ne répond pas'], [['STASHBIN_LDAP_URI' => 'ldap://directory'], 'n’est pas chiffrée'], [['STASHBIN_LDAP_TYPE' => 'x'], 'est incomplet'],
+        [['STASHBIN_LDAP_GROUP' => 'dc=example,dc=org'], 'ne montre aucun membre']] as [$env, $words]) {
         with_instance($env, static function (string $base) use ($sign_in, $user, $pass, $words): void {
             assert_contains($words, $sign_in($user, $pass, at: $base)[1]->get('/admin.php')->body, $words);
         });
