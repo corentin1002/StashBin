@@ -71,7 +71,7 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `invitation_hours` | `72` | How long an invitation or password reset link stays usable, in hours |
 | `mail_from` | empty | Address invitations are sent from (`STASHBIN_MAIL_FROM`). Empty, no email is ever sent and links are copied by hand |
 | `default_locale` | `en` | Language served when the browser's is not translated |
-| `session_name` | `stashbin` | Name of the session cookie, and the start of the others' (`stashbin_lang`, `stashbin_theme`…) |
+| `session_name` | `stashbin` | Name of the session cookie, and the start of the others' (`stashbin_lang`, `stashbin_theme`…). Over HTTPS, the two that open an account start with `__Host-`, so that a neighbouring site cannot set them |
 
 Some of them also accept an environment variable, which is indispensable in a container where the file is mounted read-only: `STASHBIN_DB` for the database path, `STASHBIN_AUTH` for authentication, `STASHBIN_API` for the API, `STASHBIN_SERVER_ENCRYPTION` for encryption by the server, `STASHBIN_TRUST_PROXY` for the proxy, `STASHBIN_PUBLIC_URL` for the address of the site, `STASHBIN_LOCALE` for the fallback language, `STASHBIN_MAX_SIZE` for the size limit, `STASHBIN_MAX_LIFETIME` and `STASHBIN_MAX_READS` for the rules, and `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` and `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP`, and `STASHBIN_SSO_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_LABEL`, `_GROUP`, `_ADMIN_GROUP`, `_GROUPS_CLAIM`, `_NAME`, `_CA` for the connections below. The variable wins over the file when it is set and non-empty; absent, it changes nothing.
 

@@ -25,9 +25,17 @@ function start_session(): void
     }
 }
 
+// Over HTTPS, a browser only takes a cookie named like that from this very site: one
+// next to it (other.example.com) could otherwise plant a session of its own here, and
+// receive the secrets created in it.
+function own_cookie(string $name): string
+{
+    return (request_is_https() ? '__Host-' : '') . $name;
+}
+
 function session_cookie(): string
 {
-    return config()['session_name'];
+    return own_cookie(config()['session_name']);
 }
 
 function cookie_options(): array
@@ -64,7 +72,7 @@ function open_session(array $user): void
 
 function remember_cookie(): string
 {
-    return config()['session_name'] . '_remember';
+    return own_cookie(config()['session_name'] . '_remember');
 }
 
 // Keeps this browser signed in once its session is gone. Only a digest of the token is stored, with

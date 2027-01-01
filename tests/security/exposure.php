@@ -110,6 +110,8 @@ test('plain HTTP leads to HTTPS once an administrator was seen there, and never 
         $admin = new Http($base);
         $admin->login($user, $pass);
         assert_eq(false, $noted(), 'nor does an administrator on plain HTTP');
+        preg_match('/name="csrf" value="([^"]+)"/', $admin->request('GET', '/login.php', null, $over)->body, $m);
+        $admin->post('/login.php', ['csrf' => $m[1], 'username' => $user, 'password' => $pass], $over);
         $admin->request('GET', '/about.php', null, $over);
         assert_true($noted(), 'one who is on HTTPS does');
         $res = $get($path);

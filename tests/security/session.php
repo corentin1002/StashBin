@@ -113,6 +113,25 @@ test('a form sent by another site never takes the place of a session', function 
     assert_eq(1, count($ours((new Http($base))->post('/login.php', ['x' => '1'], ['Sec-Fetch-Site' => 'same-origin']))), 'a page of ours gets one');
 });
 
+test('over HTTPS, a neighbouring site cannot plant a session here', function () use ($user, $pass) {
+    with_instance(['STASHBIN_TRUST_PROXY' => '1'], static function (string $at) use ($user, $pass): void {
+        $over = ['X-Forwarded-Proto' => 'https'];
+        $c = new Http($at);
+        preg_match('/name="csrf" value="([^"]+)"/', $c->request('GET', '/login.php', null, $over)->body, $m);
+        $res = $c->post('/login.php', ['csrf' => $m[1], 'username' => $user, 'password' => $pass, 'remember' => '1'], $over);
+        assert_eq(302, $res->status, 'signed in');
+        $set = implode("\n", $res->headerAll('Set-Cookie'));
+        // What makes a browser refuse one that comes from elsewhere.
+        assert_matches('/^__Host-stashbin=[^;]+; path=\/; secure/mi', $set, 'the session');
+        assert_matches('/^__Host-stashbin_remember=[^;]+;.*path=\/; secure/mi', $set, 'staying signed in');
+        assert_not_contains('domain=', strtolower($set), 'for this name alone');
+        preg_match('/__Host-stashbin=([^;]+)/', $set, $m);
+        assert_eq(302, (new Http($at))->request('GET', '/index.php', null, $over + ['Cookie' => "stashbin=$m[1]"])->status, 'under its plain name it is worth nothing');
+        db()->exec('DELETE FROM remembered_logins');
+    });
+    db()->exec("DELETE FROM milestones WHERE name = 'https'");
+});
+
 test('nobody can be signed out by a link, or by another site', function () use ($base, $user, $pass) {
     $c = new Http($base);
     $c->login($user, $pass);
