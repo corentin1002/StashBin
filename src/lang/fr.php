@@ -469,6 +469,7 @@ return [
     'login.bad_credentials_company' => 'Si ce mot de passe ouvre bien votre ordinateur, il est peut-être à renouveler, ou StashBin ne vous est pas ouvert : demandez à votre administrateur.',
     'login.directory_down' => 'L’annuaire de l’entreprise ne répond pas. Réessayez dans quelques minutes.',
     'sso.button' => 'Se connecter avec {label}',
+    'sso.remember' => 'Se connecter et rester connecté',
     'sso.or' => 'Ou avec un compte créé ici :',
     'sso.expired' => 'La connexion a pris trop de temps, ou a commencé dans un autre navigateur. Réessayez.',
     'sso.cancelled' => 'Connexion annulée.',

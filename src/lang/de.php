@@ -461,6 +461,7 @@ return [
     'login.bad_credentials_company' => 'Falls dieses Passwort Ihren Computer öffnet, muss es vielleicht erneuert werden, oder StashBin ist für Sie nicht freigegeben: Fragen Sie Ihren Administrator.',
     'login.directory_down' => 'Das Firmenverzeichnis antwortet nicht. Versuchen Sie es in einigen Minuten erneut.',
     'sso.button' => 'Mit {label} anmelden',
+    'sso.remember' => 'Anmelden und angemeldet bleiben',
     'sso.or' => 'Oder mit einem hier erstellten Konto:',
     'sso.expired' => 'Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Versuchen Sie es erneut.',
     'sso.cancelled' => 'Anmeldung abgebrochen.',

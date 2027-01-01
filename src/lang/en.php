@@ -462,6 +462,7 @@ return [
     'login.bad_credentials_company' => 'If this password does open your computer, it may be due for a change, or StashBin may not be open to you: ask your administrator.',
     'login.directory_down' => 'The company directory is not answering. Try again in a few minutes.',
     'sso.button' => 'Sign in with {label}',
+    'sso.remember' => 'Sign in and stay signed in',
     'sso.or' => 'Or with an account created here:',
     'sso.expired' => 'Signing in took too long, or began in another browser. Try again.',
     'sso.cancelled' => 'Signing in was cancelled.',

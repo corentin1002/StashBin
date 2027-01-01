@@ -35,6 +35,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Signing in leads to the page that asked for it, and the sign-in page says what to do about a forgotten password.
 - The users page shows whose access the company has closed, and since when.
 - `EXAMPLE\alice`, as Windows has people write it, is understood when signing in through Active Directory.
+- "Stay signed in" exists for single sign-on too, as a second link under the button. The provider is still asked every quarter of an hour.
 
 ### Fixed
 

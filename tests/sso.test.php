@@ -158,6 +158,27 @@ test('whoever was turned away can choose another account', function () use ($sig
     assert_eq(null, $asked(new Http($base)), 'and not for somebody who was not');
 });
 
+test('somebody can stay signed in, if they ask to', function () use ($base, $at_provider, $path, $is_in, $row, $age, $change) {
+    $enter = static function (string $link) use ($base, $at_provider, $path): Http {
+        $browser = new Http($base);
+        assert_matches('/id="sso(-remember)?" href="' . preg_quote($link) . '"/', html_entity_decode($browser->get('/login.php')->body), 'offered');
+        $browser->get($path($at_provider((string) $browser->get("/$link")->header('Location'), 'alice', 'Alice-pass-1')));
+        return $browser;
+    };
+    $kept = static fn (): int => (int) db()->query('SELECT COUNT(*) FROM remembered_logins WHERE user_id = ' . (int) $row('alice')['id'])->fetchColumn();
+    $before = $kept();
+    $enter('sso.php');
+    assert_eq($before, $kept(), 'not by default');
+    $browser = $enter('sso.php?remember=1');
+    assert_eq($before + 1, $kept(), 'asked for');
+    $later = $browser->withoutSession();
+    assert_true($is_in($later), 'without its session');
+    $change('alice', ['enabled' => false]);
+    $age('alice', 1000);
+    assert_eq([false, false], [$is_in($later), $is_in($browser->withoutSession())], 'but not once the company says no');
+    $change('alice', ['enabled' => true]);
+});
+
 test('a code taken from somebody else is worth nothing with our own attempt', function () use ($base, $at_provider, $path, $is_in) {
     $theirs = new Http($base);
     parse_str((string) parse_url($at_provider((string) $theirs->get('/sso.php')->header('Location'), 'bob', 'Bob-pass-1'), PHP_URL_QUERY), $stolen);

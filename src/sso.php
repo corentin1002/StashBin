@@ -18,7 +18,9 @@ const SSO_ATTEMPT = 900;
 // else would sign the visitor in to that person's account.
 //
 // $prompt is what the provider has to show even to somebody it already knows.
-function sso_begin(array $settings, string $prompt = ''): never
+//
+// $remember: whether this browser stays signed in afterwards, as with a password.
+function sso_begin(array $settings, string $prompt = '', bool $remember = false): never
 {
     $provider = reach('sso', static fn () => sso_provider($settings));
     start_session();
@@ -34,6 +36,7 @@ function sso_begin(array $settings, string $prompt = ''): never
         'verifier' => random_token(48),
         'redirect' => base_url() . 'sso.php',
         'prompt' => $prompt,
+        'remember' => $remember,
         'at' => time(),
     ]];
     header('Location: ' . sso_address($settings, $provider, $_SESSION['sso'][$state]));
@@ -101,13 +104,13 @@ function sso_finish(array $settings, array $answer): array|string
     $google = $settings['offline'] && sso_is_google($settings);
     if ($renewal === null && $google && held_grant((int) $account['id'], $settings) === null && $attempt['prompt'] !== 'consent') {
         // Given once, when they first agreed, and lost since: it takes agreeing again.
-        sso_begin($settings, 'consent');
+        sso_begin($settings, 'consent', $attempt['remember']);
     }
     if ($renewal !== null || !$google) {
         keep_grant((int) $account['id'], $settings, $renewal);
     }
     note_login((int) $account['id']);
-    return $account;
+    return ['remember' => $attempt['remember']] + $account;
 }
 
 // Asks the provider about somebody who is not there, with the refresh token of

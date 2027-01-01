@@ -18,7 +18,7 @@ try {
             header('Location: index.php' . lang_param());
             exit;
         }
-        sso_begin($settings);
+        sso_begin($settings, remember: field($_GET, 'remember') === '1');
     }
     $outcome = sso_finish($settings, $_GET);
 } catch (DirectoryUnavailable $e) {
@@ -38,4 +38,7 @@ if (is_string($outcome)) {
 $next = wanted_page();
 forget_login();
 open_session($outcome);
+if ($outcome['remember']) {
+    remember_login($outcome);
+}
 header("Location: $next.php" . lang_param());
