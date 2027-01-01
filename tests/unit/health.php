@@ -110,7 +110,7 @@ test('sizes are readable', function () {
 });
 
 test('the crontab line runs the purge of this very installation', function () {
-    assert_matches('#^\*/15 \* \* \* \* \S*php \'' . preg_quote(ROOT) . '/bin/purge\.php\'$#', cron_line(), 'line');
+    assert_matches('#^\*/15 \* \* \* \* \S*php \'' . preg_quote(ROOT) . '/bin/purge\.php\' >/dev/null$#', cron_line(), 'line');
 });
 
 test('sending emails is optional, but a setting that cannot work is a problem', function () use ($verdict) {

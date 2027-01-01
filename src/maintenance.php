@@ -133,7 +133,7 @@ function cron_line(): string
     $php = PHP_BINDIR . '/php';
     return '*/15 * * * * ' . (@is_executable($php) ? $php : 'php') . ' '
         // Quoted by hand: some hosts disable escapeshellarg().
-        . "'" . str_replace("'", "'\\''", dirname(__DIR__) . '/bin/purge.php') . "'";
+        . "'" . str_replace("'", "'\\''", dirname(__DIR__) . '/bin/purge.php') . "' >/dev/null";
 }
 
 // The account PHP runs as, which the job must run as too, or null when this PHP

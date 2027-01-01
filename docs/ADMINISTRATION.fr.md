@@ -44,7 +44,7 @@ En conteneur, les mêmes sous-commandes passent par le script du banc d'essai, q
 Personne ne peut lire un secret après son expiration, mais son chiffré n'est effacé que lorsque quelqu'un se sert de l'instance. Il en va de même d'un secret à usage unique dont le lecteur n'a jamais dit qu'il était arrivé, dix minutes après son ouverture. Si elle est peu fréquentée, ajoutez une tâche cron, sous l'identité du serveur web, par exemple dans `/etc/cron.d/stashbin` :
 
 ```cron
-*/15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
+*/15 * * * *  www-data  php /var/www/StashBin/bin/purge.php >/dev/null
 ```
 
 La page d'administration donne la ligne exacte pour votre serveur, à coller dans `crontab -e`, et signale une tâche qui ne s'exécute plus.

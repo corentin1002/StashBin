@@ -44,7 +44,7 @@ In a container, the same subcommands go through the test-bench script, which run
 Nobody can read a secret past its expiry, but its ciphertext is only wiped when somebody uses the instance. So it is for a single-use secret whose reader never said it had arrived, ten minutes after it was opened. A quiet one needs a cron job, run as the web server's user, for instance in `/etc/cron.d/stashbin`:
 
 ```cron
-*/15 * * * *  www-data  php /var/www/StashBin/bin/purge.php
+*/15 * * * *  www-data  php /var/www/StashBin/bin/purge.php >/dev/null
 ```
 
 The administration page gives the exact line for your server, to paste into `crontab -e`, and reports a job that has stopped running.
