@@ -118,8 +118,8 @@ await test('the link is sent by email from the page that shows it', async () => 
   await desk.fill('#send-invitation input[name="email"]', 'chief@example.org');
   await desk.selectOption('#send-invitation select', { label: 'English' });
   await desk.click('#send-invitation button');
-  await desk.waitForSelector('#notice.ok');
-  assertTrue((await desk.textContent('#notice')).includes('envoyé à chief@example.org'), 'sent');
+  // By its words: the page being left has a notice of its own.
+  await desk.locator('#notice.ok', { hasText: 'envoyé à chief@example.org' }).waitFor();
   assertTrue((await desk.inputValue('#invitation-link')).includes('#'), 'and still there to copy');
 });
 
