@@ -101,6 +101,18 @@ test('signing out closes the session', function () use ($base, $user, $pass) {
     assert_eq(302, $c->get('/index.php')->status, 'session closed');
 });
 
+test('a form sent by another site never takes the place of a session', function () use ($base) {
+    $ours = static fn (Response $res): array => preg_grep('/^(__Host-)?stashbin=/', $res->headerAll('Set-Cookie'));
+    foreach (['/login.php', '/logout.php', '/api.php', '/delete.php', '/invite.php', '/index.php'] as $page) {
+        foreach ([['Sec-Fetch-Site' => 'cross-site'], ['Sec-Fetch-Site' => 'same-site'], ['Origin' => 'https://evil.example']] as $from) {
+            // Without cookies: SameSite keeps them out.
+            $res = (new Http($base))->post($page, ['x' => '1'], $from);
+            assert_eq([], $ours($res), $page . ' ' . json_encode($from));
+        }
+    }
+    assert_eq(1, count($ours((new Http($base))->post('/login.php', ['x' => '1'], ['Sec-Fetch-Site' => 'same-origin']))), 'a page of ours gets one');
+});
+
 test('nobody can be signed out by a link, or by another site', function () use ($base, $user, $pass) {
     $c = new Http($base);
     $c->login($user, $pass);

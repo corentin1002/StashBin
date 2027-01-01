@@ -39,6 +39,20 @@ function sent_json(): bool
     return strtolower(trim(explode(';', (string) ($_SERVER['CONTENT_TYPE'] ?? ''))[0])) === 'application/json';
 }
 
+// Whether a page of another site had the browser send this form. Browsers say so
+// themselves, the older ones only by naming that site.
+function posted_from_elsewhere(): bool
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        return false;
+    }
+    if (isset($_SERVER['HTTP_SEC_FETCH_SITE'])) {
+        return in_array($_SERVER['HTTP_SEC_FETCH_SITE'], ['cross-site', 'same-site'], true);
+    }
+    $from = parse_url((string) ($_SERVER['HTTP_ORIGIN'] ?? ''), PHP_URL_HOST);
+    return is_string($from) && strcasecmp($from, (string) parse_url('//' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)) !== 0;
+}
+
 // Whether a proxy in front of us may be believed. Off by default: X-Forwarded-*
 // is written by whoever sends the request, so believing it unconditionally lets
 // any reader dictate both what the log says about them and whether their

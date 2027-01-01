@@ -5,12 +5,17 @@ declare(strict_types=1);
 // How long "stay signed in" lasts, counted from signing in.
 const REMEMBER_DAYS = 30;
 
+
 function start_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
-    session_name(config()['session_name']);
+    session_name(session_cookie());
+    // A new session would take the place, in the browser, of the one it did not send.
+    if (field($_COOKIE, session_cookie()) === '' && posted_from_elsewhere()) {
+        return;
+    }
     session_set_cookie_params(cookie_options());
     session_start();
     // Here rather than in current_user(): a form left open must find its CSRF
@@ -18,6 +23,11 @@ function start_session(): void
     if (empty($_SESSION['user_id']) && auth_enabled()) {
         resume_login();
     }
+}
+
+function session_cookie(): string
+{
+    return config()['session_name'];
 }
 
 function cookie_options(): array
@@ -57,8 +67,7 @@ function remember_cookie(): string
     return config()['session_name'] . '_remember';
 }
 
-// Keeps this browser signed in once its session is gone: PHP forgets one after
-// some twenty minutes without a visit. Only a digest of the token is stored, with
+// Keeps this browser signed in once its session is gone. Only a digest of the token is stored, with
 // the fingerprint a session carries: whatever ends the account's sessions ends
 // this too.
 function remember_login(array $user): void
