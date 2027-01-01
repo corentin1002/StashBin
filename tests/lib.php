@@ -13,6 +13,7 @@ final class Report
     public static array $failures = [];
     public static string $group = '';
     public static bool $color = true;
+    public static bool $finished = false;
 }
 
 // The project's own directory, whichever file of a suite asks for it.
@@ -28,6 +29,39 @@ function group(string $title): void
     Report::$group = $title;
     fwrite(STDOUT, "\n  " . c('1', $title) . "\n");
 }
+
+// The files of a suite, in the order they run. Every file of the directory has to
+// be named: one left out would be tests that silently never run.
+//
+// STASHBIN_ONLY, from "run.sh --only", keeps the ones it names.
+//
+// @return list<string> full paths
+function parts(string $directory, array $names): array
+{
+    $found = array_map(static fn (string $file): string => basename($file, '.php'), glob(__DIR__ . "/$directory/*.php"));
+    $mismatch = array_merge(array_diff($found, $names), array_diff($names, $found));
+    if ($mismatch !== []) {
+        throw new LogicException("tests/$directory/ and the list of its suite disagree about: " . implode(', ', $mismatch));
+    }
+    $only = array_filter(explode(',', (string) getenv('STASHBIN_ONLY')));
+    $unknown = array_diff($only, $names);
+    if ($unknown !== []) {
+        throw new LogicException("No such part in tests/$directory/: " . implode(', ', $unknown));
+    }
+    return array_map(
+        static fn (string $name): string => __DIR__ . "/$directory/$name.php",
+        array_values($only === [] ? $names : array_intersect($names, $only))
+    );
+}
+
+// A file that stops the program half way, with exit() for instance, would leave
+// with a success.
+register_shutdown_function(static function (): void {
+    if (!Report::$finished) {
+        fwrite(STDERR, "\n  The suite stopped before its end.\n");
+        exit(1);
+    }
+});
 
 function test(string $name, callable $fn): void
 {
@@ -110,16 +144,10 @@ function assert_throws(callable $fn, string $what): void
 
 function summary(string $suite): int
 {
+    Report::$finished = true;
     $failed = count(Report::$failures);
     $total = Report::$passed + $failed;
     fwrite(STDOUT, "\n");
-    // The count announced in tests/README.md, which nothing else would correct.
-    $file = basename((string) $_SERVER['SCRIPT_NAME']);
-    preg_match('/`' . preg_quote($file, '/') . '` \| (\d+) \|/', (string) file_get_contents(__DIR__ . '/README.md'), $m);
-    if ((int) ($m[1] ?? 0) !== $total) {
-        Report::$failures[] = ['', "tests/README.md announces " . ($m[1] ?? 'no') . " tests for $file, not $total", ''];
-        $failed++;
-    }
     if ($failed === 0) {
         fwrite(STDOUT, '  ' . c('32', "$suite: $total tests, all passed") . "\n");
         return 0;

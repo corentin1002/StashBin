@@ -33,7 +33,7 @@ $invitation = static function (Http $admin): string {
 };
 
 // The files below share the variables above, and run in this order.
-foreach ([
+foreach (parts('security', [
     'exposure',
     'session',
     'storage',
@@ -42,8 +42,8 @@ foreach ([
     'invitations',
     'tokens',
     'injection',
-] as $part) {
-    require __DIR__ . "/security/$part.php";
+]) as $part) {
+    require $part;
 }
 
 exit(summary('Security regressions'));

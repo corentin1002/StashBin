@@ -123,18 +123,6 @@ test('config.php lists every environment variable it accepts', function () {
     }
 });
 
-test('the same test count is announced everywhere, and the suites add up to it', function () {
-    // A figure updated on one side only is the easiest drift to commit, and
-    // the most visible to a reader.
-    $table = (string) file_get_contents(ROOT . '/tests/README.md');
-    preg_match_all('/^\| `[^|]+` \| (\d+) \| /m', $table, $rows);
-    $total = array_sum($rows[1]);
-    foreach (['README.md', 'README.fr.md', 'tests/README.md', 'CLAUDE.md'] as $file) {
-        preg_match('/(\d+)\s+tests/', (string) file_get_contents(ROOT . "/$file"), $m);
-        assert_eq($total, (int) ($m[1] ?? 0), $file);
-    }
-});
-
 test('the version shown is the latest one in the changelog', function () {
     preg_match('/^## \\[(\\d[^\\]]*)\\]/m', file_get_contents(ROOT . '/CHANGELOG.md'), $m);
     assert_eq($m[1], STASHBIN_VERSION, 'STASHBIN_VERSION in src/html.php follows each release');

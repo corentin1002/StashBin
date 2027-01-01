@@ -28,7 +28,7 @@ register_shutdown_function(static function () use ($dbPath) {
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 // The files below share the variables above, and run in this order.
-foreach ([
+foreach (parts('unit', [
     'html',
     'config',
     'database',
@@ -46,8 +46,8 @@ foreach ([
     'i18n',
     'theme',
     'documentation',
-] as $part) {
-    require __DIR__ . "/unit/$part.php";
+]) as $part) {
+    require $part;
 }
 
 exit(summary('Unit tests'));

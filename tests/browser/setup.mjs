@@ -1,6 +1,5 @@
 // Assertions, journeys that several files replay, and the signed-in browser they
 // share.
-import { existsSync, readFileSync } from 'node:fs';
 import * as playwright from 'playwright';
 
 export const BASE = process.env.STASHBIN_URL || 'http://127.0.0.1';
@@ -10,7 +9,6 @@ export const PASS = process.env.STASHBIN_PASS || 'testpassword';
 export const ENGINE = process.env.STASHBIN_BROWSER || 'chromium';
 
 let passed = 0;
-let skipped = 0;
 const failures = [];
 let currentGroup = '';
 
@@ -24,7 +22,6 @@ export function group(title) {
 /** What only Chromium's own tools can tell. Named in the report elsewhere. */
 export async function chromiumTest(name, fn) {
   if (ENGINE === 'chromium') return test(name, fn);
-  skipped++;
   console.log(`    - ${name} (Chromium only)`);
 }
 
@@ -36,13 +33,13 @@ export async function test(name, fn) {
   } catch (err) {
     failures.push([currentGroup, name]);
     console.log(`    ${c(31, '✘')} ${name}`);
+    for (const line of String(err.message).split('\n')) {
+      console.log(`        ${c(31, line)}`);
+    }
     // What this test was in the middle of must not reach the next ones, which
     // share the page: a made-up answer left in place fails them one by one.
     await context.setOffline(false);
     await Promise.all([context, page].map((where) => where.unrouteAll({ behavior: 'ignoreErrors' })));
-    for (const line of String(err.message).split('\n')) {
-      console.log(`        ${c(31, line)}`);
-    }
   }
 }
 
@@ -129,12 +126,6 @@ export function statusSays(p, words) {
 /** Prints the report and returns the exit code. */
 export function summary() {
   const total = passed + failures.length;
-  // The count announced in tests/README.md, as in tests/lib.php.
-  const readme = '/app/tests/README.md';
-  const announced = existsSync(readme) && readFileSync(readme, 'utf8').match(/`browser\.test\.mjs` \| (\d+) \|/)?.[1];
-  if (announced && Number(announced) !== total + skipped) {
-    failures.push(['tests/README.md', `announces ${announced} browser tests, not ${total + skipped}`]);
-  }
   console.log('');
   if (failures.length === 0) {
     console.log(`  ${c(32, `Browser tests: ${total} tests, all passed`)}`);

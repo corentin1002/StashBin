@@ -9,6 +9,8 @@
 #   ./tests/run.sh --db postgresql    against PostgreSQL
 #   ./tests/run.sh --no-browser       without the browser tests (faster)
 #   ./tests/run.sh --browser firefox  the browser tests alone, on Firefox (or webkit)
+#   ./tests/run.sh --only api         one suite (repeat the option for several)
+#   ./tests/run.sh --only api/reading one of its files, tests/api/reading.php
 #   ./tests/run.sh --matrix           PHP suites on all eight combinations
 #   ./tests/run.sh --keep             leaves the instance alive for inspection
 #
@@ -59,8 +61,6 @@ RED=$'\e[31m'; GREEN=$'\e[32m'; BOLD=$'\e[1m'; OFF=$'\e[0m'
 info() { printf '%s\n' "$*"; }
 
 keep=0
-# Defined before die(), which uses it: bash resolves calls at run time, and an
-# argument error happens before the rest of the file has been read.
 teardown() {
     (( keep )) && { info "Instance left alive: podman exec -it $APP bash"; return; }
     podman rm -f "$APP" >/dev/null 2>&1
@@ -68,7 +68,6 @@ teardown() {
     podman volume rm -f "$VOL" "$TLS" >/dev/null 2>&1
     podman network rm -f "$NET" >/dev/null 2>&1
 }
-trap teardown EXIT
 
 die() { printf '%s%s%s\n' "$RED" "$*" "$OFF" >&2; exit 2; }
 
@@ -82,6 +81,7 @@ server=$REF_SERVER
 database=$REF_DB
 browser=1
 matrix=0
+only=()
 
 while (( $# )); do
     case $1 in
@@ -90,6 +90,7 @@ while (( $# )); do
         --db)      database=${2:?missing database}; shift 2 ;;
         --no-browser) browser=0; shift ;;
         --browser) engine=${2:?missing browser}; php=0; shift 2 ;;
+        --only)    only+=("${2:?missing suite}"); shift 2 ;;
         --matrix)  matrix=1; shift ;;
         --keep)    keep=1; shift ;;
         -h|--help) usage; exit 0 ;;
@@ -101,6 +102,32 @@ contains() { local n=$1; shift; for x in "$@"; do [[ $x == "$n" ]] && return 0; 
 contains "$version" "${OLDER_VERSIONS[@]}" "${VERSIONS[@]}" || die "Unknown version: \"$version\". Expected: ${OLDER_VERSIONS[*]} ${VERSIONS[*]}"
 contains "$server" "${SERVERS[@]}"   || die "Unknown server: \"$server\". Expected: ${SERVERS[*]}"
 contains "$engine" "${ENGINES[@]}"   || die "Unknown browser: \"$engine\". Expected: ${ENGINES[*]}"
+
+# What --only asks for: a suite, or "suite/part" for one of its files.
+SUITES=(unit api security noauth directory sso browser)
+if (( ${#only[@]} )); then
+    (( matrix || ! browser )) && die "--only does not go with --matrix or --no-browser."
+    browser_alone=$(( ! php )) php=0 browser=0
+    for one in "${only[@]}"; do
+        contains "${one%%/*}" "${SUITES[@]}" || die "Unknown suite: \"$one\". Expected: ${SUITES[*]}"
+        [[ $one == */* ]] && { contains "${one%%/*}" unit api security browser || die "\"${one%%/*}\" is a single file: it has no parts."; }
+        if [[ ${one%%/*} == browser ]]; then browser=1; else php=1; fi
+    done
+    (( browser_alone && php )) && die "--browser only goes with --only browser."
+fi
+wanted() {
+    (( ${#only[@]} )) || return 0
+    local one; for one in "${only[@]}"; do [[ ${one%%/*} == "$1" ]] && return 0; done; return 1
+}
+# The parts asked for, separated by commas; nothing when the whole suite is.
+parts_of() {
+    local one list=
+    for one in ${only[@]+"${only[@]}"}; do
+        [[ $one == "$1" ]] && return 0
+        [[ $one == "$1"/* ]] && list+="${one#*/},"
+    done
+    printf '%s' "$list"
+}
 (( php || browser )) || die "--browser and --no-browser leave nothing to run."
 (( php || ! matrix )) || die "--browser and --matrix do not go together."
 contains "$database" "${DATABASES[@]}" || die "Unknown database: \"$database\". Expected: ${DATABASES[*]}"
@@ -177,6 +204,13 @@ reset_db() {
     fi >/dev/null 2>&1 || die "Could not empty the database."
 }
 
+# The image of an instance, built once: podman finds the rest in its cache.
+build_app() {
+    podman build --quiet -f "$CTX/Containerfile.$2" \
+        --build-arg "PHP_TAG=$(php_tag "$1" "$2")" -t "stashbin-tests:$1-$2" "$CTX" >/dev/null 2>&1 \
+        || die "Could not build image stashbin-tests:$1-$2."
+}
+
 # Starts a fresh instance and waits until it really answers.
 # The arguments after the version and the server are passed through to
 # "podman run" as-is (the "noauth" suite uses that to set STASHBIN_AUTH=0).
@@ -184,9 +218,7 @@ start_app() {
     local v=$1 s=$2 image="stashbin-tests:${1}-${2}"
     shift 2
 
-    podman build --quiet -f "$CTX/Containerfile.$s" \
-        --build-arg "PHP_TAG=$(php_tag "$v" "$s")" -t "$image" "$CTX" >/dev/null 2>&1 \
-        || die "Could not build image $image."
+    build_app "$v" "$s"
 
     podman rm -f "$APP" >/dev/null 2>&1
     podman volume rm -f "$VOL" >/dev/null 2>&1
@@ -233,52 +265,53 @@ run_php_suite() {
         "$APP" php "/var/www/stashbin/tests/$suite"
 }
 
+# One suite, and what came of it.
+play() {
+    local name=$1 suite=$2
+    shift 2
+    if run_php_suite "$suite.test.php" -e "STASHBIN_ONLY=$(parts_of "$suite")" "$@"; then
+        record "$name" OK
+    else
+        record "$name" FAILED
+    fi
+}
+
 # The three ordinary suites, then "noauth" on a fresh instance started without
 # authentication: the setting is read when the server starts, so a second
 # container is needed rather than a hot switch.
 run_php_suites() {
-    local v=$1 s=$2 prefix=${3:-}
-    start_app "$v" "$s"
-    for suite in unit.test.php api.test.php security.test.php; do
-        if run_php_suite "$suite"; then
-            record "$prefix${suite%.test.php}" OK
-        else
-            record "$prefix${suite%.test.php}" FAILED
-        fi
-    done
-
-    start_app "$v" "$s" -e STASHBIN_AUTH=0
-    if run_php_suite noauth.test.php -e STASHBIN_AUTH=0; then
-        record "${prefix}noauth" OK
-    else
-        record "${prefix}noauth" FAILED
+    local v=$1 s=$2 prefix=${3:-} suite kind
+    if wanted unit || wanted api || wanted security; then
+        start_app "$v" "$s"
+        for suite in unit api security; do
+            wanted "$suite" && play "$prefix$suite" "$suite"
+        done
     fi
-
-    for kind in "${DIRECTORIES[@]}"; do
-        start_directory "$kind"
-        start_app "$v" "$s" "${directory_env[@]}"
-        if run_php_suite directory.test.php; then
-            record "${prefix}directory-$kind" OK
-        else
-            record "${prefix}directory-$kind" FAILED
-        fi
-    done
-    podman rm -f "$DIRECTORY" >/dev/null 2>&1
-
-    start_provider "$v" "$s"
-    start_app "$v" "$s" "${provider_env[@]}"
-    if run_php_suite sso.test.php; then
-        record "${prefix}sso" OK
-    else
-        record "${prefix}sso" FAILED
+    if wanted noauth; then
+        start_app "$v" "$s" -e STASHBIN_AUTH=0
+        play "${prefix}noauth" noauth -e STASHBIN_AUTH=0
     fi
-    podman rm -f "$PROVIDER" >/dev/null 2>&1
+    if wanted directory; then
+        for kind in "${DIRECTORIES[@]}"; do
+            start_directory "$kind"
+            start_app "$v" "$s" "${directory_env[@]}"
+            play "${prefix}directory-$kind" directory
+        done
+        podman rm -f "$DIRECTORY" >/dev/null 2>&1
+    fi
+    if wanted sso; then
+        start_provider "$v" "$s"
+        start_app "$v" "$s" "${provider_env[@]}"
+        play "${prefix}sso" sso
+        podman rm -f "$PROVIDER" >/dev/null 2>&1
+    fi
 }
 
 # Starts Keycloak over HTTPS, with a certificate authority of its own, and waits
 # until it answers. Fills provider_env with what an instance needs to use it.
 start_provider() {
     local image="stashbin-tests:${1}-${2}" i
+    build_app "$1" "$2"
     podman rm -f "$DIRECTORY" "$PROVIDER" "$APP" >/dev/null 2>&1
     podman volume rm -f "$TLS" >/dev/null 2>&1
     podman network exists "$NET" >/dev/null 2>&1 || podman network create "$NET" >/dev/null
@@ -362,6 +395,7 @@ run_browser_suite() {
         -e "STASHBIN_USER=$USER_NAME" \
         -e "STASHBIN_PASS=$USER_PASS" \
         -e "STASHBIN_BROWSER=$engine" \
+        -e "STASHBIN_ONLY=$(parts_of browser)" \
         -e "STASHBIN_RULED_URL=http://127.0.0.1:8098" \
         "$BROWSER_IMAGE" \
         sh -c 'cp -r /app/tests/browser.test.mjs /app/tests/browser /opt/harness/ && node /opt/harness/browser.test.mjs'
@@ -375,6 +409,10 @@ record() {
     RESULTS+=("$1|$2")
     [[ $2 == OK ]] || failed=1
 }
+
+# Set once the options have been read: an unknown one, or --help, would otherwise
+# take down the instance another run is using.
+trap teardown EXIT
 
 info "${BOLD}StashBin test set${OFF}"
 
