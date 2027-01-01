@@ -124,7 +124,10 @@ function sign_in(string $username, string $password): array|int|null
         try {
             $user = directory_sign_in($username, $password, local_hash($username) !== null);
         } catch (DirectoryUnavailable $e) {
-            release_login_attempt($attempt);
+            // The address is not to blame: a whole office tries again. The name still
+            // counts, ours or not: the password of our own accounts was looked at, and
+            // would otherwise be open to guessing for as long as this lasts.
+            release_login_attempt([$attempt[0]]);
             throw $e;
         }
     }

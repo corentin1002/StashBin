@@ -28,7 +28,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user['source'] === 'local') {
     // session left open must not be enough to take the account over, nor a
     // place to guess at leisure.
     if ($outcome === null) {
-        $account = sign_in($user['username'], field($_POST, 'current'));
+        try {
+            $account = sign_in($user['username'], field($_POST, 'current'));
+        } catch (DirectoryUnavailable) {
+            // Only asked because this password is not the one of the account.
+            $account = null;
+        }
         if (is_int($account)) {
             http_response_code(429);
             $outcome = 'throttled';

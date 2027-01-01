@@ -358,7 +358,27 @@ test('our own accounts still sign in, the others are told why', function () use 
         assert_eq([503, false], [$answer->status, $is_in($browser)], 'not signed in');
         assert_contains('L’annuaire de l’entreprise ne répond pas', $answer->body, 'and told so');
         assert_eq(503, $sign_in($user, 'wrong', at: $base)[0]->status, 'a wrong password for ours says the same');
-        assert_eq(0, (int) db()->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn(), 'nobody failed');
+    });
+});
+
+test('a breakdown is no time to guess the passwords of our own accounts', function () use ($user, $pass, $gone) {
+    with_instance($gone, static function (string $base) use ($user): void {
+        foreach ([$user, 'ghost'] as $name) {
+            db()->exec('DELETE FROM login_attempts');
+            $codes = array_map(static fn (): int => (new Http($base))->attemptLogin($name, 'no')->status, range(1, 11));
+            assert_eq([...array_fill(0, 10, 503), 429], $codes, "$name: as many as on any other day");
+        }
+        assert_eq(503, (new Http($base))->attemptLogin('somebody else', 'no')->status, 'without closing the address to others');
+    });
+    db()->exec('DELETE FROM login_attempts');
+});
+
+test('a wrong current password is called wrong while the directory is down', function () use ($sign_in, $user, $pass, $gone) {
+    with_instance($gone, static function (string $base) use ($sign_in, $user, $pass): void {
+        [, $browser] = $sign_in($user, $pass, at: $base);
+        $answer = $browser->submit('/account.php', ['current' => 'no', 'new' => 'long enough', 'again' => 'long enough']);
+        assert_eq(200, $answer->status, 'no crash');
+        assert_matches('/id="outcome"[^>]*>[^<]*mot de passe actuel/i', $answer->body, 'and said on the page');
     });
 });
 

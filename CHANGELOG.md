@@ -65,6 +65,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The page of an invitation says at once that the link is no longer good, rather than once a password is chosen, and names the account.
 - A name is recognised whatever its capitals, and two names can no longer differ by them alone, nor by a character that cannot be seen. A phone no longer adds a capital to the name typed.
 - `php bin/user.php` refuses words it does not understand: `add boss --admin` created an ordinary account without a word. `unlink` no longer replaces the password of a local account.
+- Mistyping your current password in **My account** while the directory is down no longer ends in an internal error.
 
 ### Security
 
@@ -77,6 +78,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A form on another site could replace the session of a visitor with an empty one, and sign them out.
 - The SQLite database is created closed to the other accounts of the machine, and what is erased from it is always overwritten. On shared hosting, **close your folder** as the [deployment guide](DEPLOYMENT.md#shared-hosting) now says.
 - **The sign-in page no longer tells which names exist in the company directory.** The fifth wrong password was answered differently for somebody who exists, and so was an enormous one.
+- While the company directory was down, wrong passwords for the accounts created on the instance were not counted: they could be guessed without limit.
 
 ## [1.5.0] - 2027-01-01
 
