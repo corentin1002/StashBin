@@ -57,7 +57,8 @@ $pages = max(1, (int) ceil($total / $perPage));
 $page = min($pages, max(1, (int) field($_GET, 'page')));
 
 $secrets = list_owned($owner, $page, $perPage);
-[$readCounts, $accessesOf] = accesses_of(array_column($secrets, 'id'));
+$whole = field($_GET, 'log');
+[$readCounts, $accessCounts, $accessesOf] = accesses_of(array_column($secrets, 'id'), $whole);
 $most = config()['access_log_max'];
 
 $csrf = csrf_token();
@@ -100,7 +101,8 @@ $here = $pageLink($page);
     $reads = (int) ($readCounts[$secret['id']] ?? 0);
     $accesses = $accessesOf[$secret['id']] ?? [];
     // Nothing is recorded past that.
-    $full = $most > 0 && count($accesses) >= $most;
+    $recorded = (int) ($accessCounts[$secret['id']] ?? 0);
+    $full = $most > 0 && $recorded >= $most;
     if ($secret['gone'] !== null) {
         $state = t('secrets.state_' . ($secret['gone_cause'] ?? 'deleted'));
     } elseif ($most === 0) {
@@ -114,8 +116,8 @@ $here = $pageLink($page);
     }
     $gone = $secret['gone'] !== null;
   ?>
-  <article class="secret<?= $gone ? ' gone' : '' ?>" aria-label="<?= e($secret['id']) ?>">
-    <details class="row" name="entry">
+  <article class="secret<?= $gone ? ' gone' : '' ?>" id="s-<?= e($secret['id']) ?>" aria-label="<?= e($secret['id']) ?>">
+    <details class="row" name="entry"<?= $whole === $secret['id'] ? ' open' : '' ?>>
       <summary>
         <!-- The identifier is all there is to name an entry by: nothing
              describes the content, not even a label the server could read. It
@@ -173,16 +175,20 @@ $here = $pageLink($page);
                 <td class="stamp"><?= time_tag((int) $access['at']) ?></td>
                 <td><?= e(t('secrets.outcome_' . $access['outcome'])) ?></td>
                 <td class="stamp"><?= e($access['ip'] ?? t('secrets.unknown')) ?></td>
-                <td class="agent"><?= e($access['agent'] ?? t('secrets.unknown')) ?></td>
+                <?php $browser = browser_name($access['agent']); ?>
+                <td class="agent"><?php if ($browser === null): ?><?= e($access['agent'] ?? t('secrets.unknown')) ?><?php else: ?><details><summary><?= e($browser) ?></summary><?= e($access['agent']) ?></details><?php endif; ?></td>
               </tr>
               <?php endforeach; ?>
             </tbody>
           </table>
         </div>
+        <?php if (count($accesses) < min($recorded, $most)): ?>
+        <p><a href="<?= e('secrets.php?' . http_build_query(['page' => $page, 'log' => $secret['id']]) . lang_param('&')) ?>#s-<?= e($secret['id']) ?>"><?= e(t('secrets.access_all', ['count' => $recorded])) ?></a></p>
+        <?php endif; ?>
         <?php if ($full): ?>
         <p class="muted"><?= e(t('secrets.access_full', ['max' => $most])) ?></p>
         <?php endif; ?>
-        <?php if (in_array('served', array_column($accesses, 'outcome'), true)): ?>
+        <?php if ($reads > 0): ?>
         <p class="muted"><?= e(t('secrets.access_note')) ?></p>
         <?php endif; ?>
         <?php endif; ?>

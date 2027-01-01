@@ -237,6 +237,7 @@ thead tr:last-child > * { border-bottom: 1px solid var(--border); }
 th { font-weight: 400; color: var(--muted); }
 td.stamp { font-variant-numeric: tabular-nums; }
 td.agent { min-width: 16rem; white-space: normal; color: var(--muted); }
+td.agent summary { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
 
 /* On a phone, one access is two lines: when and what, then who. Scrolling
    sideways for the address hid the very thing the log is opened for. */

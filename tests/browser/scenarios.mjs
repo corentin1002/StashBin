@@ -154,7 +154,7 @@ await scenario('a colleague at the next desk scans the code and mistypes the pas
   await follow(bruno, 'Mes secrets');
   const line = entry(bruno, scanned);
   await line.getByText('Détruit après ouverture').waitFor();
-  await line.locator('summary').click();
+  await line.locator('.row > summary').click();
   await line.getByText('Lien rejoué, secret déjà disparu').waitFor();
 });
 
@@ -163,7 +163,7 @@ await scenario('sent to the wrong person: it is taken back before being read, an
   const mistake = await send(denis, 'salaire de Denis');
   await follow(denis, 'Mes secrets');
   await entry(denis, mistake).getByText('Jamais ouvert').waitFor();
-  await entry(denis, mistake).locator('summary').click();
+  await entry(denis, mistake).locator('.row > summary').click();
   await entry(denis, mistake).getByRole('button', { name: 'Supprimer' }).click();
   await see(denis, 'Secret supprimé');
 

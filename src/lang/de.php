@@ -143,6 +143,7 @@ return [
     'secrets.outcome_gone'     => 'Link erneut geöffnet, Geheimnis bereits entfernt',
     'secrets.access_note'      => '„Ausgeliefert“: Das Geheimnis wurde verschickt, weiterhin verschlüsselt. Die Website kann nicht wissen, ob die Person es lesen konnte, etwa mangels richtigen Passworts, und auch nicht, ob es eine Person war: Virenscanner und Mailprogramme öffnen Links manchmal zur Prüfung.',
     'secrets.access_full'      => 'Das Protokoll behält die ersten {max} Zugriffe: Spätere fehlen.',
+    'secrets.access_all'       => 'Alle {count} Zugriffe anzeigen',
     'secrets.unknown'          => '—',
 
     // --- Navigation ----------------------------------------------------------

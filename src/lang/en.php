@@ -144,6 +144,7 @@ return [
     'secrets.outcome_gone'    => 'Link replayed, secret already gone',
     'secrets.access_note'     => '“Served”: the secret left, still encrypted. The site cannot know whether the person could read it, for want of the right password for instance, nor whether it was a person: an antivirus or a mail program sometimes opens links to check them.',
     'secrets.access_full'     => 'The log keeps the first {max} accesses: later ones are not there.',
+    'secrets.access_all'      => 'See all {count} accesses',
     'secrets.unknown'         => '—',
 
     // --- Navigation ----------------------------------------------------------

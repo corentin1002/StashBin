@@ -151,6 +151,7 @@ return [
     'secrets.outcome_gone'    => 'Lien rejoué, secret déjà disparu',
     'secrets.access_note'     => '« Remis » : le secret est parti, toujours chiffré. Le site ne peut pas savoir si la personne a pu le lire, faute du bon mot de passe par exemple, ni si c’était une personne : un antivirus ou une messagerie ouvre parfois les liens pour les vérifier.',
     'secrets.access_full'     => 'Le journal garde les {max} premiers accès : les suivants n’y sont pas.',
+    'secrets.access_all'      => 'Voir les {count} accès',
     'secrets.unknown'         => '—',
 
     // --- Navigation ----------------------------------------------------------

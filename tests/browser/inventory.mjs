@@ -64,9 +64,9 @@ await test('unfolding an entry folds the previous one back', async () => {
   await page.goto(`${BASE}/secrets.php`);
   const [first, second] = [0, 1].map((n) => page.locator('article.secret').nth(n));
   assertTrue(!(await first.locator('button').isVisible()), 'deleting takes unfolding the entry first');
-  await first.locator('summary').click();
+  await first.locator('.row > summary').click();
   assertTrue(await first.locator('button').isVisible(), 'then it is offered');
-  await second.locator('summary').click();
+  await second.locator('.row > summary').click();
   assertTrue(!(await first.locator('button').isVisible()), 'one entry open at a time');
 });
 
@@ -105,7 +105,7 @@ await test('the access log names the browser that came for the secret', async ()
 
   await page.goto(`${BASE}/secrets.php`);
   const entry = page.locator('article.secret').filter({ hasText: idOf(share) }).first();
-  await entry.locator('summary').click();
+  await entry.locator('.row > summary').click();
   const log = await entry.locator('table').textContent();
   assertTrue(log.includes('Secret remis'), 'the access is listed');
   assertTrue(log.includes({ chromium: 'Chrome', firefox: 'Firefox', webkit: 'Safari' }[ENGINE]), `the browser is named (got: ${log})`);
@@ -117,7 +117,7 @@ await test('deleting from the list makes the link stop working', async () => {
 
   await page.goto(`${BASE}/secrets.php`);
   const target = page.locator('article.secret').filter({ hasText: id }).first();
-  await target.locator('summary').click();
+  await target.locator('.row > summary').click();
   await target.locator('button').click();
   await page.waitForSelector('#notice');
 
@@ -168,7 +168,7 @@ await test('a burned secret is reported as destroyed, and the replay is logged',
   await page.goto(`${BASE}/secrets.php`);
   const entry = page.locator('article.secret').filter({ hasText: idOf(share) }).first();
   assertTrue((await entry.locator('.badge.state').textContent()).includes('Détruit après ouverture'), 'reported as burned');
-  await entry.locator('summary').click();
+  await entry.locator('.row > summary').click();
   const log = await entry.locator('table').textContent();
   assertTrue(log.includes('Lien rejoué'), 'the replay is in the log');
 });
@@ -227,7 +227,7 @@ await test('an entry can be removed from the history once the secret is gone', a
 
   await page.goto(`${BASE}/secrets.php`);
   const target = page.locator('article.secret').filter({ hasText: id }).first();
-  await target.locator('summary').click();
+  await target.locator('.row > summary').click();
   await target.locator('button').click();
   await page.waitForSelector('#notice');
   assertEq(0, await page.locator('article.secret').filter({ hasText: id }).count(), 'entry gone from the list');

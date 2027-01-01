@@ -199,8 +199,13 @@ test('a log flooded before it was capped is cut on display, for that entry alone
     }
     db()->commit();
     $page = $librarian->get('/secrets.php?page=2')->body;
-    assert_eq($max, substr_count($page, '>Flood<'), 'no more rows than the cap');
+    assert_eq(10, substr_count($page, '>Flood<'), 'the latest ones at first');
     assert_contains('Agent-One', $page, 'the other entry keeps its own');
+    assert_eq(1, preg_match('/href="([^"#]+)#s-longlist0002">Voir les (\d+) accès/', $page, $m), 'the rest is one link away');
+    assert_eq((string) ($max + 23), $m[2], 'and counted');
+    $whole = $librarian->get('/' . html_entity_decode($m[1]))->body;
+    assert_eq($max, substr_count($whole, '>Flood<'), 'no more rows than the cap');
+    assert_eq(1, preg_match_all('/<details class="row" name="entry" open>/', $whole), 'that entry alone is open');
 });
 
 test('the links between pages lead there, in the language being read', function () use ($librarian) {
@@ -233,7 +238,7 @@ test('a live secret cannot be forgotten, only deleted', function () use ($http, 
 test('a secret whose time has passed is not listed as live', function () use ($http, $token) {
     $id = $http->createSecret([], $token)->json()['id'];
     db()->exec('UPDATE pastes SET expires = ' . (time() - 10) . ' WHERE id = ' . db()->quote($id));
-    preg_match('/<article class="([^"]+)" aria-label="' . $id . '">.*?<\/article>/s', $http->get('/secrets.php')->body, $m);
+    preg_match('/<article class="([^"]+)" id="[^"]+" aria-label="' . $id . '">.*?<\/article>/s', $http->get('/secrets.php')->body, $m);
     assert_eq('secret gone', $m[1] ?? null, 'at rest');
     assert_contains('Expiré', $m[0], 'and said to have expired');
 });

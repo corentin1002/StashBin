@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Somebody the company no longer vouches for keeps their API tokens, stopped.** They used to be deleted when a person left the group of the directory, and a mistake there cost every script its token. They work again if the person comes back. Disabling an account still deletes them.
 - When the company directory turns somebody away although their password is right (not in the group, password to be changed, account created here under the same name), the server's log says why, and the sign-in page where to look.
 - **Single sign-on with Google is off until `group` is set.** Without it, anybody with a Google account could open one here, and **Status** was green. If that is your case, give your domain **before updating**: see [Single sign-on](docs/ADMINISTRATION.md#single-sign-on).
+- In the access log, a browser is named in plain words ("Chrome, Windows"), what it declares in full being one click away, and a long log shows its ten latest accesses first.
 
 ### Added
 
