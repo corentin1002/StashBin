@@ -361,6 +361,11 @@ smoke() {
     # No "grep -q" behind curl: it stops reading at the first match, curl then
     # fails to write the rest, and pipefail reports a page that was right.
 
+    # Root would own the files it creates, and lock the site out.
+    if [[ $DB == sqlite ]] && podman exec "$2" php /var/www/stashbin/bin/user.php list >/dev/null 2>&1; then
+        fails+=("refusing to run as root")
+    fi
+
     # Nobody can sign in to an empty instance: it gives the command instead.
     curl -s "$b/login.php" | grep 'bin/user.php add' >/dev/null || fails+=("telling how to create the first account")
 
@@ -393,7 +398,7 @@ smoke() {
     # follow the caller's Accept-Language. Matching "introuvable" here is
     # exactly what broke when the interface became multilingual.
     if [[ -n $id ]]; then
-        curl -s "$b/api.php?id=$id" | grep 'Q0lQSEVS' >/dev/null || fails+=("reading the secret back")
+        curl -s "$b/api.php?id=$id" | grep 'CCCCCCCC' >/dev/null || fails+=("reading the secret back")
         curl -s "$b/api.php?id=$id" | grep '"code":"not_found"' >/dev/null || fails+=("burn after reading")
     fi
 

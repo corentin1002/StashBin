@@ -42,3 +42,21 @@ function space_by_account(): array
         'username' => $row['username'], 'secrets' => (int) $row['secrets'], 'bytes' => (int) $row['bytes'],
     ], $rows);
 }
+
+// Files created by root lock the site out of its own SQLite database, and nothing
+// shows until somebody creates a secret.
+function refuse_root(): void
+{
+    $settings = db_settings(config()['db']);
+    if (!function_exists('posix_geteuid') || posix_geteuid() !== 0 || $settings['driver'] !== 'sqlite') {
+        return;
+    }
+    $owner = (int) @fileowner(dirname((string) $settings['path']));
+    if ($owner === 0) {
+        return;
+    }
+    $name = posix_getpwuid($owner)['name'] ?? "#$owner";
+    fwrite(STDERR, "As root, this would lock the site out of its database, which belongs to $name. Run instead:\n"
+        . "  runuser -u $name -- php " . implode(' ', array_map('escapeshellarg', $_SERVER['argv'])) . "\n");
+    exit(1);
+}

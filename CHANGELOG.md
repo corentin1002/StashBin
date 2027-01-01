@@ -57,6 +57,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A server clock set wrong no longer destroys secrets that are still good.** When it jumps by more than three days, nothing is erased for a day, and **Status** says so. It also notices a cron job that stopped behind a date to come.
 - In the list, an expired secret is dated by its expiry and no longer by the day it was erased, "opened 100 times" says "at least" when the log is full, and the page says that a robot may have opened the link.
 - A time that the server finds already past is explained in plain words, and the messages about a link cut short no longer speak of tokens.
+- The commands in `bin/` refuse to run as `root` with SQLite, which locked the site out of its database, and give the line to type instead. The cron line no longer sends an email every fifteen minutes.
 - Disabling an account was said to lose nothing, when it deletes its API tokens. It asks first when there are some.
 - Taking an administrator's rights away cancels the links they issued: the page now says for whom.
 - The page of an invitation says at once that the link is no longer good, rather than once a password is chosen, and names the account.

@@ -26,6 +26,7 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 require dirname(__DIR__) . '/src/bootstrap.php';
+refuse_root();
 
 function prompt_password(string $label): string
 {

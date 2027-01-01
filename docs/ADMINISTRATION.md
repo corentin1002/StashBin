@@ -37,7 +37,7 @@ In a container, the same subcommands go through the test-bench script, which run
 ./containers/stashbin.sh user list
 ```
 
-> Identity matters: an account created as `root` leaves the database unwritable by the web server, and the failure only shows up when creating a secret — not when signing in.
+> Identity matters: an account created as `root` would leave the database unwritable by the web server, and the failure would only show up when creating a secret — not when signing in. With SQLite, these commands refuse to run as `root` and give the line to type instead.
 
 ## Purging
 
@@ -48,6 +48,7 @@ Nobody can read a secret past its expiry, but its ciphertext is only wiped when 
 ```
 
 The administration page gives the exact line for your server, to paste into `crontab -e`, and reports a job that has stopped running.
+
 **When the server's clock jumps by more than three days**, nothing that expired is erased for a day: a clock set wrong for an hour destroyed secrets that were still good. They stay unreadable in the meantime. **Status** says so, and **Purge now** confirms that the time is right. A site nobody visited for three days, without a cron job, sees the same message.
 
 **When the disk of a SQLite database runs low**, creating a secret is refused (`507`) while there is still room for three of the largest ones: signing in, reading and deleting all write, and would otherwise stop together. **Status** shows what is left, and `php bin/user.php space` which accounts take the most. Deleting secrets lets the file use its own space again; it does not shrink.
