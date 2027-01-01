@@ -21,8 +21,7 @@ theme_headers();
     <p class="warn" id="burn-warning"><?= t_html('view.burn_warning', [
         '{emphasis}' => '<strong>' . e(t('view.burn_emphasis')) . '</strong>',
     ]) ?></p>
-    <p class="hidden" id="password-ahead"><?= e(t('view.password_ahead')) ?></p>
-    <div class="actions">
+    <div class="actions" id="reveal">
       <button type="button" id="reveal-btn" class="wide"><?= e(t('view.reveal')) ?></button>
     </div>
   </section>
@@ -35,7 +34,7 @@ theme_headers();
       </label>
       <p class="error hidden" id="decrypt-error" role="alert"></p>
       <div class="actions">
-        <button type="submit" class="wide"><?= e(t('view.decrypt')) ?></button>
+        <button type="submit" class="wide"><?= e(t('view.reveal')) ?></button>
       </div>
     </form>
   </section>

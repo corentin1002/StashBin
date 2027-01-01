@@ -138,12 +138,11 @@ await scenario('a colleague at the next desk scans the code and mistypes the pas
   const neighbour = await somebody(phone);
   await neighbour.goto(scanned);
   await see(neighbour, 'détruit dès sa lecture');
-  await press(neighbour, 'Afficher le secret');
   await neighbour.getByLabel('Mot de passe').fill('dit a voix haute');
-  await press(neighbour, 'Déchiffrer');
+  await press(neighbour, 'Afficher le secret');
   await see(neighbour, 'Mot de passe incorrect.');
   await neighbour.getByLabel('Mot de passe').fill('dit à voix haute');
-  await press(neighbour, 'Déchiffrer');
+  await press(neighbour, 'Afficher le secret');
   await see(neighbour, 'code du coffre : 7319');
 
   const photographer = await somebody(phone);
@@ -292,14 +291,14 @@ await scenario('a password made up for a customer: it goes by another way than t
   const intruder = await somebody();
   await intruder.goto(link);
   await intruder.getByLabel('Mot de passe').fill('123456');
-  await press(intruder, 'Déchiffrer');
+  await press(intruder, 'Afficher le secret');
   await see(intruder, 'Mot de passe incorrect.');
   assertTrue(!(await intruder.content()).includes('saule-19'), 'the link alone opens nothing');
 
   const customer = await somebody(phone);
   await customer.goto(link);
   await customer.getByLabel('Mot de passe').fill(received);
-  await press(customer, 'Déchiffrer');
+  await press(customer, 'Afficher le secret');
   await see(customer, 'accès au serveur : saule-19');
 });
 
@@ -318,9 +317,8 @@ await scenario('a script sends secrets for Lina: the customer reads one, she fin
 
   const customer = await somebody(phone);
   await customer.goto(link);
-  await press(customer, 'Afficher le secret');
   await customer.getByLabel('Mot de passe').fill(sent.stderr.trim().split(': ').pop());
-  await press(customer, 'Déchiffrer');
+  await press(customer, 'Afficher le secret');
   await see(customer, 'sauvegarde : pin-parasol');
 
   await follow(lina, 'Mes secrets');

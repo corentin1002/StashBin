@@ -129,7 +129,6 @@ for (const [name, command] of Object.entries(clients)) {
 
     const reader = await own.newPage();
     await reader.goto(links.link);
-    await reader.click('#reveal-btn');
     await reader.fill('#paste-password', 'clé partagée');
     await reader.click('#password-form button[type="submit"]');
     await reader.waitForSelector('#content:not(.hidden)');

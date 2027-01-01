@@ -190,7 +190,6 @@ await test('a file needs no text, takes a password, and can be read only once', 
   });
   const p = await context.newPage();
   await p.goto(share);
-  await p.click('#reveal-btn');
   await p.waitForSelector('#password-prompt:not(.hidden)');
   await p.fill('#paste-password', 'wrong');
   await p.click('#password-form button[type="submit"]');

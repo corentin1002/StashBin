@@ -438,31 +438,61 @@ await test('leaving with a text not yet sent asks first, and only then', async (
   await p.close();
 });
 
-await test('a single-use secret says a password will be needed, and survives a lost connection', async () => {
+await test('a single-use secret asks for its password before it is destroyed, and survives a lost connection', async () => {
   const { share } = await createSecret(page, { text: 'deux clés', password: 'sésame', burn: true });
-  const p = await context.newPage();
-  await p.goto(share);
-  await p.waitForSelector('#burn-confirm:not(.hidden)');
-  assertTrue(await p.isVisible('#password-ahead'), 'before anything is destroyed');
+  const open = async () => {
+    const p = await context.newPage();
+    await p.goto(share);
+    await p.waitForSelector('#password-prompt:not(.hidden)');
+    return p;
+  };
+  const without = await open();
+  assertTrue(await without.isVisible('#burn-warning'), 'with what will happen');
+  assertTrue(await without.isHidden('#reveal-btn'), 'and no button to do it without the password');
+  await without.click('#password-form button[type="submit"]');
+  await without.close();
+
+  const p = await open();
+  await p.fill('#paste-password', 'sesame');
   await context.setOffline(true);
-  await p.click('#reveal-btn');
+  await p.keyboard.press('Enter');
   await statusSays(p, 'Vérifiez votre connexion');
+  assertTrue(await p.isVisible('#burn-warning') && await p.inputValue('#paste-password') === 'sesame', 'nothing to start over');
   await context.setOffline(false);
-  await p.click('#reveal-btn');
-  await p.waitForSelector('#password-prompt:not(.hidden)');
-  assertEq('paste-password', await p.evaluate(() => document.activeElement.id), 'ready to type');
+  await p.click('#password-form button[type="submit"]');
+  await p.waitForSelector('#decrypt-error:not(.hidden)');
+  assertTrue(await p.isHidden('#burn-warning'), 'it has now happened');
   await p.keyboard.type('sésame');
+  assertEq('sésame', await p.inputValue('#paste-password'), 'the keyboard is back in the field, over the wrong one');
   await p.keyboard.press('Enter');
   await p.waitForSelector('#content:not(.hidden)', { timeout: 20000 });
   assertEq('deux clés', await p.textContent('#secret-text'), 'read');
   await p.close();
 
-  const plain = await createSecret(page, { text: 'sans', burn: true });
+  const plain = await createSecret(page, { text: 'sans', password: 'x' });
   const q = await context.newPage();
   await q.goto(plain.share);
-  await q.waitForSelector('#burn-confirm:not(.hidden)');
-  assertTrue(!(await q.isVisible('#password-ahead')), 'nothing said when there is none');
+  await q.waitForSelector('#password-prompt:not(.hidden)');
+  assertEq('paste-password', await q.evaluate(() => document.activeElement.id), 'ready to type when there is nothing to read first');
   await q.close();
+});
+
+await test('leaving while a single-use secret is on its way asks first', async () => {
+  const { share } = await createSecret(page, { text: 'en chemin', burn: true });
+  const p = await context.newPage();
+  await p.goto(share);
+  await p.route('**/api.php?*v=3', async (route) => {
+    const res = await route.fetch();
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.fulfill({ response: res });
+  });
+  let asked = 0;
+  p.on('dialog', (d) => { asked += 1; d.dismiss(); });
+  await p.click('#reveal-btn');
+  await p.evaluate(() => setTimeout(() => location.reload(), 0));
+  await p.waitForSelector('#content:not(.hidden)');
+  assertEq('1 en chemin', `${asked} ${await p.textContent('#secret-text')}`, 'and it arrives');
+  await p.close({ runBeforeUnload: false });
 });
 
 await test('what appears is announced to a screen reader, and fields are named without their buttons', async () => {
@@ -546,7 +576,8 @@ await test('a single-use secret with a password warns that this is the only chan
   const { share } = await createSecret(page, { text: 'both at once', password: 'phrase', burn: true });
   const p = await context.newPage();
   await p.goto(share);
-  await p.click('#reveal-btn');
+  await p.fill('#paste-password', 'wrong');
+  await p.click('#password-form button[type="submit"]');
   await statusSays(p, 'Ne fermez pas cette page');
   assertTrue(await p.isVisible('#status'), 'shown beside the password field');
   await p.fill('#paste-password', 'phrase');

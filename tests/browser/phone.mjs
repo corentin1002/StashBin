@@ -267,7 +267,6 @@ await test('the complete journey goes through with taps alone', async () => {
   const q = await phone.newPage();
   await q.goto(share);
   await q.waitForSelector('#burn-confirm:not(.hidden)', { timeout: 20000 });
-  await q.tap('#reveal-btn');
   await q.waitForSelector('#password-prompt:not(.hidden)', { timeout: 20000 });
   await q.fill('#paste-password', 'phone');
   await q.tap('#password-form button[type="submit"]');

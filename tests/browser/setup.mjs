@@ -105,7 +105,7 @@ export async function readSecret(context, link, { password = null, confirmBurn =
   await page.goto(link);
   if (confirmBurn) {
     await page.waitForSelector('#burn-confirm:not(.hidden)', { timeout: 20000 });
-    await page.click('#reveal-btn');
+    if (password === null) await page.click('#reveal-btn');
   }
   if (password !== null) {
     await page.waitForSelector('#password-prompt:not(.hidden)', { timeout: 20000 });

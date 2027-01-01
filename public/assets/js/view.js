@@ -38,66 +38,85 @@ function showFiles(files) {
   show('file-content');
 }
 
-async function fetchAndDecrypt() {
-  setText('status', t('decrypting'));
-  document.getElementById('status').className = '';
-  const data = await request('api.php?id=' + encodeURIComponent(id) + '&v=3');
-  const payload = data.payload;
+// What the API answered. Asked for once, and opened with as many passwords as it
+// takes: for a single-use secret, this page is then the only place where it is.
+let data = null;
+const askFirst = (ev) => ev.preventDefault();
 
-  const tryDecrypt = async (password) => {
-    const { text, files } = await openPayload(payload, password);
-    hide('status');
-    hide('password-prompt');
-    setText('secret-text', text);
-    // A program may have encrypted nothing at all: an empty frame says so.
-    if (text === '' && files.length > 0) hide('text-content');
-    if (files.length > 0) showFiles(files);
-    if (data.burn) show('burned-notice');
-    if (data.left > 0) {
-      setText('left-notice', data.left === 1 ? t('left_one') : t('left_many', { count: data.left }));
-      show('left-notice');
-    }
-    show('content');
-    // The button that was pressed to get here is gone: see create.js.
-    document.getElementById('content').focus();
-  };
+async function fetchSecret(burns) {
+  sayStatus(t('decrypting'));
+  offerLanguages(false);
+  // Before asking: from here on, leaving can lose what nobody has read.
+  if (burns) window.addEventListener('beforeunload', askFirst);
+  try {
+    data = await request('api.php?id=' + encodeURIComponent(id) + '&v=3');
+  } catch (err) {
+    window.removeEventListener('beforeunload', askFirst);
+    throw err;
+  }
+  hide('burn-confirm');
+  if (data.burn) window.addEventListener('beforeunload', askFirst);
+}
 
-  // This page is now the only place where the secret exists.
-  if (data.burn) window.addEventListener('beforeunload', (ev) => ev.preventDefault());
+async function reveal(password) {
+  const { text, files } = await openPayload(data.payload, password);
+  hide('status');
+  hide('password-prompt');
+  setText('secret-text', text);
+  // A program may have encrypted nothing at all: an empty frame says so.
+  if (text === '' && files.length > 0) hide('text-content');
+  if (files.length > 0) showFiles(files);
+  if (data.burn) show('burned-notice');
+  if (data.left > 0) {
+    setText('left-notice', data.left === 1 ? t('left_one') : t('left_many', { count: data.left }));
+    show('left-notice');
+  }
+  show('content');
+  // The button that was pressed to get here is gone: see create.js.
+  document.getElementById('content').focus();
+}
 
-  if (payload.pwd) {
-    hide('status');
-    show('password-prompt');
-    document.getElementById('paste-password').focus();
-    document.getElementById('password-form').addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      hide('decrypt-error');
-      const btn = ev.target.querySelector('button[type="submit"]');
-      btn.disabled = true;
-      try {
-        await tryDecrypt(document.getElementById('paste-password').value);
-      } catch (err) {
-        // Another password would open the same thing.
-        if (err.code === 'damaged') {
-          showError(err);
-          return;
-        }
+// The password comes first: asking for the secret is what destroys it, and
+// whoever does not have the password at hand must not lose it.
+function askPassword(burns) {
+  const field = document.getElementById('paste-password');
+  show('password-prompt');
+  document.getElementById('password-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    hide('decrypt-error');
+    const btn = ev.target.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    try {
+      if (data === null) await fetchSecret(burns);
+      await reveal(field.value);
+    } catch (err) {
+      // Nothing has come: the form stays, and sends again.
+      if (err.code === 'network') fail(said(err));
+      // Another password would open the same thing.
+      else if (data === null || err.code === 'damaged') showError(err);
+      else {
         setText('decrypt-error', t('bad_password'));
         show('decrypt-error');
-      } finally {
-        btn.disabled = false;
+        if (data.burn) sayStatus(t('burn_already_fetched'));
+        else hide('status');
       }
-    });
-    if (data.burn) {
-      setText('status', t('burn_already_fetched'));
-      show('status');
+    } finally {
+      btn.disabled = false;
+      // The button that was pressed lost the keyboard when it was turned off.
+      if (!field.closest('.hidden')) {
+        field.focus();
+        field.select();
+      }
     }
-  } else {
-    try {
-      await tryDecrypt('');
-    } catch (err) {
-      throw Object.assign(new Error(), { code: err.code === 'damaged' ? 'damaged' : 'wrong_key' });
-    }
+  });
+}
+
+async function fetchAndReveal(burns) {
+  await fetchSecret(burns);
+  try {
+    await reveal('');
+  } catch (err) {
+    throw Object.assign(new Error(), { code: err.code === 'damaged' ? 'damaged' : 'wrong_key' });
   }
 }
 
@@ -122,20 +141,27 @@ async function fetchAndDecrypt() {
   try {
     const meta = await request('api.php?id=' + encodeURIComponent(id) + '&meta=1');
 
-    if (meta.burn || meta.left > 1) {
+    const counted = meta.burn || meta.left > 1;
+    if (counted) {
       // Every reading counts, and one opened by mistake is one less.
       if (!meta.burn) {
         setText('limited-warning', t('limited', { count: meta.left }));
         show('limited-warning');
         hide('burn-warning');
       }
-      hide('status');
       show('burn-confirm');
-      if (meta.pwd) show('password-ahead');
+    }
+    if (meta.pwd) {
+      hide('status');
+      hide('reveal');
+      askPassword(meta.burn);
+      // Not over a warning, which has to be read first.
+      if (!counted) document.getElementById('paste-password').focus();
+    } else if (counted) {
+      hide('status');
       document.getElementById('reveal-btn').addEventListener('click', () => {
         hide('burn-confirm');
-        offerLanguages(false);
-        fetchAndDecrypt().catch((err) => {
+        fetchAndReveal(meta.burn).catch((err) => {
           showError(err);
           // The request may never have arrived: asking again costs nothing, and
           // says so if the secret is gone.
@@ -143,7 +169,7 @@ async function fetchAndDecrypt() {
         });
       });
     } else {
-      await fetchAndDecrypt();
+      await fetchAndReveal(false);
     }
   } catch (err) {
     showError(err);
@@ -153,13 +179,20 @@ async function fetchAndDecrypt() {
 // What is said in full; anything else is an "Error: ..." line.
 const SAID = { not_found: 'not_found', invalid_id: 'missing_key', wrong_key: 'wrong_key', damaged: 'damaged_content', network: 'network_error' };
 
+const said = (err) => (SAID[err.code] ? t(SAID[err.code]) : t('error', { error: err.message }));
+
 function showError(err) {
   hide('password-prompt');
-  fail(SAID[err.code] ? t(SAID[err.code]) : t('error', { error: err.message }));
+  hide('burn-confirm');
+  fail(said(err));
+}
+
+function sayStatus(message, error = false) {
+  setText('status', message);
+  document.getElementById('status').className = error ? 'error' : '';
+  show('status');
 }
 
 function fail(message) {
-  setText('status', message);
-  document.getElementById('status').className = 'error';
-  show('status');
+  sayStatus(message, true);
 }
