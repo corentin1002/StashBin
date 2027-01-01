@@ -52,7 +52,8 @@ function create_paste(string $payload, ?int $reads, bool $password, ?int $expire
 // The identifier and the deletion token of the secret sent with this key. Worked
 // out rather than recorded, so there is nothing more to store, and hashed rather
 // than taken as they come: whoever could choose an identifier could put another
-// secret behind a link already handed out.
+// secret behind a link already handed out. Only the holder of the key still can, once
+// the first secret has left the database; they had the deletion token anyway.
 //
 // @return array{string,string}
 function names_from_key(string $key, ?int $owner): array

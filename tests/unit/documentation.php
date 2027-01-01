@@ -149,3 +149,19 @@ test('the backup script of the guide refuses to back up a database that is not t
     }
     rmdir($dir);
 });
+
+test('the API reference lists every code the API answers with', function () {
+    $codes = [];
+    foreach ([...glob(ROOT . '/src/*.php'), ROOT . '/public/api.php'] as $file) {
+        preg_match_all("/(?:json_error|new Refusal)\\(\\d+, '([a-z_]+)'|'code' => '([a-z_]+)'/", (string) file_get_contents($file), $m);
+        array_push($codes, ...array_filter([...$m[1], ...$m[2]]));
+    }
+    $codes = array_unique($codes);
+    assert_true(count($codes) > 20 && in_array('internal_error', $codes, true), 'codes were actually found: ' . implode(' ', $codes));
+    foreach (['API.md', 'API.fr.md'] as $name) {
+        $table = implode("\n", preg_grep('/^\\| \\d{3} \\|/', file(ROOT . "/docs/$name")));
+        foreach ($codes as $code) {
+            assert_contains("`$code`", $table, "$name: $code");
+        }
+    }
+});

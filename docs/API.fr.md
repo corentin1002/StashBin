@@ -4,7 +4,7 @@
 
 Un script peut créer des secrets avec un token. Il ne peut rien faire d'autre : ni suppression, ni liste, ni administration.
 
-**L'API est fermée tant que l'administrateur ne l'ouvre pas**, par `'api' => true` dans `config.php`, ou `STASHBIN_API=1`. Fermée, elle répond `api_closed` à tout appel d'un programme, y compris avec un token déjà créé. Les tokens remarchent si on la rouvre, sauf s'ils ont été révoqués. Nos propres pages continuent de fonctionner.
+**L'API est fermée tant que l'administrateur ne l'ouvre pas**, par `'api' => true` dans `config.php`, ou `STASHBIN_API=1`. Fermée, elle répond `api_closed` à qui présente un token ou un compte, y compris un token déjà créé. Lire un secret par son lien reste possible, comme depuis un navigateur. Les tokens remarchent si on la rouvre, sauf s'ils ont été révoqués. Nos propres pages continuent de fonctionner.
 
 **Créez le token** depuis le menu du compte, dans **Tokens d'API** : un nom pour le reconnaître, et une date d'expiration si vous le souhaitez. Il s'affiche une seule fois, est stocké haché, et peut y être révoqué à tout moment. Donnez un token à chaque script. Il s'envoie en `Authorization: Bearer` ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)), et les secrets qu'il crée apparaissent dans votre liste. Changer de mot de passe ne révoque pas vos tokens ; un administrateur qui désactive le compte les supprime.
 
@@ -17,7 +17,7 @@ Le token dit qui vous êtes, il ne chiffre rien. **Le secret doit être chiffré
 | PHP | [`clients/stash.php`](../clients/stash.php) | votre machine |
 | Rien d'autre que `curl` | [l'API directement](#avec-curl-seul) | le serveur, si vous l'autorisez |
 
-L'identifiant et le mot de passe d'un compte fonctionnent aussi (`curl -u`, HTTP Basic), mais ils ouvrent tout ce que ce compte peut faire : préférez un token.
+L'identifiant et le mot de passe d'un compte fonctionnent aussi (`curl -u`, HTTP Basic ; `STASHBIN_USER` et `STASHBIN_PASS` pour les clients), mais ils ouvrent tout ce que ce compte peut faire : préférez un token.
 
 ## Avec un client fourni
 
@@ -136,6 +136,7 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 - `link_proof`, facultatif, protège le secret d'un lien abîmé, et de qui trouverait son identifiant sans la clé : le SHA-256 de `stashbin:link` suivi des 32 octets de `K`, en base64url. Le serveur en garde un haché, ne peut rien en déduire, et ne donne plus le secret qu'à une demande qui porte la même valeur dans un en-tête `X-Link-Proof`. Nos pages et les clients l'envoient. Il ne va pas avec `secret`, pour lequel le serveur le calcule lui-même.
 - Avec `"v": 3`, qu'écrivent nos propres pages et les clients, des fichiers peuvent accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "files": [{"name": "rapport.pdf", "size": 1234}]}` en JSON UTF-8, puis les octets des fichiers à la suite ; sans fichier, `files` est vide. `stashbin:3` est donné à AES-GCM comme donnée additionnelle. Les secrets créés auparavant peuvent avoir `"v": 2` : un fichier au plus, un en-tête `{"text": "…", "name": "rapport.pdf"}` sans `name` s'il n'y en a pas, et `stashbin:2`.
 - Un programme qui lit demande `api.php?id=ID&v=3`, avec l'en-tête `X-Link-Proof` ci-dessus, calculé d'après la clé du lien. Sans eux, un secret à ce format, ou créé avec une preuve, répond `409` et reste intact, pour qu'un programme incapable de le lire ne le consomme pas. Avec une autre clé, il répond `403` et reste intact aussi.
+- **Cette demande consomme une lecture.** La réponse est `{"payload": {…}, "burn": true}` : `burn` dit que c'était la dernière, et `left` combien il en reste quand elles sont comptées. Pour regarder d'abord sans lire, ajoutez `&meta=1` : la réponse dit s'il faut un mot de passe (`pwd`), si le lire le détruit (`burn`), et combien de lectures il reste (`left`).
 - Un programme qui lit peut redemander quand la réponse s'est perdue. Il tire 32 octets au hasard, et les envoie en base64url dans un en-tête `X-Reading`. Pendant dix minutes, la même demande avec le même en-tête obtient de nouveau le même secret, sans rien coûter de plus, et personne d'autre ne l'obtient ; une fois reçu, `POST api.php?id=ID&done=1` avec cet en-tête l'efface aussitôt. Sans l'en-tête, un secret à usage unique s'efface à l'envoi.
 - La réponse est un `201` avec `id` et `delete_token`. Le lien est `view.php?id=ID#K` : **`K` ne va jamais au serveur**.
 
@@ -144,6 +145,7 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 | Statut | `code` | Signification |
 |---|---|---|
 | 400 | `bad_request`, `bad_payload`, `incomplete_payload` | Un champ manque ou n'est pas du bon type |
+| 400 | `invalid_id` | En lecture seulement : ce ne peut pas être l'identifiant d'un secret |
 | 400 | `unknown_field` | Un champ que l'API ne connaît pas, nommé dans `error` |
 | 400 | `bad_reads` | `max_reads` n'est pas un entier de 1 à 100, ou contredit `burn` |
 | 400 | `unknown_expiration`, `bad_expiry` | `expire` n'est pas proposé, ou `expires_at` est passé, ou envoyé sans `"expire": "custom"` |
@@ -153,13 +155,16 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 | 403 | `encryption_disabled` | `secret` a été envoyé, et `server_encryption` est désactivé |
 | 403 | `against_rules` | Hors des [règles](ADMINISTRATION.fr.md#règles-des-nouveaux-secrets) de cette instance : il dure trop longtemps, ou peut être lu trop de fois ou sans limite. `error` dit ce qui est permis |
 | 403 | `wrong_link` | En lecture seulement : la clé de ce lien n'est pas celle du secret, qui n'a pas été touché |
+| 403 | `bad_csrf` | Sur une instance ouverte : aucun identifiant n'a été envoyé. N'importe lequel convient |
 | 403 | `https_required` | L'appel a été fait en HTTP simple |
 | 404 | `not_found` | En lecture seulement : ce secret n'a jamais existé, ou n'est plus là |
+| 405 | `method_not_allowed` | Ni un `GET`, ni un `POST` |
 | 409 | `key_reused` | Cette `idempotency_key` a déjà servi avec un autre contenu ou un autre nombre de lectures, ou pour un secret qui n'existe plus |
 | 409 | `outdated_page` | En lecture seulement : ce secret se demande avec le `v` de son format, ou un plus grand, et avec `X-Link-Proof` |
 | 413 | `too_large` | Au-delà de `max_size`, ou de 8 Kio avec `secret` |
 | 415 | `json_expected` | Il manque `Content-Type: application/json` |
-| 429 | `throttled` | Trop d'échecs de connexion, ou plusieurs appels à la fois avec un identifiant et un mot de passe. Les tokens n'ont pas cette limite |
+| 429 | `throttled` | Trop d'échecs de connexion, ou plusieurs appels à la fois avec un identifiant et un mot de passe. `Retry-After` dit combien de secondes attendre. Les tokens n'ont pas cette limite |
+| 500 | `internal_error` | Quelque chose a échoué sur le serveur, dont le journal dit quoi. On ne sait pas si le secret a été créé : renvoyez-le avec la même `idempotency_key` |
 | 503 | `directory_down` | L'annuaire de l'entreprise, ou le fournisseur de connexion unique, ne répond pas, et son dernier mot sur ce compte est trop ancien. Gardez le token, et réessayez plus tard |
 | 507 | `storage_full` | Le serveur n'a plus de place : rien n'a été créé, et un secret en cours de lecture n'a pas été touché |
 
