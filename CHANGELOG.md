@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The clients no longer send what is on the standard input along with `--file`**, unless `--stdin` asks for it: in a loop, it was the rest of the list, for the wrong person. They stop and say so, rather than leave a text out.
 - **"Never" is no longer among the lifetimes on offer.** Such a secret outlived even the account of its author. To offer it again, add `'never' => null` to `expirations` in `config.php`; until then, scripts that ask for it are answered `unknown_expiration`. Secrets already created are left as they are.
 - `php bin/user.php del` stops when some secrets of the account can still be read, and wants `--delete-secrets` or `--keep-secrets`.
+- `'max_size' => '14MB'` is understood, and so is a number in quotes. A value that makes no sense is replaced by the one delivered, and **Status** names it: it used to stop every creation, with nothing to say why.
 - Signing in lasts two hours without a visit and a day at most, unless "Stay signed in" is ticked. It used to depend on the server, some twenty minutes on most.
 - Updating signs everybody out once, where the site is on HTTPS: the session cookie has another name.
 

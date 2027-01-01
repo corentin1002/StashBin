@@ -8,7 +8,8 @@ $healthy = [
     'now' => 1_000_000, 'https' => true, 'forwarded_proto' => '', 'host' => 'stash.example', 'remote' => '203.0.113.7',
     'forwarded_for' => null, 'trust_proxy' => false,
     'document_root' => '/srv/stashbin/public', 'project_root' => '/srv/stashbin',
-    'writable' => true, 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2,
+    'writable' => true, 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2, 'largest' => 2 * 1024 ** 2, 'memory' => 128 * 1024 ** 2,
+    'misunderstood' => [],
     'cron' => 1_000_000 - 900, 'mail_from' => '', 'mail_function' => true, 'mailer' => false,
     'public_url' => null, 'directory' => 'off', 'sso' => 'off', 'rules' => 'none',
 ];
@@ -59,6 +60,8 @@ test('a database that cannot be written, or is out of date, is a problem', funct
 test('a php.ini limit below max_size is pointed out', function () use ($verdict) {
     assert_eq(['warn', 'size_capped'], $verdict('size', ['post_max' => 1024 ** 2]), 'below');
     assert_eq('ok', $verdict('size', ['post_max' => 0])[0], '0 means no limit');
+    assert_eq(['error', 'size_memory'], $verdict('size', ['memory' => 9 * 1024 ** 2]), 'nor can PHP hold it');
+    assert_eq('ok', $verdict('size', ['memory' => -1])[0], '-1 means no limit either');
     assert_eq([8 * 1024 ** 2, 2 * 1024 ** 3, 512, 0], array_map('ini_bytes', ['8M', '2g', '512', '0']), 'shorthand read');
 });
 
@@ -68,8 +71,12 @@ test('a cron job never set up is advice, one that stopped is a problem', functio
     assert_eq(['error', 'cron_stopped'], $verdict('cron', ['cron' => 1_000_000 - 27 * 3600]), 'stopped');
 });
 
+test('a setting nobody can read is reported', function () use ($verdict) {
+    assert_eq(['error', 'settings_wrong', ['names' => 'max_size']], $verdict('settings', ['misunderstood' => ['max_size']]), 'by name');
+});
+
 test('every verdict has its text', function () {
-    preg_match_all("/verdict\('\w+', '(\w+)'\)/", (string) file_get_contents(ROOT . '/src/health.php'), $m);
+    preg_match_all("/'(?:ok|warn|error|critical)', '(\w+_\w*[a-z])'/", (string) file_get_contents(ROOT . '/src/health.php'), $m);
     assert_true(count($m[1]) > 10, 'verdicts found in the code');
     foreach ($m[1] as $message) {
         assert_true(isset(load_lang('fr')["health.$message"]), "health.$message");

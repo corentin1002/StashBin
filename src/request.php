@@ -247,6 +247,6 @@ function ini_bytes(string $value): int
 function max_size(): int
 {
     $post = ini_bytes((string) ini_get('post_max_size'));
-    $set = ini_bytes((string) config()['max_size']);
+    $set = config()['max_size'];
     return $post > 0 ? min($set, $post) : $set;
 }

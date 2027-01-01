@@ -25,8 +25,11 @@ function health_facts(): array
         'document_root' => $root === '' ? '' : (string) realpath($root),
         'project_root'  => (string) realpath(dirname(__DIR__)),
         'writable'      => $writable,
+        'largest'       => max_size(),
+        'memory'        => ini_bytes((string) ini_get('memory_limit')),
         'post_max'      => ini_bytes((string) ini_get('post_max_size')),
-        'max_size'      => ini_bytes((string) config()['max_size']),
+        'max_size'      => config()['max_size'],
+        'misunderstood' => config()['misunderstood'],
         'cron'          => last_milestone('purge_cron'),
         'mail_from'     => trim((string) (config()['mail_from'] ?? '')),
         'mail_function' => function_exists('mail'),
@@ -106,6 +109,9 @@ function health_checks(array $f): array
         $mail = $f['mailer'] ? $verdict('ok', 'mail_ok') : $verdict('error', 'mail_no_program');
     }
 
+    // What creating a secret takes, measured: five times its size on MariaDB.
+    $memory = $f['memory'] > 0 && $f['memory'] < 5 * $f['largest'];
+
     $company = static fn (string $name): array => $verdict(match ($f[$name]) {
         'off', 'ok' => 'ok',
         'no_local_admin' => 'warn',
@@ -115,6 +121,9 @@ function health_checks(array $f): array
     return [
         'https'    => $https,
         'root'     => $exposed ? $verdict('error', 'root_exposed') : $verdict('ok', 'root_ok'),
+        'settings' => $f['misunderstood'] === []
+            ? $verdict('ok', 'settings_ok')
+            : $verdict('error', 'settings_wrong') + ['vars' => ['names' => implode(', ', $f['misunderstood'])]],
         'database' => $f['writable'] ? $verdict('ok', 'database_ok') : $verdict('error', 'database_readonly'),
         'proxy'    => $proxy,
         'address'  => match (true) {
@@ -122,9 +131,11 @@ function health_checks(array $f): array
             $f['public_url'] === false => $verdict('error', 'address_invalid'),
             default => $verdict('ok', 'address_ok') + ['vars' => ['address' => $f['public_url']]],
         },
-        'size'     => $f['post_max'] > 0 && $f['post_max'] < $f['max_size']
-            ? $verdict('warn', 'size_capped')
-            : $verdict('ok', 'size_ok'),
+        'size'     => match (true) {
+            $memory => $verdict('error', 'size_memory'),
+            $f['post_max'] > 0 && $f['post_max'] < $f['max_size'] => $verdict('warn', 'size_capped'),
+            default => $verdict('ok', 'size_ok'),
+        },
         'cron'     => $cron,
         'mail'     => $mail,
         'directory' => $company('directory'),
@@ -173,7 +184,7 @@ function visible_settings(): array
     $settings = [];
     foreach ($names as $name) {
         $value = config()[$name] ?? null;
-        $settings[$name] = $name === 'max_size' ? human_bytes(ini_bytes((string) $value))
+        $settings[$name] = $name === 'max_size' ? human_bytes($value)
             : (is_string($value) ? $value : json_encode($value));
     }
     // Never the setting itself, which holds a password.

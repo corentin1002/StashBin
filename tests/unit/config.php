@@ -175,6 +175,19 @@ test('STASHBIN_MAIL_FROM names the sender of emails', function () {
     assert_eq('stashbin@example.org', $config['mail_from'], 'over the file');
 });
 
+test('a number written differently is understood, and one that makes no sense is named and replaced', function () {
+    foreach (['14M' => 14, '14MB' => 14, '14 MB' => 14, '14MiB' => 14, '14mb' => 14] as $written => $megabytes) {
+        assert_eq($megabytes * 1024 ** 2, written_size($written), $written);
+    }
+    assert_eq([512, 512, null, null, null], array_map('written_size', [512, '512 B', 'a lot', '-5M', '0']), 'others');
+
+    $read = understood(['max_size' => '14 megs', 'access_log_days' => '30', 'secrets_per_page' => 0, 'login_window' => false] + config());
+    assert_eq(['secrets_per_page', 'login_window', 'max_size'], $read['misunderstood'], 'named');
+    assert_eq([14 * 1024 ** 2, 30, 50, 900], [$read['max_size'], $read['access_log_days'], $read['secrets_per_page'], $read['login_window']], 'and the instance goes on');
+    assert_eq(null, understood(['access_log_days' => null] + config())['access_log_days'], 'null keeps its meaning');
+    assert_eq([], config()['misunderstood'], 'nothing to say about what is delivered');
+});
+
 test('the size limit is a number of bytes, or a number of megabytes', function () {
     foreach (['2097152' => 2097152, '14M' => 14 * 1024 ** 2, '512k' => 524288, '1G' => 1024 ** 3] as $written => $bytes) {
         assert_eq($bytes, ini_bytes((string) $written), (string) $written);
