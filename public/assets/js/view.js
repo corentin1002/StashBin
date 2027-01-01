@@ -10,7 +10,9 @@ import { offerLanguages } from './languages.js';
 
 const params = new URLSearchParams(window.location.search);
 const id = params.get('id');
-const urlKey = window.location.hash.slice(1);
+// Without the full stop or the bracket a sentence left behind the link: whatever no
+// key could hold, after one that is whole.
+const urlKey = window.location.hash.slice(1).replace(/^([\w-]{43})[^\w-].*$/, '$1');
 
 // The first format held a text and nothing else. Programs still write it.
 async function openPayload(payload, password) {

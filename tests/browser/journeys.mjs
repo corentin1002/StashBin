@@ -538,7 +538,7 @@ await test('a link whose key is another one says what to do', async () => {
 
 await test('a deletion link damaged on its way is refused by name, not in silence', async () => {
   const { remove } = await createSecret(page, { text: 'lien abîmé' });
-  await page.goto(`${remove}%`);
+  await page.goto(`${remove}x`);
   await page.click('#delete-btn');
   await page.waitForSelector('#delete-outcome');
   assertTrue(!(await page.textContent('#delete-outcome')).includes('Secret supprimé'), 'nothing deleted');
@@ -550,7 +550,7 @@ await test('a damaged link never costs a single-use secret its only read', async
   const { share } = await createSecret(page, { text: 'rescapé', burn: true });
   for (const [what, damaged] of [
     ['cut short', share.slice(0, -3)],
-    ['followed by a full stop', `${share}.`],
+    ['followed by more of the same', `${share}x`],
     ['with a foreign character', `${share.slice(0, -1)}%`],
   ]) {
     const p = await context.newPage();
@@ -560,6 +560,17 @@ await test('a damaged link never costs a single-use secret its only read', async
     await p.close();
   }
   assertEq('rescapé', await readSecret(context, share, { confirmBurn: true }), 'the exact link still works');
+});
+
+await test('what a sentence leaves behind a link does not spoil it', async () => {
+  const { share, remove } = await createSecret(page, { text: 'au milieu d’une phrase' });
+  for (const after of ['.', ')', '>', ',', '%20', '&utm_source=x', '»']) {
+    assertEq('au milieu d’une phrase', await readSecret(context, share + after), after);
+  }
+  await page.goto(`${remove}).`);
+  await page.click('#delete-btn');
+  await page.waitForSelector('#delete-outcome');
+  assertTrue((await page.textContent('#delete-outcome')).includes('Secret supprimé'), 'the deletion link as well');
 });
 
 await test('a browser without cryptography never consumes the secret either', async () => {
