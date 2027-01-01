@@ -49,6 +49,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The button to sign out, on a page opened before signing in again, did nothing and said nothing. It now says that you are still signed in.
 - A browser that refuses cookies is told so when signing in, rather than "session expired" for ever. One whose cookie is damaged gets another.
 - A name is recognised whatever its capitals, and two names can no longer differ by them alone, nor by a character that cannot be seen. A phone no longer adds a capital to the name typed.
+- `php bin/user.php` refuses words it does not understand: `add boss --admin` created an ordinary account without a word. `unlink` no longer replaces the password of a local account.
 
 ### Security
 

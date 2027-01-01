@@ -50,6 +50,19 @@ test('the first account is an administrator, the next ones are not', function ()
     assert_true($code !== 0 && str_contains($output, 'not found'), 'an unknown account is reported');
 });
 
+test('the command line does nothing with words it does not understand', function () {
+    [$code, $said] = run_cli('user.php', ['add', 'cli-boss', '--admin'], "a long password\n");
+    assert_eq([1, null], [$code, known_username('cli-boss')], 'no ordinary account in place of an administrator');
+    assert_contains('promote', $said, 'what to do instead');
+    assert_eq(1, run_cli('user.php', ['add', '--help'], "a long password\n")[0], 'nor one named after an option');
+    $id = create_account('cli-local', password_hash('a long password', PASSWORD_DEFAULT));
+    [$code, $said] = run_cli('user.php', ['unlink', 'cli-local'], "another password\n");
+    assert_eq(1, $code, 'taken back from nobody');
+    assert_contains('passwd', $said, 'what was probably meant');
+    assert_true(verify_credentials('cli-local', 'a long password') !== null, 'and its password is the same');
+    delete_account($id);
+});
+
 test('an instance without any account says how to create the first one, until it exists', function () {
     // This instance has accounts: another one, empty, is served beside it.
     $file = sys_get_temp_dir() . '/stashbin-empty-' . getmypid() . '.sqlite';

@@ -59,6 +59,18 @@ function account_id(string $username): int
 $command = $argv[1] ?? 'help';
 $username = trim($argv[2] ?? '');
 
+// "add boss --admin" used to create an ordinary account without a word.
+$extra = array_slice($argv, 3);
+$understood = match ($command) {
+    'link' => count($extra) <= 1,
+    default => $extra === [] && !str_starts_with($username, '-'),
+};
+if (!$understood) {
+    fwrite(STDERR, 'Not understood: ' . implode(' ', $extra ?: [$username]) . ". Nothing was done; see \"help\".\n"
+        . ($command === 'add' ? "An account is made an administrator with \"promote\".\n" : ''));
+    exit(1);
+}
+
 if (!isset($argv[2]) && in_array($command, ['add', 'passwd', 'del', 'promote', 'demote', 'disable', 'enable', 'link', 'unlink'], true)) {
     fwrite(STDERR, "Usage: php bin/user.php $command <user>\n");
     exit(1);
@@ -128,6 +140,10 @@ switch ($command) {
 
     case 'unlink':
         $id = account_id($username);
+        if (is_local_account($id)) {
+            fwrite(STDERR, "\"$username\" already signs in with a password of ours. See \"passwd\".\n");
+            exit(1);
+        }
         unlink_account($id, prompt_password("Password for \"$username\""));
         echo "\"$username\" now signs in with this password.\n";
         break;
