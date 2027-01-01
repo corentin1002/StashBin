@@ -209,7 +209,6 @@ await scenario('a messaging application cuts the link: the customer is told so, 
   await see(customer, 'Le secret n’a pas été touché');
 
   // Pasted in the same tab: only what follows the # differs.
-  await customer.goto('about:blank');
   await customer.goto(link);
   await press(customer, 'Afficher le secret');
   await see(customer, 'à lire une seule fois');

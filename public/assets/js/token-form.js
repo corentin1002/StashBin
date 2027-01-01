@@ -7,6 +7,8 @@ import './theme.js';
 
 const form = document.querySelector('form[data-hash-token]');
 if (form) {
+  // Another link pasted over this one, which the browser does not load by itself.
+  window.addEventListener('hashchange', () => window.location.reload());
   // Without the full stop or the bracket a sentence left behind the link.
   const [token] = window.location.hash.slice(1).match(/^[\w-]*/);
   if (token) {

@@ -43,17 +43,20 @@ function showFiles(files) {
 // What the API answered. Asked for once, and opened with as many passwords as it
 // takes: for a single-use secret, this page is then the only place where it is.
 let data = null;
+let asked = false;
 const askFirst = (ev) => ev.preventDefault();
 
 async function fetchSecret(burns) {
   sayStatus(t('decrypting'));
   offerLanguages(false);
+  asked = true;
   // Before asking: from here on, leaving can lose what nobody has read.
   if (burns) window.addEventListener('beforeunload', askFirst);
   try {
     data = await request('api.php?id=' + encodeURIComponent(id) + '&v=3');
   } catch (err) {
     window.removeEventListener('beforeunload', askFirst);
+    asked = false;
     throw err;
   }
   hide('burn-confirm');
@@ -146,6 +149,12 @@ async function fetchAndReveal(burns) {
     throw Object.assign(new Error(), { code: err.code === 'damaged' ? 'damaged' : 'wrong_key' });
   }
 }
+
+// The right link pasted over a damaged one: only what follows the "#" differs, and
+// the browser does not load the page again by itself.
+window.addEventListener('hashchange', () => {
+  if (!asked) window.location.reload();
+});
 
 (async () => {
   // Said here rather than in the HTML: without this script there is nothing

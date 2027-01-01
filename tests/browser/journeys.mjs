@@ -562,6 +562,27 @@ await test('a damaged link never costs a single-use secret its only read', async
   assertEq('rescapé', await readSecret(context, share, { confirmBurn: true }), 'the exact link still works');
 });
 
+await test('the right link pasted over a damaged one opens, and nothing already shown is lost', async () => {
+  const { share, remove } = await createSecret(page, { text: 'recollé', burn: true });
+  const p = await context.newPage();
+  await p.goto(share.slice(0, -3));
+  await statusSays(p, 'Lien abîmé');
+  await p.goto(share);
+  await p.click('#reveal-btn');
+  await p.waitForSelector('#content:not(.hidden)');
+  await p.evaluate(() => { window.location.hash = 'elsewhere'; });
+  await p.waitForTimeout(500);
+  assertEq('recollé', await p.textContent('#secret-text'), 'the only copy stays');
+  await p.close({ runBeforeUnload: false });
+
+  const q = await context.newPage();
+  await q.goto(remove.split('#')[0]);
+  await q.waitForSelector('#delete-error:not(.hidden)');
+  await q.goto(remove);
+  await q.waitForSelector('#delete-btn:enabled');
+  await q.close();
+});
+
 await test('what a sentence leaves behind a link does not spoil it', async () => {
   const { share, remove } = await createSecret(page, { text: 'au milieu d’une phrase' });
   for (const after of ['.', ')', '>', ',', '%20', '&utm_source=x', '»']) {
