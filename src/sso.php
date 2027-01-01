@@ -206,10 +206,16 @@ function sso_state(): string
         return $problem;
     }
     try {
-        reach('sso', static fn () => sso_provider($settings));
+        $provider = reach('sso', static fn () => sso_provider($settings));
     } catch (DirectoryUnavailable $e) {
         log_breakdown('sso', $e);
         return 'unreachable';
+    }
+    try {
+        sso_check_secret($settings, $provider);
+    } catch (DirectoryUnavailable $e) {
+        log_breakdown('sso', $e);
+        return $e instanceof DirectoryUnreachable ? 'unreachable' : 'refused';
     }
     return local_admin_exists() ? 'ok' : 'no_local_admin';
 }

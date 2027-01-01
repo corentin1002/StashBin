@@ -439,6 +439,7 @@ return [
     'health.sso_ok' => 'Le fournisseur de connexion unique répond.',
     'health.sso_no_local_admin' => 'Le fournisseur répond, mais aucun administrateur n’a été créé ici : s’il tombe en panne, plus personne ne pourra administrer StashBin. Créez-en un depuis « Invitations ».',
     'health.sso_unreachable' => 'Le fournisseur de connexion unique ne répond pas, ou refuse les réglages. La raison est dans le journal du serveur.',
+    'health.sso_refused'     => 'Le fournisseur de connexion unique répond, mais refuse StashBin : vérifiez client_id, et client_secret, qui a une date de fin chez certains. Plus personne ne se connecte par là. La raison exacte est dans le journal du serveur.',
     'health.sso_no_extension' => 'PHP n’a pas les extensions curl et openssl : la connexion unique ne peut pas fonctionner. Installez php-curl.',
     'health.sso_incomplete' => 'Le réglage sso de config.php est incomplet : vérifiez client_id et client_secret.',
     'health.sso_cleartext' => 'L’adresse issuer du réglage sso doit commencer par https:// : la connexion unique est désactivée.',

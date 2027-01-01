@@ -74,6 +74,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **While the company directory or the single sign-on provider is down, the site no longer slows down for everybody**, people reading a secret included. One visitor a minute waits for it, two seconds at most, and the others are told at once. An incomplete entry in the directory no longer passes for a breakdown.
 - With two directory servers, losing the first one no longer adds ten seconds to every sign-in.
 - **A mistake in the `group` of the company directory no longer passes for an empty group.** Everybody was signed out within a quarter of an hour, and their API tokens deleted, while **Status** said that all was well.
+- **Status** notices a client secret that is wrong or ran out at the single sign-on provider. It said that all was well while nobody could sign in.
 
 ### Security
 

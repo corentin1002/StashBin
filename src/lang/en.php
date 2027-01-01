@@ -432,6 +432,7 @@ return [
     'health.sso_ok' => 'The single sign-on provider answers.',
     'health.sso_no_local_admin' => 'The provider answers, but no administrator was created here: if it goes down, nobody will be able to administer StashBin. Create one from “Invitations”.',
     'health.sso_unreachable' => 'The single sign-on provider does not answer, or rejects the settings. The reason is in the server’s log.',
+    'health.sso_refused'     => 'The single sign-on provider answers, but turns StashBin away: check client_id, and client_secret, which runs out at some of them. Nobody can sign in that way any more. The exact reason is in the server’s log.',
     'health.sso_no_extension' => 'PHP lacks the curl and openssl extensions: single sign-on cannot work. Install php-curl.',
     'health.sso_incomplete' => 'The sso setting in config.php is incomplete: check client_id and client_secret.',
     'health.sso_cleartext' => 'The issuer address of the sso setting must start with https://: single sign-on is off.',

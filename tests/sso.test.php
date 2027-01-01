@@ -378,6 +378,11 @@ test('the administration page reports on it, without its secret', function () us
         $admin->login($user, $pass);
         assert_contains('Le fournisseur de connexion unique ne répond pas', $admin->get('/admin.php')->body, 'not found');
     });
+    with_instance(['STASHBIN_SSO_CLIENT_SECRET' => 'ran out'], static function (string $at) use ($user, $pass): void {
+        $admin = new Http($at);
+        $admin->login($user, $pass);
+        assert_contains('répond, mais refuse StashBin', $admin->get('/admin.php')->body, 'a secret that ran out');
+    });
 });
 
 require __DIR__ . '/sso/answers.php';

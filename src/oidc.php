@@ -169,6 +169,18 @@ function sso_tokens(array $settings, array $provider, array $grant): ?array
         : new RecordUnclear($message);
 }
 
+// Throws when the provider does not take us for who we are, as on the day a client secret
+// runs out. Asks for a renewal that cannot work: being refused for that reason, and not
+// for who is asking, means the secret is right.
+function sso_check_secret(array $settings, array $provider): void
+{
+    try {
+        sso_tokens($settings, $provider, ['grant_type' => 'refresh_token', 'refresh_token' => 'none']);
+    } catch (RecordUnclear) {
+        // It looked at the renewal.
+    }
+}
+
 // What an ID token says, or null when it is not for us, not for this attempt, or
 // no longer valid.
 //

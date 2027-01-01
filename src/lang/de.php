@@ -431,6 +431,7 @@ return [
     'health.sso_ok' => 'Der Anbieter der Einmalanmeldung antwortet.',
     'health.sso_no_local_admin' => 'Der Anbieter antwortet, aber hier wurde kein Administrator erstellt: Fällt er aus, kann niemand StashBin verwalten. Erstellen Sie einen unter „Einladungen“.',
     'health.sso_unreachable' => 'Der Anbieter der Einmalanmeldung antwortet nicht oder lehnt die Einstellungen ab. Der Grund steht im Protokoll des Servers.',
+    'health.sso_refused'     => 'Der Anbieter für Single Sign-on antwortet, weist StashBin aber ab: Prüfen Sie client_id und client_secret, das bei manchen Anbietern abläuft. Niemand kann sich mehr so anmelden. Der genaue Grund steht im Protokoll des Servers.',
     'health.sso_no_extension' => 'PHP fehlen die Erweiterungen curl und openssl: Die Einmalanmeldung funktioniert nicht. Installieren Sie php-curl.',
     'health.sso_incomplete' => 'Die Einstellung sso in config.php ist unvollständig: Prüfen Sie client_id und client_secret.',
     'health.sso_cleartext' => 'Die Adresse issuer der Einstellung sso muss mit https:// beginnen: Die Einmalanmeldung ist abgeschaltet.',
