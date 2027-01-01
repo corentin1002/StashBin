@@ -24,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - In the access log, a browser is named in plain words ("Chrome, Windows"), what it declares in full being one click away, and a long log shows its ten latest accesses first.
 - On MariaDB and MySQL, creating a secret and opening one's list no longer read whole tables.
 - The sign-in page says which password to type when there is a company directory.
+- The README says what StashBin does not protect from: whoever takes control of the server can read everything created or opened from then on.
 
 ### Added
 

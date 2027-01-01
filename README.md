@@ -130,13 +130,24 @@ One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the defa
 - Deleting requires being signed in **and** either holding the token handed to the creator, or being the owner of the secret. Neither credential grants the other: a leaked deletion link is unusable by a stranger, and a signed-in stranger cannot delete what is not theirs. Opening the deletion link deletes nothing: it leads to a page with a button, and the token travels behind the `#`, so neither a link preview nor an access log gets hold of it.
 - Those last two rules — and only those — fall away if the operator sets `'auth' => false`: an explicit choice, never the shipped default.
 - **What the server does know**, and it is worth knowing: which account created which secret, and for every access the date, the reader's IP address as the web server saw it and the browser it declared. Nothing describes the content — not even a label — and the log exists to answer "did they read it?". The entry stays as long as its creator keeps it, but the address and the browser are erased after `access_log_days` (90 by default), and the reading page tells the reader what is recorded. An instance without authentication records none of it: no owner, no log.
-- An administrator sees totals, never another account's secrets, nor who read them, and cannot change a setting from the interface: those stay in `config.php`. They can however issue a reset link for any account and use it themselves; its owner would notice, since their own password stops working. A link stops working when the administrator who issued it is demoted, disabled or deleted, and its target can cancel it.
+- An administrator sees totals, never another account's secrets, nor who read them, and cannot change a setting from the interface: those stay in `config.php`. They can however issue a reset link for any account and use it themselves; its owner would notice, since their own password stops working. A link stops working when the administrator who issued it is demoted, disabled or deleted, and the person it is for cancels it by changing their own password.
 - A single-use secret is claimed by a conditional write before it is served, so that simultaneous readers cannot each walk away with a copy. A secret that allows several reads counts them down in the same way: twenty people opening one that allows three are three to receive it. The ciphertext is erased as soon as the reader's page has shown it, and **ten minutes after it was sent at the latest**: until then, the page that asked for it, and it alone, can ask again if the connection was cut. After that time nobody is given it, but without the [purge](docs/ADMINISTRATION.md#purging) its bytes stay in the database until the next visit.
 - JavaScript is required to create and to read a secret, since that is where the encryption happens, and to follow a deletion or invitation link, whose token is behind the `#`. The pages concerned say so when it is off. Signing in, the inventory and the administration work without it. One exception: a browser that predates `<dialog>` commands (2025) needs the script to promote or delete an account from the interface; `bin/user.php` does both.
 - An API token creates secrets and opens nothing else. It is shown once and stored hashed; only its owner can see that it exists, and disabling the account deletes it.
 - "Stay signed in" is off unless ticked. It leaves a cookie valid for 30 days from signing in, of which the server keeps only a digest. Signing out withdraws it; changing the password or disabling the account withdraws it from every browser.
 - `HttpOnly`/`SameSite` sessions, CSRF tokens, a strict CSP, hashed passwords (`password_hash`).
-- What a compromised server can do: delete secrets, serve malicious JavaScript to future visitors. This is the same limit as PrivateBin — server integrity still matters.
+
+### What it protects from, and what it does not
+
+| If somebody… | what they get |
+|---|---|
+| steals the database, or a backup of it | Ciphertext, without the keys. Who created what, who read it and when, in the clear |
+| runs the server and only looks | The same. An administrator of the site sees totals alone |
+| **takes control of the server**, or is the one who runs it and means harm | **Everything created or opened from then on, password included**: the server supplies the script that encrypts, and can supply another. What was created before stays closed unless it is opened again |
+| gets into the mailbox or chat the link was sent in | The secret, as long as the link works. Hence a single read, a short expiry, and the password sent another way |
+| sits at the reader's computer afterwards | The link, which the browser keeps in its history, and sometimes copies to other devices. It opens nothing once the secret has been destroyed, but a secret without a limit of reads opens until it expires |
+
+The [clients](docs/API.md) for scripts encrypt with their own code: a server that was taken over cannot read what they send.
 
 ## 🧪 Tests
 
