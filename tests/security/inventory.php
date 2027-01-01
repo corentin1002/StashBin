@@ -92,8 +92,7 @@ test('the inventory never puts a ciphertext on the page', function () use ($http
     // Selecting it "just in case" would read hundreds of ciphertexts into
     // memory and put them one HTML mistake away from being displayed.
     $marker = 'Q0lQSEVSVEVYVEVOQ0xBSVI';
-    $http->createSecret(['payload' => ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000,
-                                       'pwd' => 1, 'ct' => $marker]], $token);
+    $http->createSecret(['payload' => sealed_payload(['pwd' => 1, 'ct' => $marker])], $token);
     $page = $http->get('/secrets.php')->body;
     assert_not_contains($marker, $page, 'no ciphertext reaches the page');
     assert_contains('Mot de passe', $page, 'though the flag it carries is read');
@@ -109,8 +108,7 @@ test('the password badge is read whether the flag is a number or a boolean', fun
     // Looked for in the entry of that very secret: the page stops at fifty, so a
     // count over all of it depends on what the tests before have left.
     foreach ([[true, 1], [1, 1], [0, 0], [false, 0]] as [$flag, $shown]) {
-        $id = $http->createSecret(['payload' => ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000,
-                                                 'pwd' => $flag, 'ct' => 'Q0lQSEVS']], $token)->json()['id'];
+        $id = $http->createSecret(['payload' => sealed_payload(['pwd' => $flag])], $token)->json()['id'];
         $page = $http->get('/secrets.php')->body;
         assert_eq(1, preg_match('~<article[^>]*"' . preg_quote($id, '~') . '".*?</article>~s', $page, $entry), 'in the list');
         assert_eq($shown, substr_count($entry[0], '>Mot de passe<'), 'badge for pwd = ' . var_export($flag, true));

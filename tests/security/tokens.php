@@ -5,7 +5,7 @@ declare(strict_types=1);
 group('API tokens');
 
 $creates = static fn (string $token): int => (new Http($base))->post('/api.php', json_encode([
-    'payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C'],
+    'payload' => sealed_payload(),
 ]), ['Authorization' => "Bearer $token", 'Content-Type' => 'application/json'])->status;
 $shown = static function (Http $browser): string {
     preg_match('/id="token" readonly value="(stash_[\w-]{43})"/', $browser->get('/tokens.php')->body, $m);

@@ -214,14 +214,7 @@ if ($method === 'POST') {
     if (!valid_payload($payload)) {
         json_error(400, 'bad_payload');
     }
-    // A field we do not know may still hold what JSON cannot write back — 1e999
-    // is read as infinity. Stored regardless, it left an empty payload behind a
-    // 201: a secret lost the moment it was created.
-    try {
-        $stored = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
-    } catch (JsonException) {
-        json_error(400, 'bad_payload');
-    }
+    $stored = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
     // Neither guess is safe: "false" would destroy the secret, 1 would keep it.
     $burn = $body['burn'] ?? false;

@@ -69,7 +69,7 @@ test('nothing about the password outlives the secret, however it ends', function
         => (int) db()->query('SELECT pwd FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
     $make = static fn (): array => $http->createSecret([
         'burn' => true,
-        'payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 1, 'ct' => 'C'],
+        'payload' => sealed_payload(['pwd' => 1]),
     ], $token)->json();
     preg_match('/name="csrf" value="([^"]+)"/', $http->get('/secrets.php')->body, $m);
 

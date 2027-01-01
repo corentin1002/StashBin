@@ -110,7 +110,7 @@ test('what cannot be encrypted without a trace, or at all, is refused', function
 });
 
 test('a password beside a payload is refused: it would protect nothing (400)', function () use ($asking, $encrypting, $base) {
-    $payload = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => 'C'];
+    $payload = sealed_payload();
     $res = $asking($base, ['payload' => $payload, 'password' => 'shared']);
     assert_eq([400, 'bad_request'], [$res->status, $res->json()['code']], 'refused');
     assert_contains('secret', $res->json()['error'], 'and why');

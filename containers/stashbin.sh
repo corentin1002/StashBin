@@ -385,7 +385,7 @@ smoke() {
         | sed -n 's/.*csrf-token" content="\([^"]*\)".*/\1/p')
     local resp; resp=$(curl -s -b "$jar" -X POST "$b/api.php" \
         -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
-        -d '{"payload":{"v":1,"iv":"AAA","salt":"BBB","iter":310000,"pwd":false,"ct":"Q0lQSEVS"},"expire":"1h","burn":true}')
+        -d '{"payload":{"v":1,"iv":"AAAAAAAAAAAAAAAA","salt":"BBBBBBBBBBBBBBBBBBBBBB","iter":310000,"pwd":0,"ct":"CCCCCCCCCCCCCCCCCCCCCCCC"},"expire":"1h","burn":true}')
     local id; id=$(echo "$resp" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
     [[ -n $id ]] || fails+=("secret creation ($resp)")
 

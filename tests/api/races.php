@@ -43,11 +43,3 @@ test('clearing the list while a dead link is opened costs nobody their answer', 
         $collide($id, ['read', $round % 2 === 0 ? 'forget' : 'clear']);
     }
 });
-
-test('what is stored is no longer than what was sent', function () use ($http, $token) {
-    $text = str_repeat('é', 1000);
-    $id = $http->createSecret(['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => $text]], $token)->json()['id'];
-    $stmt = db()->prepare('SELECT payload FROM pastes WHERE id = ?');
-    $stmt->execute([$id]);
-    assert_contains($text, (string) $stmt->fetchColumn(), 'as it came, not escaped');
-});

@@ -271,6 +271,12 @@ final class Response
     }
 }
 
+// What a browser could have encrypted, as far as the server can tell.
+function sealed_payload(array $change = []): array
+{
+    return array_replace(['v' => 1, 'iv' => str_repeat('A', 16), 'salt' => str_repeat('B', 22), 'iter' => 310000, 'pwd' => 0, 'ct' => str_repeat('C', 28)], $change);
+}
+
 final class Http
 {
     private string $jar;
@@ -497,7 +503,7 @@ final class Http
     public function createSecret(array $overrides = [], ?string $token = null): Response
     {
         $payload = ($overrides['payload'] ?? null) === null
-            ? ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000, 'pwd' => 0, 'ct' => 'Q0lQSEVS']
+            ? sealed_payload()
             : $overrides['payload'];
 
         $body = ['payload' => $payload];

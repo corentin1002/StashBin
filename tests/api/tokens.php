@@ -7,7 +7,7 @@ group('Creation by a program — API tokens');
 $self = (int) db()->query('SELECT id FROM users WHERE username = ' . db()->quote($user))->fetchColumn();
 $bearing = static fn (string $token, ?array $body = null, array $headers = [], ?string $address = null): Response
     => (new Http($address ?? $base))->post('/api.php', json_encode($body ?? [
-        'payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C'], 'expire' => '1h',
+        'payload' => sealed_payload(), 'expire' => '1h',
     ]), $headers + ['Authorization' => "Bearer $token", 'Content-Type' => 'application/json']);
 
 test('a token is enough to create a secret, which its owner finds in their list', function () use ($bearing, $http, $self) {

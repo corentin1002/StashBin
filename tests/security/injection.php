@@ -143,7 +143,7 @@ test('the pages announce that their content depends on the language', function (
 
 test('the language changes neither the encryption nor what the server keeps', function () use ($http, $token) {
     // Translation is presentation: it must touch nothing the product promises.
-    $payload = ['v' => 1, 'iv' => 'SVYxMjM', 'salt' => 'U0VMMTIz', 'iter' => 310000, 'pwd' => 0, 'ct' => 'Q0lQSEVS'];
+    $payload = sealed_payload();
     $id = $http->createSecret(['payload' => $payload], $token)->json()['id'];
     $got = $http->request('GET', '/api.php?id=' . $id . '&lang=en', null, ['Accept-Language' => 'en'])->json();
     assert_eq($payload, $got['payload'], 'payload returned unchanged in English');

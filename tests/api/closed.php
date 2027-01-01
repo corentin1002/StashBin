@@ -11,7 +11,7 @@ $sends = static fn (string $at, string $credentials, array $content): Response =
     'Authorization' => $credentials, 'Content-Type' => 'application/json',
 ]);
 $contents = [
-    'encrypted' => ['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C']],
+    'encrypted' => ['payload' => sealed_payload()],
     'in the clear' => ['secret' => 'x'],
 ];
 

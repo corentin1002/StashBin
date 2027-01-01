@@ -9,7 +9,7 @@ $script = create_token((int) db()->query('SELECT id FROM users WHERE username = 
 $sending = static fn (string $at, array $body): Response => (new Http($at))->post('/api.php', json_encode($body), [
     'Authorization' => "Bearer $script", 'Content-Type' => 'application/json',
 ]);
-$sealed = static fn (int $pwd = 0): array => ['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => $pwd, 'ct' => 'C']];
+$sealed = static fn (int $pwd = 0): array => ['payload' => sealed_payload(['pwd' => $pwd])];
 
 test('past the longest lifetime, nothing is created, whichever way it is asked (403)', function () use ($ruling, $sending, $sealed) {
     $ruling(['STASHBIN_MAX_LIFETIME' => '86400'], static function (string $at) use ($sending, $sealed): void {

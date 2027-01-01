@@ -6,8 +6,7 @@ group('The server cannot read the secrets');
 
 test('the payload is stored as-is, with no decryption possible', function () use ($http, $token) {
     $marker = 'PLAINTEXTTHATMUSTNEVERAPPEAR';
-    $payload = ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000, 'pwd' => 0,
-                'ct' => base64_encode($marker)];
+    $payload = sealed_payload(['ct' => to_base64url($marker)]);
     $id = $http->createSecret(['payload' => $payload], $token)->json()['id'];
 
     $stored = db()->query('SELECT payload FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();

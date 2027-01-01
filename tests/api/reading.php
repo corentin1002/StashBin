@@ -28,7 +28,7 @@ test('a well-formed but unknown identifier returns 404, not 400', function () us
 });
 
 test('reading back returns the payload unchanged', function () use ($http, $token) {
-    $payload = ['v' => 1, 'iv' => 'SVYxMjM', 'salt' => 'U0VMMTIz', 'iter' => 310000, 'pwd' => 0, 'ct' => 'Q0lQSEVSVEVYVA'];
+    $payload = sealed_payload();
     $id = $http->createSecret(['payload' => $payload], $token)->json()['id'];
     $got = $http->get('/api.php?id=' . $id)->json();
     assert_eq($payload, $got['payload'], 'payload identical to what was sent');
@@ -36,7 +36,7 @@ test('reading back returns the payload unchanged', function () use ($http, $toke
 });
 
 test('a page that cannot read a secret is told so before it is destroyed', function () use ($http, $token) {
-    $payload = ['v' => 3, 'iv' => str_repeat('A', 16), 'salt' => str_repeat('B', 22), 'iter' => 600000, 'pwd' => 0, 'ct' => str_repeat('C', 28)];
+    $payload = sealed_payload(['v' => 3]);
     $id = $http->createSecret(['payload' => $payload, 'burn' => true], $token)->json()['id'];
     foreach (['', '&v=1', '&v=2', '&v[]=3'] as $version) {
         $res = $http->get("/api.php?id=$id$version");
@@ -185,11 +185,9 @@ test('a secret with a number of reads counts them down, then disappears', functi
 });
 
 test('a secret with three reads is served to exactly three of twenty simultaneous readers', function () use ($http, $token) {
-    $marker = 'VFJPSVNMRUNURVVSUw';
+    $marker = 'VFJPSVNMRUNURVVSUw0123';
     foreach (range(1, 3) as $round) {
-        $id = $http->createSecret(['max_reads' => 3, 'payload' => [
-            'v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => $marker,
-        ]], $token)->json()['id'];
+        $id = $http->createSecret(['max_reads' => 3, 'payload' => sealed_payload(['ct' => $marker])], $token)->json()['id'];
         $responses = $http->parallelGet('/api.php?id=' . $id, 20);
         $served = array_filter($responses, static fn (array $r): bool => str_contains($r['body'], $marker));
         $left = array_map(static fn (array $r): int => json_decode($r['body'], true)['left'], $served);
@@ -237,10 +235,8 @@ test('a single-use secret is served to exactly one of twenty simultaneous reader
     //
     // The bodies are what is counted, not the statuses. A crash used to come
     // back as 200 with a stack trace inside, which is how this went unnoticed.
-    $marker = 'Q0lQSEVSVU5JUVVF';
-    $id = $http->createSecret(['burn' => true, 'payload' => [
-        'v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 310000, 'pwd' => 0, 'ct' => $marker,
-    ]], $token)->json()['id'];
+    $marker = 'Q0lQSEVSVU5JUVVF012345';
+    $id = $http->createSecret(['burn' => true, 'payload' => sealed_payload(['ct' => $marker])], $token)->json()['id'];
 
     $responses = $http->parallelGet('/api.php?id=' . $id, 20);
     $served = array_filter($responses, static fn (array $r): bool => str_contains($r['body'], $marker));

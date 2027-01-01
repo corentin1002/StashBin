@@ -167,7 +167,7 @@ test('nothing is logged about the readers', function () use ($http, $token) {
 
 // ---------------------------------------------------------------------------
 test('a program creates a secret too, whatever account it names', function () use ($base) {
-    $payload = ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C'];
+    $payload = sealed_payload();
     $send = static fn (array $headers): Response => (new Http($base))->post('/api.php', json_encode(['payload' => $payload]), $headers);
     $auth = ['Authorization' => 'Basic ' . base64_encode('anyone:anything')];
     assert_eq(201, $send($auth + ['Content-Type' => 'application/json'])->status, 'created');
@@ -196,8 +196,7 @@ test('reading stays open to anyone holding the link', function () use ($http, $t
 
 test('the server still decrypts nothing', function () use ($http, $token) {
     $marker = 'PLAINTEXTTHATMUSTNEVERAPPEAR';
-    $payload = ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000, 'pwd' => 0,
-                'ct' => base64_encode($marker)];
+    $payload = sealed_payload(['ct' => to_base64url($marker)]);
     $id = $http->createSecret(['payload' => $payload], $token)->json()['id'];
     $stored = db()->query('SELECT payload FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
     assert_eq($payload, json_decode((string) $stored, true), 'payload kept without transformation');

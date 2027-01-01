@@ -6,7 +6,7 @@ group('Creation by a program — HTTP Basic');
 
 // No cookie, no CSRF token: what curl -u sends.
 $program = static function (string $user, string $pass, array $headers = [], ?array $body = null) use ($base): Response {
-    $body ??= ['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C'], 'expire' => '1h'];
+    $body ??= ['payload' => sealed_payload(), 'expire' => '1h'];
     return (new Http($base))->post('/api.php', json_encode($body), $headers + [
         'Authorization' => 'Basic ' . base64_encode("$user:$pass"),
         'Content-Type' => 'application/json',
@@ -17,7 +17,7 @@ $forgive = static fn () => db()->exec('DELETE FROM login_attempts');
 test('a username and a password are enough to create a secret, which its owner finds in their list', function () use ($program, $http, $user, $pass) {
     $res = $program($user, $pass);
     assert_eq(201, $res->status, 'created');
-    $large = ['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => str_repeat('C', 100_000)]];
+    $large = ['payload' => sealed_payload(['ct' => str_repeat('C', 100_000)])];
     assert_eq(201, $program($user, $pass, [], $large)->status, 'a large one too, being encrypted');
     assert_eq([], preg_grep('/^stashbin=/', $res->headerAll('Set-Cookie')), 'no session opened');
     $id = $res->json()['id'];
@@ -74,7 +74,7 @@ test('what another site could have a browser send is refused (415)', function ()
 
 test('credentials meant for the web server do not disturb a signed-in browser', function () use ($http, $token) {
     // A site behind a Basic password of its own: the browser sends it everywhere.
-    $body = json_encode(['payload' => ['v' => 1, 'iv' => 'A', 'salt' => 'B', 'iter' => 600000, 'pwd' => 0, 'ct' => 'C']]);
+    $body = json_encode(['payload' => sealed_payload()]);
     $sent = static fn (string $csrf): Response => $http->post('/api.php', $body, [
         'Content-Type' => 'application/json',
         'X-CSRF-Token' => $csrf,

@@ -30,6 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A stranger could lock people's Windows accounts from the sign-in page**, by spacing wrong passwords out, where a company directory locks accounts after some failures. StashBin forgot failures after fifteen minutes, the directory only after a pause without any. **If yours waits more than 30 minutes, set `lockout_reset`** in the `ldap` setting. Somebody who used up their four attempts now waits two hours instead of fifteen minutes.
 - **A stranger could put a site out of reach with a single request**, when it stood behind a proxy that passes on the `X-Forwarded-Proto` header visitors write, as nginx does unless told otherwise, with `trust_proxy` on. Every page then redirected to itself, for everybody, until a line was deleted from the database. Only a signed-in administrator can now establish that the site answers over HTTPS. **If that happened to yours, updating is enough**: pages open again, and an administrator's next visit settles it.
+- A secret sent in the older format (`"v": 1`) is checked as strictly as the others: what no browser could open is refused (`bad_payload`), and so is any field beyond the six described, such as a title, which the server could have read.
 
 ## [1.5.0] - 2027-01-01
 
