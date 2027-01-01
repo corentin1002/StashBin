@@ -16,7 +16,9 @@ const SSO_ATTEMPT = 900;
 // Sends the browser to the provider. What is remembered here ties the answer to
 // this browser and to this attempt: without it, an address prepared by somebody
 // else would sign the visitor in to that person's account.
-function sso_begin(array $settings): never
+//
+// $prompt is what the provider has to show even to somebody it already knows.
+function sso_begin(array $settings, string $prompt = ''): never
 {
     $provider = reach('sso', static fn () => sso_provider($settings));
     start_session();
@@ -25,6 +27,7 @@ function sso_begin(array $settings): never
         'nonce' => random_token(24),
         'verifier' => random_token(48),
         'redirect' => base_url() . 'sso.php',
+        'prompt' => $prompt,
         'at' => time(),
     ];
     header('Location: ' . sso_address($settings, $provider, $_SESSION['sso']));
@@ -89,7 +92,15 @@ function sso_finish(array $settings, array $answer): array|string
     }
     // One we did not ask for ends with the visit to the provider, half an hour later
     // maybe, and its end would pass for that of the person's access.
-    keep_grant((int) $account['id'], $settings, sso_asks_offline($settings, $provider) ? $tokens['refresh_token'] ?? null : null);
+    $renewal = sso_asks_offline($settings, $provider) ? $tokens['refresh_token'] ?? null : null;
+    $google = $settings['offline'] && sso_is_google($settings);
+    if ($renewal === null && $google && held_grant((int) $account['id'], $settings) === null && $attempt['prompt'] !== 'consent') {
+        // Given once, when they first agreed, and lost since: it takes agreeing again.
+        sso_begin($settings, 'consent');
+    }
+    if ($renewal !== null || !$google) {
+        keep_grant((int) $account['id'], $settings, $renewal);
+    }
     note_login((int) $account['id']);
     return $account;
 }
@@ -112,10 +123,7 @@ function sso_again(array $user, array $settings, bool $wait): array|false
     if ($stmt->rowCount() !== 1) {
         return $wait && sso_confirmed_meanwhile($user) ? sso_unchanged($user) : false;
     }
-    $stmt = db()->prepare('SELECT refresh FROM sso_grants WHERE user_id = ?');
-    $stmt->execute([$user['id']]);
-    $token = open_grant((string) $stmt->fetchColumn(), $settings);
-    $stmt->closeCursor();
+    $token = held_grant((int) $user['id'], $settings);
     if ($token === null) {
         return false;
     }
@@ -134,6 +142,11 @@ function sso_again(array $user, array $settings, bool $wait): array|false
     $claims = sso_claims(field($tokens, 'id_token'), $settings, null, time());
     if ($claims === null) {
         throw new RecordUnclear(SSO_BAD_TOKEN);
+    }
+    // Google may leave out of a renewal what it says at a sign-in. The address of the
+    // company does not change, and somebody who left gets no renewal.
+    if (sso_is_google($settings) && !isset($claims[$settings['groups_claim']])) {
+        return sso_unchanged($user);
     }
     $person = sso_person($claims, $settings);
     if ($person['id'] !== $user['external_id']) {
@@ -186,6 +199,15 @@ function keep_grant(int $user, array $settings, mixed $token): void
                 ->execute([$user, base64_encode($iv . $tag . $sealed), time()]);
         }
     });
+}
+
+function held_grant(int $user, array $settings): ?string
+{
+    $stmt = db()->prepare('SELECT refresh FROM sso_grants WHERE user_id = ?');
+    $stmt->execute([$user]);
+    $sealed = (string) $stmt->fetchColumn();
+    $stmt->closeCursor();
+    return open_grant($sealed, $settings);
 }
 
 // Null when it was sealed with another client secret.

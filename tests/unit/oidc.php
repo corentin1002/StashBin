@@ -85,6 +85,19 @@ test('the setting has to be complete and over HTTPS', function () use ($sso) {
     }
 });
 
+test('Google is asked for the same thing in its own words', function () use ($sso) {
+    $attempt = ['redirect' => 'https://us/sso.php', 'state' => 's', 'nonce' => 'n', 'verifier' => 'v'];
+    $at = static fn (array $settings, array $more = []): string
+        => sso_address($settings + $sso, ['authorization_endpoint' => 'https://p/a', 'scopes_supported' => ['openid']], $more + $attempt);
+    $google = ['issuer' => 'https://accounts.google.com'];
+    assert_contains('access_type=offline', $at($google), 'asked');
+    assert_not_contains('offline_access', $at($google), 'not in words it refuses');
+    assert_not_contains('prompt', $at($google), 'without a question each time');
+    assert_contains('prompt=consent', $at($google, ['prompt' => 'consent']), 'only when there is one');
+    assert_not_contains('access_type', $at($google + ['offline' => false]), 'told not to');
+    assert_not_contains('access_type', $at([]), 'nobody else is');
+});
+
 test('what is kept to ask again is sealed, and only opens with the client secret', function () use ($sso) {
     $id = create_account('sealed', 'x');
     keep_grant($id, $sso, 'refresh-token-value');

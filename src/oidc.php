@@ -121,14 +121,23 @@ function sso_provider(array $settings): array
 // Whether we ask for what lets us ask again later, without the person being there.
 function sso_asks_offline(array $settings, array $provider): bool
 {
-    return $settings['offline'] && in_array('offline_access', (array) ($provider['scopes_supported'] ?? []), true);
+    return $settings['offline']
+        && (in_array('offline_access', (array) ($provider['scopes_supported'] ?? []), true) || sso_is_google($settings));
+}
+
+// Google has its own way of being asked that, and only answers the first time somebody
+// agrees to it.
+function sso_is_google(array $settings): bool
+{
+    return strtolower((string) parse_url($settings['issuer'], PHP_URL_HOST)) === 'accounts.google.com';
 }
 
 // Where to send the visitor, for this attempt.
 function sso_address(array $settings, array $provider, array $attempt): string
 {
     $scope = $settings['scope'];
-    if (sso_asks_offline($settings, $provider)) {
+    $google = sso_is_google($settings);
+    if (!$google && sso_asks_offline($settings, $provider)) {
         $scope .= ' offline_access';
     }
     $address = $provider['authorization_endpoint'];
@@ -141,7 +150,8 @@ function sso_address(array $settings, array $provider, array $attempt): string
         'nonce' => $attempt['nonce'],
         'code_challenge' => base64_url(hash('sha256', $attempt['verifier'], true)),
         'code_challenge_method' => 'S256',
-    ]);
+    ] + ($google && $settings['offline'] ? ['access_type' => 'offline'] : [])
+        + (($attempt['prompt'] ?? '') === '' ? [] : ['prompt' => $attempt['prompt']]));
 }
 
 // Exchanges a code, or a refresh token, for what the provider says of somebody.

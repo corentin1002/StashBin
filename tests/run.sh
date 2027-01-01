@@ -333,6 +333,8 @@ start_provider() {
     done
     provider_env=(
         -v "$TLS:/tls:ro,z"
+        # Ours, in tests/sso/answers.php, answers in its name.
+        --add-host accounts.google.com:127.0.0.1
         -e STASHBIN_SSO_ISSUER=https://sso:8443/realms/example
         -e STASHBIN_SSO_CLIENT_ID=stashbin
         -e 'STASHBIN_SSO_CLIENT_SECRET=client-secret: 1/2+3%'
