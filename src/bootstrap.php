@@ -35,6 +35,12 @@ foreach ([
 // during a sign-in would otherwise write the password there.
 ini_set('zend.exception_ignore_args', '1');
 
+// An error belongs in the log. A server without a php.ini writes it in the page,
+// with the paths of our files, and under a 200.
+if (PHP_SAPI !== 'cli') {
+    ini_set('display_errors', '0');
+}
+
 // An uncaught exception used to reach the visitor as a stack trace naming
 // internal paths — under a 200, since the headers were already out, so a crash
 // read as a success and a race condition hid behind it for as long as it did.

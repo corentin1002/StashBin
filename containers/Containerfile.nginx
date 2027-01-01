@@ -18,6 +18,10 @@ RUN apt-get update -qq && apt-get install -y -qq libpq-dev libldap2-dev > /dev/n
     && docker-php-ext-install -j"$(nproc)" pdo_mysql pdo_pgsql ldap > /dev/null
 
 # As DEPLOYMENT.md advises: attached files do not travel that way.
+# PHP's own settings for production: without a php.ini it shows its errors in the
+# page, which no server should, and which hid what one would really answer.
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+
 RUN printf '%s\n' 'file_uploads = Off' 'post_max_size = 16M' > /usr/local/etc/php/conf.d/stashbin.ini
 
 RUN DEBIAN_FRONTEND=noninteractive apt-get update \
