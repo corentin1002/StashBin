@@ -150,7 +150,7 @@ test('the client attaches files, with or without a text, and tells the server no
     file_put_contents("$dir/large", str_repeat('x', 10 * 1024 ** 2));
 
     $sent = static function (array $files, string $text) use ($client, $ask, $opened, $dir): array {
-        [$code, $printed] = $client(array_map(static fn (string $f): string => "--file=$dir/$f", $files), $text);
+        [$code, $printed] = $client([...array_map(static fn (string $f): string => "--file=$dir/$f", $files), ...($text === '' || $files === [] ? [] : ['--stdin'])], $text);
         assert_eq(0, $code, $printed);
         assert_eq(1, preg_match('/id=([\w-]+)#([\w-]+)/', $printed, $m), $printed);
         $payload = $ask($m[1], $m[2])['payload'];
@@ -167,7 +167,7 @@ test('the client attaches files, with or without a text, and tells the server no
     assert_eq(['', 10 * 1024 ** 2], [$header['text'], strlen($content)], 'ten megabytes, and no text');
 
     foreach (['Could not read' => ["--file=$dir/missing"], 'Could not read the file' => ["--file=$dir"], 'is empty' => ["--file=$dir/empty"],
-        '50 at most' => array_fill(0, 51, "--file=$dir/b.bin")] as $reason => $arguments) {
+        '50 at most' => array_fill(0, 51, "--file=$dir/b.bin"), '--stdin' => ["--file=$dir/b.bin"]] as $reason => $arguments) {
         [$code, $printed] = $client($arguments, 'x');
         assert_eq(1, $code, "$reason: exit code");
         assert_contains($reason, $printed, 'the reason');
@@ -269,6 +269,36 @@ test('the client can make up the password, and gives it with the link', function
         [$code, $printed] = $client($options, 'x', $env);
         assert_true($code === 1 && str_contains($printed, '--generate'), implode(' ', $options) . ": $printed");
     }
+});
+
+test('a secret typed in a terminal is what was typed, without the Enter that ends it', function () use ($base, $user, $pass, $ask, $opened) {
+    $typed = (string) shell_exec(sprintf(
+        "(sleep 1; printf 'pa55word\\n'; sleep 0.5; printf '\\004'; sleep 2) | STASHBIN_URL=%s STASHBIN_USER=%s STASHBIN_PASS=%s script -qec %s /dev/null",
+        escapeshellarg($base), escapeshellarg($user), escapeshellarg($pass),
+        escapeshellarg('stty cols 40; ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(ROOT . '/clients/stash.php'))
+    ));
+    assert_eq(1, preg_match('/id=([\w-]{16})#([\w-]{43})/', $typed, $m), $typed);
+    assert_eq('pa55word', $opened($ask($m[1], $m[2])['payload'], $m[2])[0]['text'], 'nothing more');
+});
+
+test('the client says what is wrong, and never shows the secret', function () use ($client) {
+    $run = static function (string $options, array $env = []): string {
+        $command = escapeshellarg(PHP_BINARY) . " $options " . escapeshellarg(ROOT . '/clients/stash.php');
+        $process = proc_open("printf topsecret | $command 2>&1", [1 => ['pipe', 'w']], $pipes, null, $env + ['STASHBIN_SECRET_PASS' => 'mypassword'] + getenv());
+        return stream_get_contents($pipes[1]) . proc_close($process);
+    };
+    $without = $run('-d disable_functions=openssl_encrypt', ['STASHBIN_URL' => 'https://example.invalid']);
+    assert_contains('"openssl" extension', $without, 'what to install');
+    // Anything that was not foreseen.
+    $broken = $run('-d disable_functions=random_bytes', ['STASHBIN_URL' => 'https://example.invalid']);
+    assert_contains('random_bytes', $broken, 'an error nobody expected');
+    foreach ([$without, $broken] as $said) {
+        assert_true(!str_contains($said, 'topsecret') && !str_contains($said, 'mypassword') && str_ends_with($said, '1'), $said);
+    }
+    [$code, $printed] = $client([], 'x', ['STASHBIN_URL' => 'http://127.0.0.1:9']);
+    assert_contains('refused', strtolower($printed), 'why it could not be reached');
+    [, $printed] = $client([], 'x', ['STASHBIN_URL' => "HTTPS://127.0.0.1:9\n"]);
+    assert_contains('Could not reach', $printed, 'an address however it is written');
 });
 
 test('the client takes a date with its zone, and explains itself', function () use ($client) {

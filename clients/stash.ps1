@@ -31,7 +31,11 @@ Destroyed as soon as it is read.
 Destroyed at the Nth reading, from 1 to 100.
 
 .PARAMETER File
-Attaches these files, up to 50 of them; the text may then be empty.
+Attaches these files, up to 50 of them; the text may then be left out.
+
+.PARAMETER Stdin
+With -File, and started from another shell, sends the text of the standard input as
+well.
 
 .PARAMETER Generate
 Makes up a password of that many characters, from 12 to 64, which the reader will have
@@ -70,6 +74,7 @@ param(
     [ValidateRange(1, 100)] [int] $Reads,
     [string[]] $File = @(),
     [ValidateRange(12, 64)] [int] $Generate,
+    [switch] $Stdin,
     [switch] $Json,
     [switch] $Encrypt,
     [switch] $Help,
@@ -119,6 +124,35 @@ begin {
 
     function Get-RandomBytes([int] $Count) {
         $bytes = New-Object byte[] $Count
+    # In a loop that reads a list, what is there is the rest of the list, and not for
+    # whoever receives this file.
+    function Assert-NothingWaiting {
+        $one = New-Object byte[] 1
+        $reading = [Console]::OpenStandardInput().ReadAsync($one, 0, 1)
+        if (-not $reading.Wait(5000)) {
+            [Console]::Error.WriteLine('Waiting for the standard input to end. To leave it out: < /dev/null')
+        }
+        if ($reading.Result -gt 0) { throw 'There is something on the standard input: -Stdin sends it as the text, < /dev/null leaves it out.' }
+    }
+
+    # One line, unseen: the rest of a paste would be dropped without a word, which is
+    # most of a private key.
+    function Read-Secret {
+        $typed = Read-Host -Prompt 'Secret' -AsSecureString
+        Start-Sleep -Milliseconds 200
+        $more = $false
+        # Not every host has a keyboard to ask about, and a terminal also sends answers of
+        # its own, which are no text.
+        try {
+            while ([Console]::KeyAvailable) {
+                $key = [Console]::ReadKey($true)
+                if ($key.Key -eq 'Enter' -or -not [char]::IsControl($key.KeyChar)) { $more = $true }
+            }
+        } catch { }
+        if ($more) { throw 'Only one line can be typed or pasted here. For more, use -File, or: Get-Content -Raw file | .\stash.ps1' }
+        (New-Object Management.Automation.PSCredential 'x', $typed).GetNetworkCredential().Password
+    }
+
         $source = [Security.Cryptography.RandomNumberGenerator]::Create()
         $source.GetBytes($bytes)
         $source.Dispose()
@@ -555,11 +589,10 @@ end {
         $secret = $Lines -join "`n"
         if ($Lines.Count -eq 0 -and [Console]::IsInputRedirected) {
             # Started from another shell, which has a pipeline of its own.
-            $secret = Read-StandardInput
+            if ($files.Count -eq 0 -or $Stdin) { $secret = Read-StandardInput } else { Assert-NothingWaiting }
         } elseif ($Lines.Count -eq 0 -and $files.Count -eq 0) {
             # Typed here rather than in the command, it stays out of the history.
-            $typed = Read-Host -Prompt 'Secret' -AsSecureString
-            $secret = (New-Object Management.Automation.PSCredential 'x', $typed).GetNetworkCredential().Password
+            $secret = Read-Secret
         }
         if ($secret -eq '' -and $files.Count -eq 0) { throw 'The secret comes from the pipeline: "text" | .\stash.ps1' }
 

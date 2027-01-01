@@ -11,7 +11,8 @@
                  a date, a time and its zone: 2027-01-31T18:00+01:00
   --burn         destroyed as soon as it is read
   --reads=N      destroyed at the Nth reading, from 1 to 100
-  --file=PATH    attaches this file, up to 50 of them; the text may then be empty
+  --file=PATH    attaches this file, up to 50 of them; no text is then read
+  --stdin        with --file, sends the text of the standard input as well
   --generate=N   makes up a password of N characters, from 12 to 64, which the reader
                  will have to type, and gives it with the link
   --json         prints {"link", "delete_link"} rather than the link alone, and
@@ -56,6 +57,7 @@ import time
 import urllib.error
 import urllib.request
 
+import select
 ITERATIONS = 600000
 
 
@@ -369,14 +371,76 @@ def number_of_reads(value):
     return int(value)
 
 
-def read_text(files):
-    if not sys.stdin.isatty():
+SEVERAL_LINES = "Only one line can be typed or pasted here. For more, use --file, or a pipe: python3 stash.py < file"
+
+
+def ask_secret():
+    """One line, unseen. getpass() would do, but drops what follows the first line
+    of a paste without a word: most of a private key."""
+    try:
+        import termios
+    except ImportError:
+        import msvcrt
+
+        typed = getpass.getpass("Secret: ")
+        time.sleep(0.2)
+        more = msvcrt.kbhit()
+        while msvcrt.kbhit():
+            msvcrt.getwch()
+        if more:
+            raise Failure(SEVERAL_LINES)
+        return typed
+
+    before = termios.tcgetattr(0)
+    unseen = termios.tcgetattr(0)
+    unseen[3] &= ~termios.ECHO
+    # Not the error output, which may be a file that receives the key.
+    with open("/dev/tty", "w") as screen:
+        print("Secret: ", end="", file=screen, flush=True)
         try:
-            return sys.stdin.buffer.read().decode()
-        except UnicodeDecodeError:
-            return ""
-    # Typed here rather than in the command, it stays out of the shell's history.
-    return "" if files else getpass.getpass("Secret: ")
+            termios.tcsetattr(0, termios.TCSAFLUSH, unseen)
+            typed = os.read(0, 65536)
+            # What is left, even without an end of line, can only be seen that way.
+            unseen[3] &= ~termios.ICANON
+            termios.tcsetattr(0, termios.TCSANOW, unseen)
+            more = select.select([0], [], [], 0.2)[0]
+        finally:
+            # Drops the rest as well, which the shell would take for commands.
+            termios.tcsetattr(0, termios.TCSAFLUSH, before)
+            print(file=screen)
+    # A terminal also cuts a line that is too long.
+    if more or len(typed) >= (1023 if sys.platform == "darwin" else 4095):
+        raise Failure(SEVERAL_LINES)
+    return as_text(typed.rstrip(b"\n"))
+
+
+def as_text(data):
+    try:
+        return data.decode()
+    except UnicodeDecodeError:
+        raise Failure("The secret is not UTF-8 text. To send it as it is, use --file.") from None
+
+
+def read_text(files, wanted):
+    # None when it is closed.
+    if sys.stdin is None:
+        return ""
+    if sys.stdin.isatty():
+        # Typed here rather than in the command, it stays out of the shell's history.
+        return "" if files else ask_secret()
+    if wanted or not files:
+        return as_text(sys.stdin.buffer.read())
+    # In a loop that reads a list, what is there is the rest of the list, and not for
+    # whoever receives this file.
+    notice = threading.Timer(5, print, ["Waiting for the standard input to end. To leave it out: < /dev/null"], {"file": sys.stderr})
+    notice.daemon = True
+    notice.start()
+    try:
+        if sys.stdin.buffer.read(1):
+            raise Failure("There is something on the standard input: --stdin sends it as the text, < /dev/null leaves it out.")
+    finally:
+        notice.cancel()
+    return ""
 
 
 def main(arguments):
@@ -398,6 +462,7 @@ def main(arguments):
 
     url = os.environ.get("STASHBIN_URL", "").rstrip("/")
     local = re.match(r"http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", url)
+    parser.add_argument("--stdin", action="store_true")
     if not options.encrypt and not local and not url.startswith("https://"):
         raise Failure("STASHBIN_URL must be an https:// address: a password is sent there.")
 
@@ -418,7 +483,7 @@ def main(arguments):
     if len(options.file) > 50:
         raise Failure("Too many files: 50 at most.")
     files = [attach(path) for path in options.file]
-    text = read_text(files)
+    text = read_text(files, options.stdin)
     if not text and not files:
         raise Failure("The secret is read from standard input, as UTF-8 text.")
 

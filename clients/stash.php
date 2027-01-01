@@ -12,7 +12,8 @@
 //                  a date, a time and its zone: 2027-01-31T18:00+01:00
 //   --burn         destroyed as soon as it is read
 //   --reads=N      destroyed at the Nth reading, from 1 to 100
-//   --file=PATH    attaches this file, up to 50 of them; the text may then be empty
+//   --file=PATH    attaches this file, up to 50 of them; no text is then read
+//   --stdin        with --file, sends the text of the standard input as well
 //   --generate=N   makes up a password of N characters, from 12 to 64, which the reader
 //                  will have to type, and gives it with the link
 //   --json         prints {"link", "delete_link"} rather than the link alone, and
@@ -340,7 +341,7 @@ function main(array $arguments): int
 {
     $generate = null;
     $body = $paths = [];
-    $json = $encryptOnly = false;
+    $json = $encryptOnly = $stdin = false;
     while ($arguments !== []) {
         $argument = array_shift($arguments);
         // "--reads 3" is the same as "--reads=3".
@@ -352,6 +353,37 @@ function main(array $arguments): int
         }
         if ($argument === '--help' || $argument === '-h') {
             echo help();
+// @param bool $wanted the text is asked for, although there are files
+function read_text(bool $files, bool $wanted): string
+{
+    $typed = stream_isatty(STDIN);
+    if ($files && $typed) {
+        return '';
+    }
+    if ($files && !$wanted) {
+        // In a loop that reads a list, what is there is the rest of the list, and not
+        // for whoever receives this file.
+        [$read, $write, $except] = [[STDIN], null, null];
+        if (@stream_select($read, $write, $except, 5) === 0) {
+            fwrite(STDERR, "Waiting for the standard input to end. To leave it out: < /dev/null\n");
+        }
+        if ((string) fread(STDIN, 1) !== '') {
+            throw new RuntimeException('There is something on the standard input: --stdin sends it as the text, < /dev/null leaves it out.');
+        }
+        return '';
+    }
+    // At a keyboard, nobody would know that a text is being waited for.
+    if ($typed) {
+        fwrite(STDERR, "Type the secret, press Enter, then Ctrl-D.\n");
+    }
+    $text = (string) stream_get_contents(STDIN);
+    if (!preg_match('//u', $text)) {
+        throw new RuntimeException('The secret is not UTF-8 text. To send it as it is, use --file.');
+    }
+    // The Enter that was asked for is not part of it.
+    return $typed ? (string) preg_replace('/\r?\n\z/', '', $text) : $text;
+}
+
             return 0;
         } elseif ($argument === '--burn') {
             $body['burn'] = true;
@@ -384,6 +416,8 @@ function main(array $arguments): int
     if (!$encryptOnly && !$local && !str_starts_with($url, 'https://')) {
         throw new RuntimeException('STASHBIN_URL must be an https:// address: a password is sent there.');
     }
+        } elseif ($argument === '--stdin') {
+            $stdin = true;
 
     $password = (string) getenv('STASHBIN_SECRET_PASS');
     if ($generate !== null && $password !== '') {
@@ -400,12 +434,8 @@ function main(array $arguments): int
         throw new RuntimeException('Too many files: 50 at most.');
     }
     $files = array_map('attach', $paths);
-    // At a keyboard, nobody would know that a text is being waited for.
-    if ($files === [] && stream_isatty(STDIN)) {
-        fwrite(STDERR, "Type the secret, press Enter, then Ctrl-D.\n");
-    }
-    $text = $files !== [] && stream_isatty(STDIN) ? '' : (string) stream_get_contents(STDIN);
-    if (($text === '' && $files === []) || !preg_match('//u', $text)) {
+    $text = read_text($files !== [], $stdin);
+    if ($text === '' && $files === []) {
         throw new RuntimeException('The secret is read from standard input, as UTF-8 text.');
     }
 

@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A secret is read once, unless its author chooses otherwise.** The form used to start without a limit. `default_reads`, in `config.php`, changes that; programs are not concerned.
 - With accounts, the page no longer shows a deletion link next to the one to send, which was easy to mistake for it. The list of secrets deletes just as well.
 - "Specific date and time" starts from tomorrow at the same time, and no longer from two minutes ahead.
+- **The clients no longer send what is on the standard input along with `--file`**, unless `--stdin` asks for it: in a loop, it was the rest of the list, for the wrong person. They stop and say so, rather than leave a text out.
 
 ### Added
 
@@ -36,6 +37,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - "Create another secret" starts from the usual lifetime as well, and no longer from "Never" when that was the last choice. The form can no longer be changed while it is being sent, which changed nothing of what was. An old browser unable to draw the QR code still gives the link.
 - A page whose script did not arrive says so, rather than staying empty. On a phone, pulling the page down no longer loads it again over a secret.
 - To a screen reader, each button that copies or shows says what.
+- **`stash.py` lost the text, without a word**, when it was not UTF-8 and a file came along. And several lines pasted into `stash.py` or `stash.ps1` were cut to the first, most of a private key for one: they are refused. `stash.php` no longer adds an end of line to what is typed.
+- `stash.ps1` refuses an empty `-Expire` instead of ignoring it, and says `0` when it succeeds whatever ran before.
+- The clients say why a server could not be reached and where a redirection leads, and `stash.py` gives the link on the error output when it cannot write it: the secret exists.
 
 ### Security
 

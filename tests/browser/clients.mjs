@@ -124,7 +124,7 @@ await test('stash.py says what to install when nothing can encrypt, and never lo
 for (const [name, command] of Object.entries(clients)) {
   await test(`${name}: a text and a file are read in a browser, with the limits asked for`, async () => {
     const { code, out, err } = await run(
-      command(['expire', '2099-01-31T18:00+01:00'], ['reads', '2'], ['file', attached], ['json']),
+      command(['expire', '2099-01-31T18:00+01:00'], ['reads', '2'], ['file', attached], ['stdin'], ['json']),
       'été 🔐 "quoted" \\ l1\nl2\n',
       { STASHBIN_SECRET_PASS: 'clé partagée' },
     );
@@ -158,7 +158,7 @@ for (const [name, command] of Object.entries(clients)) {
     });
     await new Promise((ready) => { server.listen(0, '127.0.0.1', ready); });
     const there = { STASHBIN_URL: `http://127.0.0.1:${server.address().port}`, STASHBIN_SECRET_PASS: 'password-to-look-for' };
-    const first = await run(command(['file', attached]), 'sentence-to-look-for', there);
+    const first = await run(command(['file', attached], ['stdin']), 'sentence-to-look-for', there);
     const moved = await run(command(), 'x', there);
     server.close();
 
@@ -171,7 +171,7 @@ for (const [name, command] of Object.entries(clients)) {
       assertTrue(secret.length > 2 && !body.includes(secret), `not sent: ${secret}`);
     }
     assertEq(2, seen.length, 'the redirection is not followed');
-    assertTrue(moved.code === 1 && moved.err.includes('Refused (HTTP 302)'), `and is reported: ${moved.err}`);
+    assertTrue(moved.code === 1 && moved.err.includes('Refused (HTTP 302)') && moved.err.includes('/elsewhere'), `and is reported: ${moved.err}`);
   });
 
   await test(`${name}: a secret whose link was lost on its way is found again, not created twice`, async () => {
@@ -249,7 +249,12 @@ for (const [name, command] of Object.entries(clients)) {
       ['https://', [], 'x', { STASHBIN_URL: 'http://127.0.0.1.example.org' }],
       ['Could not reach', [], 'x', { STASHBIN_URL: 'http://127.0.0.1:9' }],
       ['The secret', [], ''],
-      ['', [], Buffer.from([0xff])],
+      ['UTF-8', [], Buffer.from([0xff])],
+      ['UTF-8', [['file', attached], ['stdin']], Buffer.from('mot de passe \xe9t\xe9', 'latin1')],
+      // tests/clients/session.ps1 does it for stash.ps1, which takes one file from here.
+      ...(name === 'stash.py' ? [['50 at most', Array(51).fill(['file', attached]), '']] : []),
+      ['unknown lifetime', [['expire', '']], 'x'],
+      ['Could not reach', [], 'x', { STASHBIN_URL: 'https://[bad' }],
     ];
     const got = await Promise.all(calls.map(([, options, input, env]) => run(command(...options), input, env)));
     for (const [rank, [reason]] of calls.entries()) {
@@ -281,6 +286,102 @@ for (const [name, command] of Object.entries(clients)) {
     for (const { code, out, err } of refused) assertTrue(code === 1 && out === '' && /generate/i.test(err), `refused: ${err}`);
   });
 }
+
+/** What a secret encrypted here holds: nothing was sent. */
+async function inside(sent) {
+  const { payload } = JSON.parse(sent.out);
+  const { out, err } = await run(['python3', '-c', `
+import base64, hashlib, json, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+raw = lambda s: base64.urlsafe_b64decode(s + '=' * (-len(s) % 4))
+p, key = json.load(sys.stdin)
+key = hashlib.pbkdf2_hmac('sha256', raw(key), raw(p['salt']), p['iter'], 32)
+data = AESGCM(key).decrypt(raw(p['iv']), raw(p['ct']), b'stashbin:3')
+print(data[4:4 + int.from_bytes(data[:4], 'big')].decode())
+`], JSON.stringify([payload, sent.err.split('\n').pop()]));
+  return JSON.parse(out || JSON.stringify(err));
+}
+
+for (const [name, command] of Object.entries(clients)) {
+  await test(`${name}: with a file, what is on the standard input is not sent unless asked for`, async () => {
+    const attach = (...more) => command(['file', attached], ['encrypt'], ...more);
+    const [list, none, asked] = await Promise.all([run(attach(), 'the next one\n'), run(attach()), run(attach(['stdin']), 'with it')]);
+    assertTrue(list.code === 1 && list.out === '' && /-stdin/i.test(list.err), `the rest of a list is refused: ${list.err}`);
+    assertEq('', (await inside(none)).text, 'nothing there, nothing sent');
+    assertEq('with it', (await inside(asked)).text, 'asked for');
+    // A program that leaves it open, as some that start others do.
+    const held = spawn(...(([first, ...rest]) => [first, rest])(attach()), { env: { ...process.env } });
+    const said = await new Promise((resolve) => { held.stderr.once('data', (data) => resolve(String(data))); });
+    assertTrue(said.includes('Waiting for the standard input'), `says what it waits for: ${said}`);
+    held.stdin.end();
+    assertEq(0, await new Promise((resolve) => { held.on('close', resolve); }), 'then goes on');
+  });
+
+  await test(`${name}: a proxy set on the machine never sees what is meant for this very machine`, async () => {
+    const seen = [];
+    const proxy = createServer((req, res) => { seen.push(req.url); res.writeHead(502).end(); });
+    proxy.on('connect', (req, socket) => { seen.push(req.url); socket.end('HTTP/1.1 502 No\r\n\r\n'); });
+    await new Promise((ready) => { proxy.listen(0, '127.0.0.1', ready); });
+    const through = `http://127.0.0.1:${proxy.address().port}`;
+    const sent = await run(command(), 'x', { http_proxy: through, HTTP_PROXY: through, no_proxy: '', NO_PROXY: '' });
+    const else_ = await run(command(), 'x', { https_proxy: through, HTTPS_PROXY: through, no_proxy: '', NO_PROXY: '', STASHBIN_URL: 'https://example.invalid' });
+    proxy.close();
+    assertEq(0, sent.code, sent.err);
+    assertEq(1, else_.code, 'another address goes through it');
+    assertTrue(seen.length > 0 && seen.every((url) => url === 'example.invalid:443'), `asked of the proxy: ${seen}`);
+  });
+}
+
+/** Types into a program that runs in a terminal, once it asks. */
+const TYPING = `
+import os, pty, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[2], sys.argv[2:])
+seen = b''
+def read():
+    global seen
+    try: part = os.read(fd, 65536)
+    except OSError: return False
+    seen += part
+    # PowerShell asks a terminal where the cursor is, and waits for the answer.
+    for _ in range(part.count(b'\\x1b[6n')): os.write(fd, b'\\x1b[5;9R')
+    return part != b''
+while b'Secret:' not in seen and read(): pass
+time.sleep(0.5)
+os.write(fd, sys.argv[1].encode())
+while read(): pass
+sys.stdout.write(seen.decode(errors='replace'))
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+`;
+
+for (const [name, command] of Object.entries(clients)) {
+  await test(`${name}: what is typed does not show, and a paste of several lines is refused rather than cut`, async () => {
+    // Without -NonInteractive, or PowerShell refuses to ask.
+    const typed = (text, ...options) => run(['python3', '-c', TYPING, text, ...command(...options).filter((word) => word !== '-NonInteractive')]);
+    const [one, several, unfinished] = await Promise.all([typed('s3cret-typed\r'), typed('-----BEGIN KEY-----\rMIIB\r-----END KEY-----\r'), typed('first\rlast')]);
+    assertTrue(one.code === 0 && !one.out.includes('s3cret-typed'), one.out);
+    assertEq('s3cret-typed', await readSecret(own, one.out.match(/http\S+#[\w-]{43}/)[0]), 'to the letter');
+    for (const { code, out } of [several, unfinished]) {
+      assertTrue(code === 1 && /only\s+one\s+line/i.test(out) && !out.includes('#'), `refused: ${out}`);
+    }
+  });
+}
+
+await test('stash.py explains itself where Python would show a trace', async () => {
+  const py = (shell, env = {}) => run(['sh', '-c', shell], 'x', env);
+  const [closed, file, name, full] = await Promise.all([
+    py('python3 /app/clients/stash.py <&-'),
+    py(`python3 /app/clients/stash.py --encrypt --file=${attached} <&-`),
+    py('STASHBIN_SECRET_PASS=$(printf "\\351") python3 /app/clients/stash.py'),
+    py('python3 /app/clients/stash.py > /dev/full'),
+  ]);
+  assertTrue(closed.code === 1 && closed.err.startsWith('The secret is read'), `no standard input: ${closed.err}`);
+  assertEq(0, file.code, `nor any need of it with a file: ${file.err}`);
+  assertTrue(name.code === 1 && name.err === 'STASHBIN_SECRET_PASS is not UTF-8 text.', name.err);
+  assertTrue(full.code === 1 && !full.err.includes('Traceback'), `a full disk: ${full.err}`);
+  assertEq('x', await readSecret(own, full.err.match(/http\S+#[\w-]{43}/)?.[0] ?? ''), 'the link is not lost: the secret exists');
+});
 
 /** Reads lines of half blocks as a camera would read the terminal. */
 function scanLines(lines) {
@@ -331,7 +432,7 @@ await test('stash.ps1 takes its secret from the pipeline of a PowerShell session
 await test('the three clients offer the same options', async () => {
   const documented = (file, form) => [...new Set([...readFileSync(`/app/clients/${file}`, 'utf8').matchAll(form)]
     .map((m) => m[1].toLowerCase()))].sort().join();
-  const expected = 'burn,encrypt,expire,file,generate,help,json,reads';
+  const expected = 'burn,encrypt,expire,file,generate,help,json,reads,stdin';
   assertEq(expected, documented('stash.php', /^\/\/ {3}--(\w+)/gm), 'stash.php');
   assertEq(expected, documented('stash.py', /^ {2}--(\w+)/gm), 'stash.py');
   assertEq(`${expected},text`, documented('stash.ps1', /^\.PARAMETER (\w+)/gm), 'stash.ps1, whose text is a parameter too');
