@@ -29,6 +29,8 @@ function run([command, ...args], input = '', env = {}) {
       env: { ...process.env, STASHBIN_URL: BASE, STASHBIN_TOKEN: token, STASHBIN_USER: '', STASHBIN_PASS: '', ...env },
     });
     let [out, err] = ['', ''];
+    // Or a character that arrives in two halves is lost, a block of a QR code often.
+    for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8');
     child.stdout.on('data', (data) => { out += data; });
     child.stderr.on('data', (data) => { err += data; });
     child.stdin.on('error', () => {});
