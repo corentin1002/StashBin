@@ -59,6 +59,9 @@ return [
     'create.qr_help'             => 'To be scanned with their phone’s camera. The code holds the whole link: anyone who sees it can open the secret.',
     'create.qr_image'            => 'QR code of the sharing link',
     'create.another'             => 'Create another secret',
+    'create.without_link_title'  => 'Go on without the link?',
+    'create.without_link_text'   => 'You have not copied it, and it will not be shown again. Without it, nobody can open this secret.',
+    'create.without_link_confirm' => 'Go on without the link',
 
     // --- Lifetimes ----------------------------------------------------------
     'expire.1h'    => '1 hour',
@@ -438,6 +441,11 @@ return [
     'js.bad_password'         => 'Incorrect password. Check the capitals, or ask the sender for it again.',
     'js.bad_expiry'           => 'Choose a date and time in the future.',
     'js.late_expiry'          => 'Secrets are not kept that long here. Choose a date no later than {date}.',
+    'js.result_expires'       => 'Expires on {date}.',
+    'js.result_forever'       => 'Never expires.',
+    'js.result_once'          => 'Can be read only once.',
+    'js.result_reads'         => 'Can be read {count} times.',
+    'js.result_unlimited'     => 'Can be read any number of times.',
     'js.burn_already_fetched' => 'Do not close this page: this secret cannot be opened again.',
     'js.limited'              => 'This secret can still be read {count} times. Showing it counts as one.',
     'js.left_one'             => 'This secret can be read once more, then it will be destroyed.',

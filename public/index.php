@@ -156,6 +156,7 @@ $counts = reads_on_offer($rules['reads'], $rules['usual_reads']);
 
   <section id="result" class="card stack hidden">
     <p class="ok" id="created" tabindex="-1"><strong><?= e(t('create.done_title')) ?></strong> <?= e(t('create.done_note')) ?></p>
+    <p id="result-limits"></p>
     <div>
       <label for="share-link" id="share-link-label"><?= e(t('create.share_link')) ?></label>
       <div class="copy-row">
@@ -195,3 +196,10 @@ $counts = reads_on_offer($rules['reads'], $rules['usual_reads']);
     </div>
   </section>
 <?= page_end('create') ?>
+
+  <?= confirm_dialog(
+      'without-link',
+      t('create.without_link_title'),
+      t('create.without_link_text'),
+      '<button type="button" id="without-link-go" class="danger">' . e(t('create.without_link_confirm')) . '</button>'
+  ) ?>

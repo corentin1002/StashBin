@@ -66,6 +66,9 @@ return [
     'create.qr_help'             => 'À scanner avec l’appareil photo de son téléphone. Le code contient le lien entier : qui le voit peut ouvrir le secret.',
     'create.qr_image'            => 'QR code du lien de partage',
     'create.another'             => 'Créer un autre secret',
+    'create.without_link_title'  => 'Continuer sans le lien ?',
+    'create.without_link_text'   => 'Vous ne l’avez pas copié, et il ne sera plus affiché. Sans lui, personne ne pourra ouvrir ce secret.',
+    'create.without_link_confirm' => 'Continuer sans le lien',
 
     // --- Lifetimes ----------------------------------------------------------
     'expire.1h'    => '1 heure',
@@ -445,6 +448,11 @@ return [
     'js.bad_password'         => 'Mot de passe incorrect. Vérifiez les majuscules, ou redemandez-le à l’expéditeur.',
     'js.bad_expiry'           => 'Choisissez une date et une heure à venir.',
     'js.late_expiry'          => 'Ici, un secret ne se garde pas aussi longtemps. Choisissez une date au plus tard le {date}.',
+    'js.result_expires'       => 'Expire le {date}.',
+    'js.result_forever'       => 'N’expire jamais.',
+    'js.result_once'          => 'Lisible une seule fois.',
+    'js.result_reads'         => 'Lisible {count} fois.',
+    'js.result_unlimited'     => 'Lisible autant de fois qu’on veut.',
     'js.burn_already_fetched' => 'Ne fermez pas cette page : ce secret ne pourra plus être rouvert.',
     'js.limited'              => 'Ce secret peut encore être lu {count} fois. L’afficher compte pour une lecture.',
     'js.left_one'             => 'Ce secret peut encore être lu une fois, puis il sera détruit.',

@@ -9,7 +9,7 @@ import { limits, resetLimits } from './limits.js';
 import { linkProof } from './link.js';
 import { clearPassword } from './password.js';
 import { chosenFiles, filesProblem, forgetFiles, maxSize, readFiles, tooLarge, whenFilesChange } from './picked.js';
-import { showResult } from './result.js';
+import { forgetLink, linkAtRisk, showResult } from './result.js';
 import { upload } from './upload.js';
 import './arrived.js';
 
@@ -30,9 +30,10 @@ secret.addEventListener('input', () => secret.setCustomValidity(''));
 whenFilesChange(syncLanguages);
 syncLanguages();
 
-// A reload empties the form, and a pull of the finger is enough on a phone.
+// A reload empties the form, or takes the link away, and a pull of the finger is
+// enough on a phone.
 window.addEventListener('beforeunload', (ev) => {
-  if (!untouched()) ev.preventDefault();
+  if (!untouched() || linkAtRisk()) ev.preventDefault();
 });
 
 // The page shown while files are on their way, in place of the form.
@@ -79,7 +80,6 @@ async function prepare(asks) {
   return attempt;
 }
 
-async function send(body) {
 /** Takes the token of a session opened since, in another tab: this page was served
  *  with that of the one before. False when nobody is signed in. */
 async function renewToken() {
@@ -96,6 +96,7 @@ async function renewToken() {
 
 const signedOut = (err) => err.code === 'unauthorized' || err.code === 'bad_csrf';
 
+async function send(body) {
   const once = () => upload('api.php', {
     'Content-Type': 'application/json',
     'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content,
@@ -125,8 +126,8 @@ function empty() {
 createForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   hide('create-error');
-  if (filesProblem() !== '') return;
   hide('sign-in-again');
+  if (filesProblem() !== '') return;
   const btn = document.getElementById('submit-btn');
   const label = btn.textContent;
   let lostFocus = false;
@@ -145,7 +146,7 @@ createForm.addEventListener('submit', async (ev) => {
     const data = await send(body);
     attempt = null;
     // The password that encrypted, whatever the field holds now: the reader needs it.
-    showResult({ id: data.id, urlKey, deleteToken: data.delete_token, password: used });
+    showResult(data, urlKey, used);
     empty();
   } catch (err) {
     if (err.code === 'key_reused') attempt = null;
@@ -153,8 +154,8 @@ createForm.addEventListener('submit', async (ev) => {
     createForm.inert = false;
     setText('create-error', signedOut(err) ? t('session_expired') : t('create_failed', { error: err.message }));
     show('create-error');
-    if (!document.getElementById('sending').classList.contains('hidden')) {
     if (signedOut(err)) show('sign-in-again');
+    if (!document.getElementById('sending').classList.contains('hidden')) {
       hide('sending');
       createForm.classList.remove('hidden');
     }
@@ -170,9 +171,21 @@ createForm.addEventListener('submit', async (ev) => {
 
 document.getElementById('submit-btn').disabled = false;
 
-document.getElementById('new-paste').addEventListener('click', () => {
+const withoutLink = document.getElementById('without-link');
+
+function another() {
+  forgetLink();
   hide('result');
   syncLanguages();
   createForm.classList.remove('hidden');
   secret.focus();
+}
+
+document.getElementById('new-paste').addEventListener('click', () => {
+  if (linkAtRisk()) withoutLink.showModal();
+  else another();
+});
+document.getElementById('without-link-go').addEventListener('click', () => {
+  withoutLink.close();
+  another();
 });

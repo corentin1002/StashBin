@@ -58,6 +58,9 @@ return [
     'create.qr_help'             => 'Mit der Handykamera zu scannen. Der Code enthält den ganzen Link: Wer ihn sieht, kann das Geheimnis öffnen.',
     'create.qr_image'            => 'QR-Code des Links zum Teilen',
     'create.another'             => 'Weiteres Geheimnis erstellen',
+    'create.without_link_title'  => 'Ohne den Link fortfahren?',
+    'create.without_link_text'   => 'Sie haben ihn nicht kopiert, und er wird nicht wieder angezeigt. Ohne ihn kann niemand dieses Geheimnis öffnen.',
+    'create.without_link_confirm' => 'Ohne den Link fortfahren',
 
     // --- Lifetimes ----------------------------------------------------------
     'expire.1h'     => '1 Stunde',
@@ -437,6 +440,11 @@ return [
     'js.bad_password'         => 'Falsches Passwort. Prüfen Sie die Groß- und Kleinschreibung, oder fragen Sie den Absender noch einmal danach.',
     'js.bad_expiry'           => 'Wählen Sie ein Datum und eine Uhrzeit in der Zukunft.',
     'js.late_expiry'          => 'So lange wird ein Geheimnis hier nicht aufbewahrt. Wählen Sie ein Datum bis spätestens {date}.',
+    'js.result_expires'       => 'Läuft am {date} ab.',
+    'js.result_forever'       => 'Läuft nie ab.',
+    'js.result_once'          => 'Nur einmal lesbar.',
+    'js.result_reads'         => '{count}-mal lesbar.',
+    'js.result_unlimited'     => 'Beliebig oft lesbar.',
     'js.burn_already_fetched' => 'Schließen Sie diese Seite nicht: Dieses Geheimnis kann nicht erneut geöffnet werden.',
     'js.limited'              => 'Dieses Geheimnis kann noch {count}-mal gelesen werden. Das Anzeigen zählt als einmal.',
     'js.left_one'             => 'Dieses Geheimnis kann noch einmal gelesen werden, dann wird es vernichtet.',

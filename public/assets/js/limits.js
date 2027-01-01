@@ -43,7 +43,7 @@ function syncExpiry() {
     expireDate.value = dateValue(tomorrow());
     expireTime.value = timeValue(tomorrow());
   }
-  expireDate.min = dateValue(soon);
+  expireDate.min = dateValue(new Date());
   if (longest) expireDate.max = dateValue(latest());
 }
 
@@ -71,9 +71,9 @@ syncExpiry();
 const reads = document.getElementById('reads');
 const readsCustom = document.getElementById('reads-custom');
 function syncReads() {
-  document.getElementById('reads-open').classList.toggle('hidden', reads.value !== '');
   const custom = reads.value === 'custom';
   document.getElementById('reads-help').classList.toggle('hidden', reads.value === '');
+  document.getElementById('reads-open').classList.toggle('hidden', reads.value !== '');
   document.getElementById('reads-custom-field').classList.toggle('hidden', !custom);
   readsCustom.disabled = !custom;
 }

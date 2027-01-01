@@ -30,6 +30,7 @@ document.addEventListener('click', async (ev) => {
   try {
     await navigator.clipboard.writeText(el.tagName === 'INPUT' ? el.value : el.textContent);
     answer(btn, 'copied');
+    el.dispatchEvent(new Event('taken'));
   } catch {
     leaveSelected(el);
     answer(btn, 'copy_failed');
@@ -45,6 +46,7 @@ for (const btn of navigator.share ? document.querySelectorAll('button.share') : 
     const el = document.getElementById(btn.dataset.share);
     try {
       await navigator.share({ url: el.value });
+      el.dispatchEvent(new Event('taken'));
     } catch (err) {
       // Closing the menu without choosing is not a failure.
       if (err.name === 'AbortError') return;

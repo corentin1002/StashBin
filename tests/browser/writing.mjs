@@ -139,12 +139,69 @@ await test('each button that copies or shows says what', async () => {
 
 group('Once it is created');
 
+await test('the page says until when it can be read, and how many times', async () => {
+  const says = () => page.textContent('#result-limits');
+  await createSecret(page, { text: 'x', expire: '1d', burn: true });
+  const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString('fr-FR', { dateStyle: 'long' });
+  assertTrue((await says()).includes(tomorrow) && (await says()).includes('une seule fois'), await says());
+  await createSecret(page, { text: 'x', expire: 'never', reads: 3 });
+  assertEq('N’expire jamais. Lisible 3 fois.', await says(), 'a number of times');
+  await createSecret(page, { text: 'x', expire: '1h' });
+  assertTrue((await says()).includes('autant de fois'), 'or no limit');
+});
+
 await test('untouched, the form makes a secret that is read once, and says what no limit means', async () => {
   await page.goto(`${BASE}/index.php`);
   assertEq('1', await page.inputValue('#reads'), 'a single time');
   assertTrue(await page.isHidden('#reads-open') && await page.isVisible('#reads-help'), 'with what that means');
   await page.selectOption('#reads', '');
   assertTrue(await page.isVisible('#reads-open') && await page.isHidden('#reads-help'), 'and another warning without a limit');
+});
+
+await test('a link nobody has copied is not let go without a question', async () => {
+  const p = await context.newPage();
+  const asked = [];
+  p.on('dialog', (d) => { asked.push(d.type()); d.dismiss(); });
+  const make = async () => {
+    await p.fill('#secret', 'à ne pas perdre');
+    await p.click('#submit-btn');
+    await p.waitForSelector('#result:not(.hidden)');
+  };
+  const leave = async () => {
+    asked.length = 0;
+    await p.evaluate(() => setTimeout(() => window.location.reload(), 0));
+    await p.waitForTimeout(700);
+    return asked.join();
+  };
+  await p.goto(`${BASE}/index.php`);
+  await make();
+  assertEq('beforeunload', await leave(), 'the browser asks before leaving');
+  const link = await p.inputValue('#share-link');
+  await p.click('#new-paste');
+  await p.getByRole('alertdialog').getByRole('button', { name: 'Annuler' }).click();
+  assertEq(link, await p.inputValue('#share-link'), 'nor does the button drop it at once');
+  await p.click('#new-paste');
+  await p.getByRole('alertdialog').getByRole('button', { name: 'Continuer sans le lien' }).click();
+  assertTrue(await p.isVisible('#create-form') && await p.isHidden('#result'), 'unless one insists');
+  assertEq('', await p.inputValue('#share-link'), 'and it is then forgotten');
+
+  // Each way of taking it is enough.
+  for (const [how, take] of Object.entries({
+    'by hand': async () => { await p.focus('#share-link'); await p.evaluate(() => { document.getElementById('share-link').select(); document.execCommand('copy'); }); },
+    'its code': () => p.click('#qr summary'),
+  })) {
+    await make();
+    await take();
+    await p.waitForTimeout(100);
+    await p.click('#new-paste');
+    assertTrue(await p.isVisible('#create-form'), `${how}: no question`);
+  }
+  await make();
+  await p.evaluate(() => { navigator.clipboard.writeText = async () => {}; });
+  await p.click('#share-link-copy');
+  await p.waitForFunction(() => document.getElementById('share-link-copy').textContent.includes('Copié'));
+  assertEq('', await leave(), 'copied with its button, one leaves freely');
+  await p.close();
 });
 
 await test('a file dropped anywhere on the page is added, and never opened in its place', async () => {
