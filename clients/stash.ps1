@@ -22,7 +22,7 @@ Passwords come from the environment because other programs can read the argument
 of a command.
 
 .PARAMETER Expire
-1h, 1d, 1w, 1m or never (the instance decides otherwise), or a date, a time and its
+1h, 1d, 1w or 1m (unless the instance decides otherwise), or a date, a time and its
 zone: 2027-01-31T18:00+01:00
 
 .PARAMETER Burn

@@ -48,7 +48,7 @@ $password | .\stash.ps1 -Expire 1d -Burn
 
 | `stash.py`, `stash.php` | `stash.ps1` | |
 |---|---|---|
-| `--expire=1d` | `-Expire 1d` | `1h`, `1d`, `1w`, `1m`, `never`, or a date with its time and zone: `2027-01-31T18:00+01:00` |
+| `--expire=1d` | `-Expire 1d` | `1h`, `1d`, `1w`, `1m`, or a date with its time and zone: `2027-01-31T18:00+01:00` |
 | `--burn` | `-Burn` | Destroyed as soon as it is read |
 | `--reads=3` | `-Reads 3` | Destroyed at the third reading, up to 100 |
 | `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Attaches files, up to 50. No text is then read |
@@ -85,7 +85,7 @@ Written this way, in bash or zsh, neither the token nor the secret shows in the 
 | Field | Value |
 |---|---|
 | `secret` | The text to share, required |
-| `expire` | `1h`, `1d`, `1w`, `1m` or `never`, as set by `expirations`; `default_expiration` when left out. Or `custom`, with `expires_at` |
+| `expire` | `1h`, `1d`, `1w` or `1m`, unless `expirations` says otherwise; `default_expiration` when left out. Or `custom`, with `expires_at` |
 | `expires_at` | The instant it expires, a Unix timestamp (`date -d '2027-01-31 18:00' +%s`), only with `"expire": "custom"` |
 | `burn` | `true` to destroy it as soon as it is read, `false` when left out |
 | `max_reads` | How many times it can be read before it is destroyed, from 1 to 100; no limit when left out, whatever the form of the site offers. `1` is the same as `burn` |

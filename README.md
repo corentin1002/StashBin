@@ -15,7 +15,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Authenticated creation** — accounts are managed from the interface or the CLI; without one, no secret can be created. Disabled by a single line (`'auth' => false`) for an open instance, when access is already restricted some other way.
 - **Read by link** — the decryption key travels in the URL's `#` fragment, which is never sent to the server.
 - **Optional password** — mixed into key derivation (PBKDF2-SHA256, 600,000 iterations); with it, the link alone is not enough. The page and the clients can make one up, and give it next to the link.
-- **Expiry** — from 1 hour to never, or a date and time of your own choosing, with automatic purging.
+- **Expiry** — from 1 hour to 30 days, or a date and time of your own choosing, with automatic purging.
 - **A number of reads** — one unless you say otherwise, a few, any number up to 100, or no limit; the last one destroys the secret. A confirmation screen comes before each, so that none is spent by mistake.
 - **Rules, if you want them** — a longest lifetime, a highest number of reads: set in `config.php`, they apply to the site and to the API alike.
 - **A QR code of the link** — for someone next to you, who scans it with their phone. The browser draws it, and shows it only once you unfold it: the server never sees the link.

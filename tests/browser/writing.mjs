@@ -84,11 +84,10 @@ await test('what is being sent can no longer be changed', async () => {
 });
 
 await test('another secret starts from the usual choices, lifetime included', async () => {
-  await createSecret(page, { text: 'pour toujours', expire: 'never', reads: 5 });
+  await createSecret(page, { text: 'longtemps', expire: '1m', reads: 5 });
   await another(page);
   const usual = await page.evaluate(() => [...document.querySelectorAll('#expire, #reads')].every((list) => list.selectedOptions[0].defaultSelected));
   assertTrue(usual, 'and not from the previous ones');
-  assertTrue(await page.isHidden('#forever-warning'), 'nor with their warning');
 });
 
 await test('a code that cannot be drawn does not take the link with it', async () => {
@@ -144,7 +143,13 @@ await test('the page says until when it can be read, and how many times', async 
   await createSecret(page, { text: 'x', expire: '1d', burn: true });
   const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString('fr-FR', { dateStyle: 'long' });
   assertTrue((await says()).includes(tomorrow) && (await says()).includes('une seule fois'), await says());
-  await createSecret(page, { text: 'x', expire: 'never', reads: 3 });
+  // What an instance that offers it would answer.
+  await page.route('**/api.php', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...await res.json(), expires: null } });
+  });
+  await createSecret(page, { text: 'x', expire: '1d', reads: 3 });
+  await page.unroute('**/api.php');
   assertEq('N’expire jamais. Lisible 3 fois.', await says(), 'a number of times');
   await createSecret(page, { text: 'x', expire: '1h' });
   assertTrue((await says()).includes('autant de fois'), 'or no limit');

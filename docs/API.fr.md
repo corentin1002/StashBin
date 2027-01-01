@@ -48,7 +48,7 @@ $password | .\stash.ps1 -Expire 1d -Burn
 
 | `stash.py`, `stash.php` | `stash.ps1` | |
 |---|---|---|
-| `--expire=1d` | `-Expire 1d` | `1h`, `1d`, `1w`, `1m`, `never`, ou une date avec son heure et son fuseau : `2027-01-31T18:00+01:00` |
+| `--expire=1d` | `-Expire 1d` | `1h`, `1d`, `1w`, `1m`, ou une date avec son heure et son fuseau : `2027-01-31T18:00+01:00` |
 | `--burn` | `-Burn` | Détruit dès sa lecture |
 | `--reads=3` | `-Reads 3` | Détruit à la troisième lecture, jusqu'à 100 |
 | `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Joint des fichiers, jusqu'à 50. Aucun texte n'est alors lu |
@@ -85,7 +85,7 @@ JSON
 | Champ | Valeur |
 |---|---|
 | `secret` | Le texte à partager, obligatoire |
-| `expire` | `1h`, `1d`, `1w`, `1m` ou `never`, selon `expirations` ; `default_expiration` s'il est omis. Ou `custom`, avec `expires_at` |
+| `expire` | `1h`, `1d`, `1w` ou `1m`, sauf si `expirations` en décide autrement ; `default_expiration` s'il est omis. Ou `custom`, avec `expires_at` |
 | `expires_at` | L'instant de l'expiration, un horodatage Unix (`date -d '2027-01-31 18:00' +%s`), seulement avec `"expire": "custom"` |
 | `burn` | `true` pour le détruire dès sa lecture, `false` s'il est omis |
 | `max_reads` | Combien de fois il peut être lu avant d'être détruit, de 1 à 100 ; sans limite s'il est omis, quoi que propose le formulaire du site. `1` équivaut à `burn` |

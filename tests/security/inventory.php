@@ -60,7 +60,7 @@ test('a signed-in user cannot erase somebody else\'s history', function () use (
 test('clearing the history spares live secrets', function () use ($http, $token) {
     // The sweep takes away entries, never ciphertext: a secret still readable
     // has no business disappearing from the list that watches it.
-    $alive = $http->createSecret(['expire' => 'never'], $token)->json()['id'];
+    $alive = $http->createSecret(['expire' => '1m'], $token)->json()['id'];
     $spent = $http->createSecret(['burn' => true], $token)->json()['id'];
     $http->get('/api.php?id=' . $spent);
 

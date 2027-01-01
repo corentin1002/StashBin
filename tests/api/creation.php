@@ -185,10 +185,17 @@ foreach (['1h' => 3600, '1d' => 86400, '1w' => 604800, '1m' => 2592000] as $key 
     });
 }
 
-test('"never" records no expiry at all', function () use ($http, $token) {
-    $id = $http->createSecret(['expire' => 'never'], $token)->json()['id'];
-    $stored = db()->query('SELECT expires FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn();
-    assert_eq(null, $stored, 'expires column is null');
+test('a secret without an end is not on offer, unless an administrator says so', function () use ($http, $token, $user, $pass) {
+    $res = $http->createSecret(['expire' => 'never'], $token);
+    assert_eq([400, 'unknown_expiration'], [$res->status, $res->json()['code']], 'refused');
+    with_config("'1m'    => 2592000,", "'1m' => 2592000, 'never' => null,", static function (string $at) use ($user, $pass): void {
+        $person = new Http($at);
+        $token = $person->login($user, $pass);
+        assert_contains('data-forever', $person->get('/index.php')->body, 'in the form, which warns about it');
+        $made = $person->createSecret(['expire' => 'never'], $token)->json();
+        $stored = db()->query('SELECT expires FROM pastes WHERE id = ' . db()->quote($made['id']))->fetchColumn();
+        assert_eq([null, null], [$made['expires'], $stored], 'no expiry at all');
+    });
 });
 
 test('with nothing specified, the configured default lifetime applies', function () use ($http, $token) {
@@ -284,7 +291,7 @@ test('an instant sent without asking for "custom" is refused, not ignored (400)'
 test('an error says which field is wrong, or what is on offer', function () use ($http, $token, $minimal) {
     $said = static fn (array $body): string => $http->createSecret(['raw' => $body], $token)->json()['error'];
     assert_contains('burn', $said(['payload' => $minimal, 'burn' => 'true']), 'the field');
-    assert_contains('1h, 1d, 1w, 1m, never, custom', $said(['payload' => $minimal, 'expire' => '2h']), 'the lifetimes');
+    assert_contains('1h, 1d, 1w, 1m, custom', $said(['payload' => $minimal, 'expire' => '2h']), 'the lifetimes');
     assert_contains('payload', $said([]), 'what is missing');
 });
 
@@ -293,7 +300,6 @@ test('the answer says what was understood', function () use ($http, $token, $min
     $at = time() + 600;
     $chosen = $answer(['expire' => 'custom', 'expires_at' => $at, 'max_reads' => 3]);
     assert_eq([$at, 3], [$chosen['expires'], $chosen['max_reads']], 'the instant and the number of reads');
-    $open = $answer(['expire' => 'never']);
-    assert_eq([null, null], [$open['expires'], $open['max_reads']], 'no limit at all');
+    assert_eq(null, $answer(['expire' => '1d'])['max_reads'], 'no limit');
     assert_eq(1, $answer(['burn' => true])['max_reads'], 'single use');
 });

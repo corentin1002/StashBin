@@ -828,6 +828,12 @@ await test('a secret that never expires is warned about before it is created', a
   await page.goto(`${BASE}/index.php`);
   const warned = () => page.isVisible('#forever-warning');
   assertTrue(!(await warned()), 'nothing to warn about under the default lifetime');
+  // As config.php would have it, once an administrator has added it.
+  await page.evaluate(() => {
+    const never = new Option('Jamais', 'never');
+    never.setAttribute('data-forever', '');
+    document.getElementById('expire').prepend(never);
+  });
   await page.selectOption('#expire', 'never');
   assertTrue(await warned(), 'warned as soon as it is picked');
   assertTrue((await page.textContent('#forever-warning')).includes('n’expirera jamais'), 'in plain words');

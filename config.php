@@ -207,13 +207,14 @@ return [
     // Entries shown at a time in a creator's inventory.
     'secrets_per_page' => 50,
 
-    // Lifetimes on offer (key => seconds, null = unlimited).
+    // Lifetimes on offer (key => seconds). To offer one without an end, add
+    // 'never' => null: such a secret stays readable until somebody deletes it, and
+    // outlives the account of whoever created it.
     'expirations' => [
         '1h'    => 3600,
         '1d'    => 86400,
         '1w'    => 604800,
         '1m'    => 2592000,
-        'never' => null,
     ],
     'default_expiration' => '1w',
 

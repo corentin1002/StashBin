@@ -176,7 +176,7 @@ await test('a burned secret is reported as destroyed, and the replay is logged',
 await test('one button clears every finished entry at once', async () => {
   // Expired entries pile up on their own; removing them one at a time is what
   // this button exists to spare.
-  const live = idOf((await createSecret(page, { text: 'toujours valide', expire: 'never' })).share);
+  const live = idOf((await createSecret(page, { text: 'toujours valide', expire: '1m' })).share);
   const spent = [];
   for (const text of ['fini 1', 'fini 2']) {
     const { share } = await createSecret(page, { text, burn: true });

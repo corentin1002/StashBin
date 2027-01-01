@@ -15,14 +15,13 @@ test('honours the STASHBIN_DB environment variable', function () {
     assert_eq(getenv('STASHBIN_DB'), config()['db'], 'database path overridden');
 });
 
-test('offers the five lifetimes, "never" being unlimited', function () {
+test('offers four lifetimes, none of them without an end', function () {
     $e = config()['expirations'];
-    assert_eq(['1h', '1d', '1w', '1m', 'never'], array_keys($e), 'set of lifetimes');
+    assert_eq(['1h', '1d', '1w', '1m'], array_keys($e), 'set of lifetimes');
     assert_eq(3600, $e['1h'], 'one hour');
     assert_eq(86400, $e['1d'], 'one day');
     assert_eq(604800, $e['1w'], 'one week');
     assert_eq(2592000, $e['1m'], 'one month');
-    assert_eq(null, $e['never'], '"never" is null, not 0');
 });
 
 test('the default lifetime is one of the lifetimes on offer', function () {

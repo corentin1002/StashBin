@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - With accounts, the page no longer shows a deletion link next to the one to send, which was easy to mistake for it. The list of secrets deletes just as well.
 - "Specific date and time" starts from tomorrow at the same time, and no longer from two minutes ahead.
 - **The clients no longer send what is on the standard input along with `--file`**, unless `--stdin` asks for it: in a loop, it was the rest of the list, for the wrong person. They stop and say so, rather than leave a text out.
+- **"Never" is no longer among the lifetimes on offer.** Such a secret outlived even the account of its author. To offer it again, add `'never' => null` to `expirations` in `config.php`; until then, scripts that ask for it are answered `unknown_expiration`. Secrets already created are left as they are.
 - Signing in lasts two hours without a visit and a day at most, unless "Stay signed in" is ticked. It used to depend on the server, some twenty minutes on most.
 - Updating signs everybody out once, where the site is on HTTPS: the session cookie has another name.
 
@@ -47,7 +48,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Ten wrong passwords no longer lock a whole office out.** They were counted for the address, which everybody there may share: a script left with an old password was enough. They now count for the account from that address, and fifty are needed for the address itself (`login_max_failures_address`). A new password, chosen by a link, opens the account at once.
 - The button to sign out, on a page opened before signing in again, did nothing and said nothing. It now says that you are still signed in.
 - A browser that refuses cookies is told so when signing in, rather than "session expired" for ever. One whose cookie is damaged gets another.
-- A phone no longer adds a capital to the name typed on the sign-in page.
 
 ### Security
 

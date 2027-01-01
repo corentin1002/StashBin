@@ -9,7 +9,7 @@
 //   php stash.php --file=report.pdf [--file=key.pem]
 //   printf %s "$secret" | php stash.php --encrypt [--expire=1d] [--burn] [--reads=3] > secret.json
 //
-//   --expire=WHEN  1h, 1d, 1w, 1m or never (the instance decides otherwise), or
+//   --expire=WHEN  1h, 1d, 1w or 1m (unless the instance decides otherwise), or
 //                  a date, a time and its zone: 2027-01-31T18:00+01:00
 //   --burn         destroyed as soon as it is read
 //   --reads=N      destroyed at the Nth reading, from 1 to 100

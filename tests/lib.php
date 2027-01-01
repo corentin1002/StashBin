@@ -181,12 +181,12 @@ function run_cli(string $script, array $arguments = [], string $stdin = '', arra
 // A second instance over the same database, with other environment variables: the
 // settings are read at startup. A null value removes the variable.
 // What it writes in its log goes to $log.
-function with_instance(array $env, callable $use, string $log = '/dev/null'): void
+function with_instance(array $env, callable $use, string $log = '/dev/null', string $root = ROOT): void
 {
     $port = 8099;
     $silent = ['file', $log, 'w'];
     $server = proc_open(
-        [PHP_BINARY, '-S', "127.0.0.1:$port", '-t', ROOT . '/public'],
+        [PHP_BINARY, '-S', "127.0.0.1:$port", '-t', "$root/public"],
         [1 => $silent, 2 => $silent],
         $pipes,
         null,
@@ -202,6 +202,23 @@ function with_instance(array $env, callable $use, string $log = '/dev/null'): vo
     } finally {
         proc_terminate($server);
         proc_close($server);
+    }
+}
+
+// The same with a line an administrator would change in config.php, for what no
+// environment variable sets.
+function with_config(string $line, string $changed, callable $use): void
+{
+    $root = sys_get_temp_dir() . '/stashbin-config-' . getmypid();
+    mkdir($root);
+    try {
+        exec('cp -r ' . implode(' ', array_map(static fn (string $part): string => escapeshellarg(ROOT . "/$part"), ['src', 'public', 'config.php'])) . ' ' . escapeshellarg($root));
+        $config = (string) file_get_contents("$root/config.php");
+        assert_eq(1, substr_count($config, $line), 'the line is in config.php');
+        file_put_contents("$root/config.php", str_replace($line, $changed, $config));
+        with_instance([], $use, root: $root);
+    } finally {
+        exec('rm -r ' . escapeshellarg($root));
     }
 }
 

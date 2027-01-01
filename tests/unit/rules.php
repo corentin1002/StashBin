@@ -11,7 +11,7 @@ $ruled = static fn (array $rules): array => creation_rules($rules + [
 test('nothing is imposed as delivered, nor by a config.php from before the rules', function () use ($ruled) {
     foreach (['as delivered' => creation_rules(config()), 'older file' => $ruled([])] as $what => $rules) {
         assert_eq([null, null, '1w'], [$rules['longest'], $rules['reads'], $rules['default']], $what);
-        assert_true(array_key_exists('never', $rules['lifetimes']), "$what: never is on offer");
+        assert_eq($what === 'older file', array_key_exists('never', $rules['lifetimes']), "$what: never only where the file has it");
         assert_eq(null, broken_rule($rules, null, null, 1000), "$what: anything goes");
     }
 });
