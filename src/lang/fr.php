@@ -442,6 +442,7 @@ return [
     'health.sso_no_extension' => 'PHP n’a pas les extensions curl et openssl : la connexion unique ne peut pas fonctionner. Installez php-curl.',
     'health.sso_incomplete' => 'Le réglage sso de config.php est incomplet : vérifiez client_id et client_secret.',
     'health.sso_cleartext' => 'L’adresse issuer du réglage sso doit commencer par https:// : la connexion unique est désactivée.',
+    'health.sso_anyone'    => 'Le fournisseur répond de n’importe qui dans le monde, et le réglage sso n’a pas de « group » : la connexion unique est coupée, sinon tous pourraient ouvrir un compte. Pour Google, indiquez votre domaine : voir docs/ADMINISTRATION.md.',
     'health.rules' => 'Règles des secrets',
     'health.rules_none' => 'Aucune règle imposée : chacun choisit la durée, les lectures et le mot de passe.',
     'health.rules_ok' => 'Tout nouveau secret suit les règles de config.php.',

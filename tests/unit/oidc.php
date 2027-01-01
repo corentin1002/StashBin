@@ -79,6 +79,10 @@ test('the setting has to be complete and over HTTPS', function () use ($sso) {
     assert_eq(null, sso_problem($sso), 'fine');
     assert_eq('cleartext', sso_problem(['issuer' => 'http://login.example'] + $sso), 'http');
     assert_eq('incomplete', sso_problem(['client_secret' => ''] + $sso), 'no secret');
+    foreach (['https://accounts.google.com', 'https://accounts.google.com/'] as $issuer) {
+        assert_eq('anyone', sso_problem(['issuer' => $issuer, 'group' => ''] + $sso), 'a provider that answers for the whole world');
+        assert_eq(null, sso_problem(['issuer' => $issuer, 'groups_claim' => 'hd', 'group' => 'example.com'] + $sso), 'unless it says for whom');
+    }
 });
 
 test('what is kept to ask again is sealed, and only opens with the client secret', function () use ($sso) {

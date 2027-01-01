@@ -122,7 +122,8 @@ return [
     //
     // "group" and "admin_group" are what the provider puts in its "groups"
     // claim: with Entra ID the object ID of a group, not its name. Google has no
-    // groups and lets every Google account in: see the README.
+    // groups and answers for every Google account in the world, so "group" is required:
+    // 'groups_claim' => 'hd', 'group' => 'example.com', with your Workspace domain.
     //
     // 'recheck' and 'grace' mean what they do above. To ask again without the
     // person being there, StashBin requests "offline access"; add

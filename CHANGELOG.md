@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Updating signs everybody out once, where the site is on HTTPS: the session cookie has another name.
 - **Somebody the company no longer vouches for keeps their API tokens, stopped.** They used to be deleted when a person left the group of the directory, and a mistake there cost every script its token. They work again if the person comes back. Disabling an account still deletes them.
 - When the company directory turns somebody away although their password is right (not in the group, password to be changed, account created here under the same name), the server's log says why, and the sign-in page where to look.
+- **Single sign-on with Google is off until `group` is set.** Without it, anybody with a Google account could open one here, and **Status** was green. If that is your case, give your domain **before updating**: see [Single sign-on](docs/ADMINISTRATION.md#single-sign-on).
 
 ### Added
 

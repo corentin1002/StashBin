@@ -28,6 +28,15 @@ function sso_settings(array $config): ?array
     ];
 }
 
+// Providers that answer for anybody in the world. Their own group or claim is then the
+// only thing that says who belongs to the company.
+const SHARED_ISSUERS = [
+    'https://accounts.google.com',
+    'https://gitlab.com',
+    // Personal Microsoft accounts.
+    'https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0',
+];
+
 // What keeps these settings from being used at all, or null.
 function sso_problem(array $settings): ?string
 {
@@ -37,7 +46,10 @@ function sso_problem(array $settings): ?string
     if (trim($settings['client_id']) === '' || trim($settings['client_secret']) === '') {
         return 'incomplete';
     }
-    return is_https_address($settings['issuer']) ? null : 'cleartext';
+    if (!is_https_address($settings['issuer'])) {
+        return 'cleartext';
+    }
+    return $settings['group'] === '' && in_array(strtolower(rtrim($settings['issuer'], '/')), SHARED_ISSUERS, true) ? 'anyone' : null;
 }
 
 function is_https_address(mixed $address): bool

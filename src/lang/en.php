@@ -435,6 +435,7 @@ return [
     'health.sso_no_extension' => 'PHP lacks the curl and openssl extensions: single sign-on cannot work. Install php-curl.',
     'health.sso_incomplete' => 'The sso setting in config.php is incomplete: check client_id and client_secret.',
     'health.sso_cleartext' => 'The issuer address of the sso setting must start with https://: single sign-on is off.',
+    'health.sso_anyone'    => 'The provider answers for anybody in the world, and the sso setting has no “group”: single sign-on is off, or everybody could open an account. For Google, give your domain: see docs/ADMINISTRATION.md.',
     'health.rules' => 'Rules for secrets',
     'health.rules_none' => 'No rule imposed: everyone chooses the lifetime, the reads and the password.',
     'health.rules_ok' => 'Every new secret follows the rules of config.php.',

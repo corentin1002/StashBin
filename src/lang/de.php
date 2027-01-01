@@ -434,6 +434,7 @@ return [
     'health.sso_no_extension' => 'PHP fehlen die Erweiterungen curl und openssl: Die Einmalanmeldung funktioniert nicht. Installieren Sie php-curl.',
     'health.sso_incomplete' => 'Die Einstellung sso in config.php ist unvollständig: Prüfen Sie client_id und client_secret.',
     'health.sso_cleartext' => 'Die Adresse issuer der Einstellung sso muss mit https:// beginnen: Die Einmalanmeldung ist abgeschaltet.',
+    'health.sso_anyone'    => 'Der Anbieter bürgt für jeden auf der Welt, und die Einstellung sso hat keine „group“: Single Sign-on ist abgeschaltet, sonst könnte jeder ein Konto eröffnen. Geben Sie für Google Ihre Domain an: siehe docs/ADMINISTRATION.md.',
     'health.rules' => 'Regeln für Geheimnisse',
     'health.rules_none' => 'Keine Regel vorgegeben: Laufzeit, Lesevorgänge und Passwort sind frei wählbar.',
     'health.rules_ok' => 'Jedes neue Geheimnis folgt den Regeln aus config.php.',

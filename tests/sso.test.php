@@ -347,6 +347,16 @@ test('our own accounts still sign in, and nobody is thrown out by a mistake', fu
     assert_eq(400, $create($token), 'nothing was lost once it answers again');
 });
 
+test('Google without a group is off, and the status page says why', function () use ($user, $pass, $message) {
+    with_instance(['STASHBIN_SSO_ISSUER' => 'https://accounts.google.com', 'STASHBIN_SSO_GROUP' => null], static function (string $at) use ($user, $pass, $message): void {
+        $browser = new Http($at);
+        assert_eq('login.php', $browser->get('/sso.php')->header('Location'), 'nobody is sent there');
+        $admin = new Http($at);
+        $admin->login($user, $pass);
+        assert_contains('répond de n’importe qui', html_entity_decode($admin->get('/admin.php')->body), 'said');
+    });
+});
+
 test('without the setting, its accounts open nothing', function () use ($sign_in, $row, $create) {
     $sign_in('alice');
     $token = create_token((int) $row('alice')['id'], 'backup', null);
