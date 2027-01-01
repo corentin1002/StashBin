@@ -74,8 +74,8 @@ param(
     [switch] $Burn,
     [ValidateRange(1, 100)] [int] $Reads,
     [string[]] $File = @(),
-    [ValidateRange(12, 64)] [int] $Generate,
     [switch] $Stdin,
+    [ValidateRange(12, 64)] [int] $Generate,
     [switch] $Json,
     [switch] $Encrypt,
     [switch] $Help,
@@ -86,8 +86,8 @@ begin {
     Set-StrictMode -Version 2
     $ErrorActionPreference = 'Stop'
     $Iterations = 600000
-    $Lines = New-Object System.Collections.Generic.List[string]
     $Local = '^http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|\z)'
+    $Lines = New-Object System.Collections.Generic.List[string]
 
     function ConvertTo-Base64Url([byte[]] $Bytes) {
         [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
@@ -124,8 +124,6 @@ begin {
         }
     }
 
-    function Get-RandomBytes([int] $Count) {
-        $bytes = New-Object byte[] $Count
     # In a loop that reads a list, what is there is the rest of the list, and not for
     # whoever receives this file.
     function Assert-NothingWaiting {
@@ -155,6 +153,8 @@ begin {
         (New-Object Management.Automation.PSCredential 'x', $typed).GetNetworkCredential().Password
     }
 
+    function Get-RandomBytes([int] $Count) {
+        $bytes = New-Object byte[] $Count
         $source = [Security.Cryptography.RandomNumberGenerator]::Create()
         $source.GetBytes($bytes)
         $source.Dispose()
@@ -330,25 +330,32 @@ namespace StashBin {
             $request.Headers['Authorization'] = $Authorization
             # What identifies us is for this address, not for wherever it might point.
             $request.AllowAutoRedirect = $false
+            # A proxy has no business with this very machine, and would read the token there.
+            if ($Url -match $Local) { $request.Proxy = $null }
             $request.Timeout = 120000
             $request.ContentLength = $bytes.Length
             $stream = $request.GetRequestStream()
             $stream.Write($bytes, 0, $bytes.Length)
-            # A proxy has no business with this very machine, and would read the token there.
-            if ($Url -match $Local) { $request.Proxy = $null }
             $stream.Close()
             $answer = $request.GetResponse()
         } catch {
             $cause = $_.Exception
             while ($cause -isnot [Net.WebException] -and $null -ne $cause.InnerException) { $cause = $cause.InnerException }
             if ($cause -is [Net.WebException]) { $answer = $cause.Response }
-            if ($null -eq $answer) { throw "Could not reach ${Url}: $($cause.Message)" }
+            if ($null -eq $answer) {
+                while ($null -ne $cause.InnerException) { $cause = $cause.InnerException }
+                throw "Could not reach ${Url}: $($cause.Message)"
+            }
         }
         $reader = New-Object IO.StreamReader $answer.GetResponseStream(), ([Text.Encoding]::UTF8)
         $said = try { $reader.ReadToEnd() } catch { '' }
         $status = [int] $answer.StatusCode
+        $to = $answer.Headers['Location']
         $answer.Close()
         try { $said = ConvertFrom-Json $said } catch { $said = $null }
+        if ($status -ge 300 -and $status -lt 400) {
+            $said = [pscustomobject] @{ error = "this address leads to $to, which STASHBIN_URL should name" }
+        }
         [pscustomobject] @{ Status = $status; Answer = $said }
     }
 
@@ -563,6 +570,8 @@ process {
 }
 
 end {
+    # Left by whatever ran before, it would say that this failed.
+    $global:LASTEXITCODE = 0
     if ($Help) {
         Get-Help $PSCommandPath -Detailed
         return
@@ -570,8 +579,6 @@ end {
     try {
         $fields = @()
         if ($PSBoundParameters.ContainsKey('Expire')) { $fields += ConvertTo-Lifetime $Expire }
-    # Left by whatever ran before, it would say that this failed.
-    $global:LASTEXITCODE = 0
         if ($Burn) { $fields += '"burn":true' }
         if ($PSBoundParameters.ContainsKey('Reads')) { $fields += '"max_reads":' + $Reads }
 

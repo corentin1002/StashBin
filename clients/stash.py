@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Creates a StashBin secret, and prints the link that reads it.
 
-  export STASHBIN_URL=https://stash.example.com STASHBIN_TOKEN=stash_...
+  export STASHBIN_URL=https://stash.example.com
+  read -rs STASHBIN_TOKEN; export STASHBIN_TOKEN # asks for it, out of the history
   python3 stash.py --burn                        # asks for the secret, unseen
   printf %s "$secret" | python3 stash.py [--expire=1d] [--burn] [--reads=3] [--json]
-  python3 stash.py --file=report.pdf [--file=key.pem] < /dev/null
+  python3 stash.py --file=report.pdf [--file=key.pem]
   printf %s "$secret" | python3 stash.py --encrypt [--expire=1d] > secret.json
 
   --expire=WHEN  1h, 1d, 1w, 1m or never (the instance decides otherwise), or
@@ -39,6 +40,11 @@ it uses the OpenSSL library of the system. Elsewhere it needs one package,
 cryptography: Python has no AES-GCM of its own. stash.php and stash.ps1 do the
 same.
 """
+import sys
+
+if sys.version_info < (3, 8):
+    sys.exit("This needs Python 3.8 or later.")
+
 import argparse
 import base64
 import ctypes
@@ -51,13 +57,13 @@ import json
 import os
 import re
 import secrets
+import select
 import shutil
-import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 
-import select
 ITERATIONS = 600000
 
 
@@ -199,18 +205,20 @@ LOCAL = re.compile(r"http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", re.IG
 
 
 def send_once(url, authorization, body):
-    request = urllib.request.Request(url, json.dumps(body).encode(), {
-        "Content-Type": "application/json",
-        "Authorization": authorization,
-    })
     # A proxy has no business with this very machine, and would read the token there.
     handlers = [Stay, urllib.request.ProxyHandler({})] if LOCAL.match(url) else [Stay]
     try:
+        request = urllib.request.Request(url, json.dumps(body).encode(), {
+            "Content-Type": "application/json",
+            "Authorization": authorization,
+        })
         with urllib.request.build_opener(*handlers).open(request, timeout=120) as answer:
             status, raw = answer.status, answer.read()
     except urllib.error.HTTPError as error:
+        if 300 <= error.code < 400:
+            return error.code, {"error": f"this address leads to {error.headers.get('Location')}, which STASHBIN_URL should name"}
         status, raw = error.code, error.read()
-    except (OSError, http.client.HTTPException) as error:
+    except (OSError, ValueError, http.client.HTTPException) as error:
         raise Failure(f"Could not reach {url}: {getattr(error, 'reason', error)}") from None
     try:
         answer = json.loads(raw)
@@ -454,6 +462,7 @@ def main(arguments):
     parser.add_argument("--burn", action="store_true")
     parser.add_argument("--reads", type=number_of_reads)
     parser.add_argument("--file", action="append", default=[])
+    parser.add_argument("--stdin", action="store_true")
     parser.add_argument("--generate", type=length_of_password)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--encrypt", action="store_true")
@@ -465,10 +474,13 @@ def main(arguments):
     if options.reads is not None:
         body["max_reads"] = options.reads
 
-    url = os.environ.get("STASHBIN_URL", "").rstrip("/")
-    local = re.match(r"http://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", url)
-    parser.add_argument("--stdin", action="store_true")
-    if not options.encrypt and not local and not url.startswith("https://"):
+    for name in ("STASHBIN_USER", "STASHBIN_PASS", "STASHBIN_SECRET_PASS"):
+        try:
+            os.environ.get(name, "").encode()
+        except UnicodeEncodeError:
+            raise Failure(f"{name} is not UTF-8 text.") from None
+    url = os.environ.get("STASHBIN_URL", "").strip().rstrip("/")
+    if not options.encrypt and not LOCAL.match(url) and not url.lower().startswith("https://"):
         raise Failure("STASHBIN_URL must be an https:// address: a password is sent there.")
 
     token = os.environ.get("STASHBIN_TOKEN", "").strip()
@@ -507,10 +519,13 @@ def main(arguments):
     link = f"{url}/view.php?id={answer['id']}#{base64url(url_key)}"
     delete_link = f"{url}/delete.php?id={answer['id']}#{answer['delete_token']}"
     made_up = {"password": password} if options.generate else {}
-    if options.json:
-        print(json.dumps({"link": link, "delete_link": delete_link, **made_up}))
-    else:
-        print(link, flush=True)
+    try:
+        print(json.dumps({"link": link, "delete_link": delete_link, **made_up}) if options.json else link, flush=True)
+    except OSError as error:
+        # Or Python tries again on its way out.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+        raise Failure(f"The secret is created, but its link could not be written ({error.strerror}): {link}") from None
+    if not options.json:
         if made_up:
             print(f"Password, to send another way than the link: {password}", file=sys.stderr)
     if not options.json and sys.stdout.isatty():
