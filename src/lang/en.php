@@ -47,6 +47,7 @@ return [
     'create.password_symbols'    => 'Symbols',
     'create.password_apart'      => 'It will not be shown again. Send it another way than the link: by phone or text message if the link goes by email.',
     'create.submit'              => 'Encrypt and create link',
+    'create.sign_in_again'       => 'Sign in, in a new tab',
     'create.done_title'          => 'Secret created.',
     'create.done_note'           => 'Pass this link on: it will not be shown again.',
     'create.share_link'          => 'Sharing link',
@@ -463,7 +464,7 @@ return [
     'js.error'                => 'Error: {error}',
     'js.network_error'        => 'The server did not answer as expected. Check your connection and try again.',
     'js.reading_cut'          => 'The connection was cut. The secret is not lost: try again from this page, within ten minutes.',
-    'js.session_expired'      => 'Your session has expired. Copy your text, reload the page, then add your files again if there were any.',
+    'js.session_expired'      => 'Your session has expired. Your text and files are still here: sign in, in a new tab, then come back and send again.',
 
     // --- API messages -------------------------------------------------------
     'error.invalid_id'         => 'invalid identifier',

@@ -46,6 +46,7 @@ return [
     'create.password_symbols'    => 'Sonderzeichen',
     'create.password_apart'      => 'Es wird nicht wieder angezeigt. Senden Sie es auf einem anderen Weg als den Link: per Telefon oder SMS, wenn der Link per E-Mail geht.',
     'create.submit'              => 'Verschlüsseln und Link erstellen',
+    'create.sign_in_again'       => 'In einem neuen Tab anmelden',
     'create.done_title'          => 'Geheimnis erstellt.',
     'create.done_note'           => 'Geben Sie diesen Link weiter: Er wird nicht noch einmal angezeigt.',
     'create.share_link'          => 'Link zum Teilen',
@@ -462,7 +463,7 @@ return [
     'js.error'                => 'Fehler: {error}',
     'js.network_error'        => 'Der Server hat nicht wie erwartet geantwortet. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
     'js.reading_cut'          => 'Die Verbindung wurde unterbrochen. Das Geheimnis ist nicht verloren: Versuchen Sie es auf dieser Seite innerhalb von zehn Minuten erneut.',
-    'js.session_expired'      => 'Ihre Sitzung ist abgelaufen. Kopieren Sie Ihren Text, laden Sie die Seite neu und fügen Sie gegebenenfalls Ihre Dateien erneut hinzu.',
+    'js.session_expired'      => 'Ihre Sitzung ist abgelaufen. Ihr Text und Ihre Dateien sind noch da: Melden Sie sich in einem neuen Tab an, kommen Sie hierher zurück und senden Sie erneut.',
 
     // --- API messages -------------------------------------------------------
     'error.invalid_id'         => 'ungültige Kennung',

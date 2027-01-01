@@ -54,6 +54,7 @@ return [
     'create.password_symbols'    => 'Symboles',
     'create.password_apart'      => 'Il ne sera plus affiché. Envoyez-le par un autre moyen que le lien : par téléphone ou SMS si le lien part par email.',
     'create.submit'              => 'Chiffrer et créer le lien',
+    'create.sign_in_again'       => 'Se connecter dans un nouvel onglet',
     'create.done_title'          => 'Secret créé.',
     'create.done_note'           => 'Transmettez ce lien : il ne sera plus affiché.',
     'create.share_link'          => 'Lien de partage',
@@ -470,7 +471,7 @@ return [
     'js.error'                => 'Erreur : {error}',
     'js.network_error'        => 'Le serveur n’a pas répondu comme prévu. Vérifiez votre connexion et réessayez.',
     'js.reading_cut'          => 'La connexion a été coupée. Le secret n’est pas perdu : réessayez depuis cette page, dans les dix minutes.',
-    'js.session_expired'      => 'Votre session a expiré. Copiez votre texte, rechargez la page, puis ajoutez à nouveau vos fichiers s’il y en avait.',
+    'js.session_expired'      => 'Votre session a expiré. Votre texte et vos fichiers sont toujours là : connectez-vous dans un nouvel onglet, puis revenez ici et envoyez à nouveau.',
 
     // --- API messages -------------------------------------------------------
     'error.invalid_id'         => 'identifiant invalide',

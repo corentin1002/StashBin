@@ -80,6 +80,22 @@ async function prepare(asks) {
 }
 
 async function send(body) {
+/** Takes the token of a session opened since, in another tab: this page was served
+ *  with that of the one before. False when nobody is signed in. */
+async function renewToken() {
+  const own = document.querySelector('meta[name="csrf-token"]');
+  try {
+    const page = await (await fetch('index.php')).text();
+    const fresh = new DOMParser().parseFromString(page, 'text/html').querySelector('meta[name="csrf-token"]');
+    if (fresh) own.content = fresh.content;
+    return fresh !== null;
+  } catch {
+    return false;
+  }
+}
+
+const signedOut = (err) => err.code === 'unauthorized' || err.code === 'bad_csrf';
+
   const once = () => upload('api.php', {
     'Content-Type': 'application/json',
     'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content,
@@ -87,9 +103,12 @@ async function send(body) {
   try {
     return await once();
   } catch (err) {
-    if (err.code !== 'network') throw err;
-    // Most often a line that drops for a moment.
-    await new Promise((resolve) => { setTimeout(resolve, 1500); });
+    if (signedOut(err)) {
+      if (!await renewToken()) throw err;
+    } else if (err.code === 'network') {
+      // Most often a line that drops for a moment.
+      await new Promise((resolve) => { setTimeout(resolve, 1500); });
+    } else throw err;
     return once();
   }
 }
@@ -107,6 +126,7 @@ createForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   hide('create-error');
   if (filesProblem() !== '') return;
+  hide('sign-in-again');
   const btn = document.getElementById('submit-btn');
   const label = btn.textContent;
   let lostFocus = false;
@@ -131,10 +151,10 @@ createForm.addEventListener('submit', async (ev) => {
     if (err.code === 'key_reused') attempt = null;
     // Before the message, which would not be announced.
     createForm.inert = false;
-    const expired = err.code === 'unauthorized' || err.code === 'bad_csrf';
-    setText('create-error', expired ? t('session_expired') : t('create_failed', { error: err.message }));
+    setText('create-error', signedOut(err) ? t('session_expired') : t('create_failed', { error: err.message }));
     show('create-error');
     if (!document.getElementById('sending').classList.contains('hidden')) {
+    if (signedOut(err)) show('sign-in-again');
       hide('sending');
       createForm.classList.remove('hidden');
     }

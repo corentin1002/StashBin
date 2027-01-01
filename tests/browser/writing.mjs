@@ -180,3 +180,25 @@ await test('a file dropped anywhere on the page is added, and never opened in it
   assertEq(false, text, 'a text dragged about is left to the browser');
   await p.close();
 });
+
+await test('a session that ends while writing costs nothing of what was written', async () => {
+  const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR' });
+  const p = await own.newPage();
+  await login(p);
+  await p.fill('#secret', 'écrit pendant une heure');
+  await p.setInputFiles('#file', { name: 'joint.txt', mimeType: 'text/plain', buffer: Buffer.from('joint') });
+  await own.clearCookies();
+  await p.click('#submit-btn');
+  await p.waitForSelector('#sign-in-again:not(.hidden)');
+  assertTrue((await p.textContent('#create-error')).includes('sont toujours là'), 'told that nothing is lost');
+  const [tab] = await Promise.all([own.waitForEvent('page'), p.click('#sign-in-again a')]);
+  await tab.fill('input[name="username"]', USER);
+  await tab.fill('input[name="password"]', PASS);
+  await Promise.all([tab.waitForURL('**/index.php*'), tab.click('button[type="submit"]')]);
+  await tab.close();
+  await p.click('#submit-btn');
+  await p.waitForSelector('#result:not(.hidden)');
+  assertTrue(await p.isHidden('#sign-in-again'), 'nothing more to do');
+  assertEq('écrit pendant une heure', await readSecret(context, await p.inputValue('#share-link'), { confirmBurn: true }), 'sent from the same page');
+  await own.close();
+});

@@ -139,6 +139,7 @@ $counts = reads_on_offer($rules['reads'], $rules['usual_reads']);
     </div>
 
     <p class="error hidden" id="create-error" role="alert"></p>
+    <p class="hidden" id="sign-in-again"><a href="login.php<?= e(lang_param()) ?>" target="_blank" rel="noopener"><?= e(t('create.sign_in_again')) ?></a></p>
     <div class="actions">
       <!-- Enabled by the script: pressed before it is there, on a slow network,
            the browser would load the page again and lose the text. -->

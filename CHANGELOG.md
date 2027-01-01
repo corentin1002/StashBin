@@ -19,8 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- Once a secret is created, the page says until when it can be read and how many times.
-- Files can be dropped onto the creation page. One that was used to open in its place, and the text was lost.
+- **A session that ends while a secret is being written no longer costs the text and the files.** The page sends again by itself once signed in elsewhere, and otherwise opens the sign-in page in a new tab.
+- **The link of a secret, shown once, can no longer be lost by a wrong click**: as long as nobody has copied it, leaving the page or creating another secret asks first.
 - **A connection cut while a secret arrives no longer loses it.** The server had already destroyed it, and the sender read that it had been opened. The page that asked for it now gets it again, by itself or when loaded again, for ten minutes, and nobody else does. A single-use secret is therefore erased as soon as it has been shown, or ten minutes later at the latest, rather than at the instant it is sent. A number of reads is not counted down twice either.
 - **A damaged link no longer destroys a single-use secret**, nor does its identifier alone, as found in the log of a web server. The page now shows that it holds the key, without telling the key: otherwise nothing is given and nothing is touched. This protects the secrets created from now on. **Update the server before the clients**: an older server refuses what the new ones send (`unknown_field`). A program that reads secrets has to send `X-Link-Proof`, described in the API documentation.
 - **The password of a secret is asked for before it is fetched**, and no longer after: whoever did not have it at hand lost a single-use secret by pressing the button. The browser also asks before leaving as soon as the secret is on its way.
