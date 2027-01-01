@@ -96,6 +96,7 @@ php -S localhost:8080 -t public     # development server
 | find one's way in the code | [docs/STRUCTURE.md](docs/STRUCTURE.md) |
 | try several versions of PHP and web servers | [containers/README.md](containers/README.md) |
 | run the tests, or write one | [tests/README.md](tests/README.md) |
+| change something, and know the rules | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | report a security problem, privately | [SECURITY.md](SECURITY.md) |
 | know what changed | [CHANGELOG.md](CHANGELOG.md) |
 

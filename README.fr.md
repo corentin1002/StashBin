@@ -96,6 +96,7 @@ php -S localhost:8080 -t public     # serveur de développement
 | se repérer dans le code | [docs/STRUCTURE.fr.md](docs/STRUCTURE.fr.md) |
 | essayer plusieurs versions de PHP et serveurs web | [containers/README.md](containers/README.md) (en anglais) |
 | lancer les tests, ou en écrire un | [tests/README.md](tests/README.md) (en anglais) |
+| proposer une modification, et connaître les règles | [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais) |
 | signaler une faille, en privé | [SECURITY.md](SECURITY.md) (en anglais) |
 | savoir ce qui a changé | [CHANGELOG.md](CHANGELOG.md) (en anglais) |
 

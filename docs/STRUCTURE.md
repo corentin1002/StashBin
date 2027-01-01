@@ -2,7 +2,7 @@
 
 ***English** · [Français](STRUCTURE.fr.md)* · [← README](../README.md)
 
-What each file is for. The rules the code follows are in [CLAUDE.md](../CLAUDE.md), in French.
+What each file is for. The rules the code follows, and the traps it has met, are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ```
 config.php          settings (authentication, expiries, max size,
@@ -22,16 +22,22 @@ public/             document root: pages, API, assets
 ├── delete.php      confirmation page behind the deletion link
 ├── secrets.php     the creator's inventory: states and access log
 ├── account.php     changing one's own password
-├── storage.php                     room left on the disk, and who takes it
 ├── tokens.php      creating and revoking one's API tokens
 ├── invite.php      choosing a password through an invitation
 ├── admin.php       state and health of the instance (administrators)
 ├── users.php       accounts (administrators)
 ├── invitations.php creating a user, and the pending links (administrators)
 ├── login.php       sign-in; logout.php, signing out
+├── sso.php         the way to the single sign-on provider, and back
 ├── about.php       purpose, version, licence, source code, how to install on a phone
 ├── manifest.php    what a browser needs to install it as an application
-└── assets/         styles, and js/: crypto.js, then one module per page
+└── assets/         style.css, app.css (the bar, lists, administration), dark.css
+    └── js/         one module per page, and what they share (common.js):
+                    crypto.js, all the encryption; link.js, the proof of the link;
+                    content.js, text and files put together; upload.js, receive.js,
+                    sending and receiving; limits.js, picked.js, result.js, parts
+                    of the creation page; qr.js, the QR code; arrived.js, loaded
+                    last, to say that every script is there
 tests/              full test set (see its README)
 ├── run.sh          single runner: builds, plays, cleans up
 ├── unit.test.php   functions in src/
@@ -41,7 +47,7 @@ tests/              full test set (see its README)
 ├── directory.test.php  signing in with a company directory
 ├── sso.test.php        signing in through an OpenID Connect provider
 ├── browser.test.mjs   cryptography and journeys, in a real browser
-├── unit/, api/, security/, browser/   the tests of each suite, by subject
+├── unit/, api/, security/, directory/, sso/, browser/   the tests of each suite, by subject
 ├── clients/        stash.ps1 from a PowerShell session, on Windows too
 ├── vector*.json    worked examples every client is checked against
 └── lib.php         assertions and HTTP client, dependency-free
@@ -58,6 +64,7 @@ src/                shared code, one file per domain, loaded by bootstrap.php
 ├── creation.php                    what a request that creates one goes through
 ├── pastes.php, reading.php         a secret stored, deleted; read
 ├── maintenance.php                 purging
+├── storage.php                     room left on the disk, and who takes it
 ├── rules.php                       what the administrator asks of new secrets
 ├── encryption.php                  encrypting for a program, when allowed
 ├── theme.php                       light or dark

@@ -165,3 +165,14 @@ test('the API reference lists every code the API answers with', function () {
         }
     }
 });
+
+test('the map of the project names every file of the code', function () {
+    foreach (['STRUCTURE.md', 'STRUCTURE.fr.md'] as $name) {
+        $map = (string) file_get_contents(ROOT . "/docs/$name");
+        foreach (['src/*.php', 'public/*.php', 'bin/*.php', 'clients/stash.*'] as $files) {
+            foreach (glob(ROOT . "/$files") as $file) {
+                assert_matches('/(?<![a-z-])' . preg_quote(basename($file), '/') . '/', $map, "$name: " . basename($file));
+            }
+        }
+    }
+});

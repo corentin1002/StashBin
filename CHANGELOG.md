@@ -44,6 +44,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Every detail of the `ldap` and `sso` settings can be given by an environment variable, for a container whose `config.php` cannot be changed.
 - `SECURITY.md`, linked from the About page: a private way to report a flaw, and how to hear about a release that fixes one.
 - Advice on sending a secret, on the About page and one click away from the form: how many reads, how to give the password, what to do after a mistake.
+- `CONTRIBUTING.md`: what StashBin promises, the tests that hold it, and the traps already met. All of it was in French only.
 
 ### Fixed
 
