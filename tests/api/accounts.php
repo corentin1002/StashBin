@@ -11,6 +11,13 @@ test('an account added with spaces around its name can sign in', function () use
     assert_eq(0, run_cli('user.php', ['del', 'cli-spaces'])[0], 'stored under the trimmed name');
 });
 
+test('a password piped from a list written on Windows is the one that was written', function () {
+    run_cli('user.php', ['add', 'cli-windows'], "a long password\r\n");
+    $hash = (string) db()->query("SELECT pass_hash FROM users WHERE username = 'cli-windows'")->fetchColumn();
+    assert_true(password_verify('a long password', $hash), 'without the end of the line');
+    run_cli('user.php', ['del', 'cli-windows']);
+});
+
 test('a name that is nothing but spaces is refused', function () {
     [$code, $output] = run_cli('user.php', ['add', '   '], "a long password\n");
     assert_eq(1, $code, 'refused');

@@ -118,7 +118,9 @@ begin {
         $all = New-Object IO.MemoryStream
         [Console]::OpenStandardInput().CopyTo($all)
         try {
-            (New-Object Text.UTF8Encoding $false, $true).GetString($all.ToArray())
+            # Windows puts a mark before the text, which nobody sees and a password
+            # would keep.
+            (New-Object Text.UTF8Encoding $false, $true).GetString($all.ToArray()) -replace '^\uFEFF', ''
         } catch {
             throw 'What comes from the standard input is not UTF-8 text.'
         }

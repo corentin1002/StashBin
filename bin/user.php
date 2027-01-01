@@ -35,9 +35,20 @@ function prompt_password(string $label): string
     // Hosts that disable the function show the password as it is typed.
     $echo = static fn (string $mode) => function_exists('shell_exec') && shell_exec("stty $mode 2>/dev/null");
     $echo('-echo');
-    $password = rtrim((string) fgets(STDIN), "\n");
+    // A list written on Windows ends its lines with two characters.
+    $password = rtrim((string) fgets(STDIN), "\r\n");
+    $again = $password;
+    if (stream_isatty(STDIN)) {
+        // Typed without seeing it: a slip would lock the person out.
+        fwrite(STDOUT, "\nOnce more: ");
+        $again = rtrim((string) fgets(STDIN), "\r\n");
+    }
     $echo('echo');
     fwrite(STDOUT, "\n");
+    if ($again !== $password) {
+        fwrite(STDERR, "These are two different passwords. Nothing was done.\n");
+        exit(1);
+    }
     $problem = password_problem($password);
     if ($problem !== null) {
         fwrite(STDERR, $problem === 'password_short'

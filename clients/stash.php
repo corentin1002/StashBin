@@ -377,6 +377,10 @@ function read_text(bool $files, bool $wanted): string
         fwrite(STDERR, "Type the secret, press Enter, then Ctrl-D.\n");
     }
     $text = (string) stream_get_contents(STDIN);
+    // Windows puts a mark before the text, which nobody sees and a password would keep.
+    if (str_starts_with($text, "\xEF\xBB\xBF")) {
+        $text = substr($text, 3);
+    }
     if (!preg_match('//u', $text)) {
         throw new RuntimeException('The secret is not UTF-8 text. To send it as it is, use --file.');
     }

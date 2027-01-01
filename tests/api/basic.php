@@ -126,6 +126,12 @@ $opened = static function (array $payload, string $urlKey, string $password = ''
 };
 
 // The other direction, on the very same vector, is in browser/attachment.mjs.
+test('stash.php leaves out the mark Windows puts before a text', function () use ($client) {
+    $sealed = static fn (string $text): int => preg_match('/"ct":\s*"([^"]+)"/', $client(['--encrypt'], $text)[1], $m) ? strlen($m[1]) : 0;
+    assert_true($sealed('hunter2') > 0, 'encrypted');
+    assert_eq($sealed('hunter2'), $sealed("\u{FEFF}hunter2"), 'the same length, so nothing more');
+});
+
 test('the client encrypts exactly as the browser does', function () use ($bytes) {
     require_once ROOT . '/clients/stash.php';
     $vector = json_decode((string) file_get_contents(ROOT . '/tests/vector-files.json'), true);

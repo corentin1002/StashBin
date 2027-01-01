@@ -442,7 +442,9 @@ def read_text(files, wanted):
         # Typed here rather than in the command, it stays out of the shell's history.
         return "" if files else ask_secret()
     if wanted or not files:
-        return as_text(sys.stdin.buffer.read())
+        # Windows puts a mark before the text, which nobody sees and a password would keep.
+        text = as_text(sys.stdin.buffer.read())
+        return text[1:] if text[:1] == "\ufeff" else text
     # In a loop that reads a list, what is there is the rest of the list, and not for
     # whoever receives this file.
     notice = threading.Timer(5, print, ["Waiting for the standard input to end. To leave it out: < /dev/null"], {"file": sys.stderr})

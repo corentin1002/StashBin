@@ -396,6 +396,13 @@ function scanLines(lines) {
   return decode(pixels, side, side);
 }
 
+for (const [name, command] of Object.entries(clients)) {
+  await test(`${name}: the mark Windows puts before a text is left out`, async () => {
+    const made = await run(command(), '\ufeffhunter2');
+    assertEq('hunter2', await readSecret(own, made.out.trim()), made.err);
+  });
+}
+
 await test('the QR codes the clients draw can be scanned, and are the same in each', async () => {
   const codes = JSON.parse(readFileSync('/app/tests/vector-qr.json', 'utf8'));
   for (const { text, lines } of codes) assertEq(text, scanLines(lines), `${text.length} characters`);
