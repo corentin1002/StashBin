@@ -8,9 +8,9 @@ function health_facts(): array
 {
     try {
         milestone('health');
-        $writable = true;
-    } catch (PDOException) {
-        $writable = false;
+        $database = 'ok';
+    } catch (PDOException $e) {
+        $database = is_storage_full($e) ? 'full' : 'readonly';
     }
     $root = (string) ($_SERVER['DOCUMENT_ROOT'] ?? '');
     return [
@@ -24,7 +24,8 @@ function health_facts(): array
         'public_url'    => public_url(config()),
         'document_root' => $root === '' ? '' : (string) realpath($root),
         'project_root'  => (string) realpath(dirname(__DIR__)),
-        'writable'      => $writable,
+        'database'      => $database,
+        'room'          => storage_room(),
         'largest'       => max_size(),
         'memory'        => ini_bytes((string) ini_get('memory_limit')),
         'post_max'      => ini_bytes((string) ini_get('post_max_size')),
@@ -109,6 +110,16 @@ function health_checks(array $f): array
         $mail = $f['mailer'] ? $verdict('ok', 'mail_ok') : $verdict('error', 'mail_no_program');
     }
 
+    if ($f['room'] === null) {
+        $space = $verdict('ok', 'space_unknown');
+    } else {
+        $space = match (true) {
+            !enough_room($f['room'], $f['largest']) => $verdict('error', 'space_full'),
+            $f['room']['disk'] < 20 * $f['largest'] => $verdict('warn', 'space_low'),
+            default => $verdict('ok', 'space_ok'),
+        } + ['vars' => ['free' => human_bytes($f['room']['disk'])]];
+    }
+
     // What creating a secret takes, measured: five times its size on MariaDB.
     $memory = $f['memory'] > 0 && $f['memory'] < 5 * $f['largest'];
 
@@ -124,7 +135,8 @@ function health_checks(array $f): array
         'settings' => $f['misunderstood'] === []
             ? $verdict('ok', 'settings_ok')
             : $verdict('error', 'settings_wrong') + ['vars' => ['names' => implode(', ', $f['misunderstood'])]],
-        'database' => $f['writable'] ? $verdict('ok', 'database_ok') : $verdict('error', 'database_readonly'),
+        'database' => $verdict($f['database'] === 'ok' ? 'ok' : 'error', 'database_' . $f['database']),
+        'space'    => $space,
         'proxy'    => $proxy,
         'address'  => match (true) {
             $f['public_url'] === null => $verdict('ok', 'address_none'),

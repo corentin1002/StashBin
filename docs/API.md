@@ -161,5 +161,6 @@ This is the simplest request a client in any language can produce. The clients w
 | 415 | `json_expected` | `Content-Type: application/json` is missing |
 | 429 | `throttled` | Too many failed sign-ins, or several calls at once with a username and password. Tokens have no such limit |
 | 503 | `directory_down` | With a username and password only: the company directory does not answer |
+| 507 | `storage_full` | The server has no room left: nothing was created, and a secret being read was not touched |
 
 Under Apache with PHP-FPM, add `CGIPassAuth On` to the `<Directory>` block, or PHP never sees the token and answers `unauthorized`. On an open instance, any credentials will do, but they must be sent.

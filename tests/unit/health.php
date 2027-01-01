@@ -8,8 +8,8 @@ $healthy = [
     'now' => 1_000_000, 'https' => true, 'forwarded_proto' => '', 'host' => 'stash.example', 'remote' => '203.0.113.7',
     'forwarded_for' => null, 'trust_proxy' => false,
     'document_root' => '/srv/stashbin/public', 'project_root' => '/srv/stashbin',
-    'writable' => true, 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2, 'largest' => 2 * 1024 ** 2, 'memory' => 128 * 1024 ** 2,
-    'misunderstood' => [],
+    'database' => 'ok', 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2, 'largest' => 2 * 1024 ** 2, 'memory' => 128 * 1024 ** 2,
+    'room' => ['disk' => 1024 ** 4, 'reusable' => 0], 'misunderstood' => [],
     'cron' => 1_000_000 - 900, 'mail_from' => '', 'mail_function' => true, 'mailer' => false,
     'public_url' => null, 'directory' => 'off', 'sso' => 'off', 'rules' => 'none',
 ];
@@ -54,7 +54,8 @@ test('an address that cannot be used is a problem', function () use ($verdict) {
 });
 
 test('a database that cannot be written, or is out of date, is a problem', function () use ($verdict) {
-    assert_eq(['error', 'database_readonly'], $verdict('database', ['writable' => false]), 'read only');
+    assert_eq(['error', 'database_readonly'], $verdict('database', ['database' => 'readonly']), 'read only');
+    assert_eq(['error', 'database_full'], $verdict('database', ['database' => 'full']), 'not a question of ownership');
 });
 
 test('a php.ini limit below max_size is pointed out', function () use ($verdict) {
@@ -69,6 +70,17 @@ test('a cron job never set up is advice, one that stopped is a problem', functio
     assert_eq(['warn', 'cron_never'], $verdict('cron', ['cron' => null]), 'never');
     assert_eq('ok', $verdict('cron', ['cron' => 1_000_000 - 25 * 3600])[0], 'once a night is enough');
     assert_eq(['error', 'cron_stopped'], $verdict('cron', ['cron' => 1_000_000 - 27 * 3600]), 'stopped');
+});
+
+test('a disk that fills up is announced, and closes creation while there is still room for the rest', function () use ($verdict) {
+    $mb = 1024 ** 2;
+    $with = static fn (int $disk, int $reusable = 0): array => $verdict('space', ['room' => ['disk' => $disk * $mb, 'reusable' => $reusable * $mb]]);
+    assert_eq(['ok', 'space_ok', ['free' => '1 GiB']], $with(1024), 'plenty');
+    assert_eq('warn', $with(30)[0], 'low');
+    assert_eq(['error', 'space_full'], array_slice($with(5), 0, 2), 'too low');
+    assert_eq('warn', $with(5, 4)[0], 'what the file holds and will use again counts');
+    assert_eq('error', $with(3, 1000)[0], 'but erasing needs some on the disk itself');
+    assert_eq(['ok', 'space_unknown'], $verdict('space', ['room' => null]), 'a database server');
 });
 
 test('a setting nobody can read is reported', function () use ($verdict) {

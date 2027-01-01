@@ -25,6 +25,7 @@ php bin/user.php del <name>      # delete; --delete-secrets or --keep-secrets if
 php bin/user.php promote <name>  # make it an administrator (and back: demote)
 php bin/user.php disable <name>  # close it, keeping all but its API tokens (and back: enable)
 php bin/user.php list            # list
+php bin/user.php space           # what the secrets of each account take up
 ```
 
 In a container, the same subcommands go through the test-bench script, which runs them as `www-data`:
@@ -47,6 +48,7 @@ Nobody can read a secret past its expiry, but its ciphertext is only wiped when 
 ```
 
 The administration page gives the exact line for your server, to paste into `crontab -e`, and reports a job that has stopped running.
+**When the disk of a SQLite database runs low**, creating a secret is refused (`507`) while there is still room for three of the largest ones: signing in, reading and deleting all write, and would otherwise stop together. **Status** shows what is left, and `php bin/user.php space` which accounts take the most. Deleting secrets lets the file use its own space again; it does not shrink.
 
 ## Configuration
 

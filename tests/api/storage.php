@@ -50,3 +50,33 @@ test('two identifiers differing only in case are two different secrets', functio
     assert_eq(false, $stmt->fetchColumn(), 'the lowercase identifier matches nothing');
     db()->prepare('DELETE FROM pastes WHERE id = ?')->execute(['CaseSensitive0']);
 });
+
+test('with too little room left, nothing is created, and everything else goes on', function () use ($http, $token, $user, $pass) {
+    if (storage_room() === null) {
+        return; // A database server: its disk is not ours to measure.
+    }
+    $id = $http->createSecret(['burn' => true], $token)->json()['id'];
+    $ini = sys_get_temp_dir() . '/stashbin-ini-' . getmypid();
+    mkdir($ini);
+    file_put_contents("$ini/size.ini", "post_max_size = 0\n");
+    try {
+        // Room for three of the largest secrets is asked for: no disk has that.
+        with_instance(['STASHBIN_MAX_SIZE' => '900000G', 'PHP_INI_SCAN_DIR' => ":$ini"], static function (string $at) use ($id, $user, $pass): void {
+            $person = new Http($at);
+            $token = $person->login($user, $pass);
+            $res = $person->createSecret([], $token);
+            assert_eq([507, 'storage_full'], [$res->status, $res->json()['code']], 'refused');
+            assert_contains('plus de place', $res->json()['error'], 'for the right reason');
+            assert_eq(200, $person->get("/api.php?id=$id")->status, 'a single-use secret still opens');
+            assert_matches('/data-check="space" data-level="error"/', $person->get('/admin.php')->body, 'and the administrator is told');
+        });
+    } finally {
+        unlink("$ini/size.ini");
+        rmdir($ini);
+    }
+});
+
+test('the command line says who takes the room', function () use ($http, $token, $user) {
+    $http->createSecret([], $token);
+    assert_matches('/^' . preg_quote($user, '/') . ' +[\d.]+ [KM]?i?B +\d+ secret/m', run_cli('user.php', ['space'])[1], 'by account');
+});

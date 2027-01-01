@@ -22,6 +22,7 @@ public/             document root: pages, API, assets
 ├── delete.php      confirmation page behind the deletion link
 ├── secrets.php     the creator's inventory: states and access log
 ├── account.php     changing one's own password
+├── storage.php                     room left on the disk, and who takes it
 ├── tokens.php      creating and revoking one's API tokens
 ├── invite.php      choosing a password through an invitation
 ├── admin.php       state and health of the instance (administrators)

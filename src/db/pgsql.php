@@ -172,4 +172,7 @@ return [
 
     'size' => static fn (PDO $pdo): ?int
         => (int) $pdo->query('SELECT pg_database_size(current_database())')->fetchColumn(),
+
+    // Only its own server can tell.
+    'room' => static fn (PDO $pdo): ?array => null,
 ];

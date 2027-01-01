@@ -15,6 +15,7 @@
 //                                    that name in the company's directory
 //   php bin/user.php unlink <user>   take it back, with a password of its own
 //   php bin/user.php list            list the accounts
+//   php bin/user.php space           what the secrets of each one take up
 //
 // The way back in when nobody can administer the instance any more: nothing
 // here is refused for being done to the last administrator.
@@ -185,7 +186,13 @@ switch ($command) {
         }
         break;
 
+    case 'space':
+        foreach (space_by_account() as $row) {
+            printf("%-24s %10s  %d secret(s)\n", $row['username'] ?? '(deleted accounts)', human_bytes($row['bytes']), $row['secrets']);
+        }
+        break;
+
     default:
-        fwrite($command === 'help' ? STDOUT : STDERR, "Usage: php bin/user.php {add|passwd|del|promote|demote|disable|enable|link|unlink|list} [user]\n");
+        fwrite($command === 'help' ? STDOUT : STDERR, "Usage: php bin/user.php {add|passwd|del|promote|demote|disable|enable|link|unlink|list|space} [user]\n");
         exit($command === 'help' ? 0 : 1);
 }

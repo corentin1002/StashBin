@@ -264,4 +264,7 @@ return [
                               WHERE table_schema = DATABASE()')->fetchColumn();
         return $size === null ? null : (int) $size;
     },
+
+    // Only its own server can tell.
+    'room' => static fn (PDO $pdo): ?array => null,
 ];

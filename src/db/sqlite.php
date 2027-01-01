@@ -12,6 +12,7 @@
 //   sequence  a column ordering rows by insertion, to break a tie on a date
 //   version   what the engine calls itself, for the administration page
 //   size      bytes the database takes up, or null when it will not say
+//   room      bytes left for it, as storage_room() describes them, or null
 //
 // integer and sequence are SQL fragments interpolated into queries: they come from
 // this file and never from a request.
@@ -228,4 +229,13 @@ return [
 
     'size' => static fn (PDO $pdo): ?int
         => (int) $pdo->query('PRAGMA page_count')->fetchColumn() * (int) $pdo->query('PRAGMA page_size')->fetchColumn(),
+
+    'room' => static function (PDO $pdo): ?array {
+        $file = (string) ($pdo->query('PRAGMA database_list')->fetch()['file'] ?? '');
+        $free = $file !== '' && function_exists('disk_free_space') ? @disk_free_space(dirname($file)) : false;
+        return $free === false ? null : [
+            'disk' => (int) $free,
+            'reusable' => (int) $pdo->query('PRAGMA freelist_count')->fetchColumn() * (int) $pdo->query('PRAGMA page_size')->fetchColumn(),
+        ];
+    },
 ];

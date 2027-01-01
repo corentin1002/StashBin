@@ -198,3 +198,12 @@ test('returns native integers, not strings', function () {
     assert_true(is_int($row['created']), 'created is an integer');
     assert_true(is_int($row['expires']), 'expires is an integer');
 });
+
+test('a write that found no room is told from any other failure', function () {
+    $failed = static function (string $state, int $code): PDOException {
+        $e = new PDOException('x');
+        $e->errorInfo = [$state, $code, 'x'];
+        return $e;
+    };
+    assert_eq([true, true, true, false], array_map('is_storage_full', [$failed('HY000', 13), $failed('HY000', 1114), $failed('53100', 7), $failed('HY000', 8)]), 'each engine');
+});

@@ -25,6 +25,7 @@ php bin/user.php del <nom>      # supprimer ; --delete-secrets ou --keep-secrets
 php bin/user.php promote <nom>  # le nommer administrateur (l'inverse : demote)
 php bin/user.php disable <nom>  # le fermer, en ne perdant que ses tokens d'API (l'inverse : enable)
 php bin/user.php list           # lister
+php bin/user.php space          # la place que prennent les secrets de chaque compte
 ```
 
 En conteneur, les mêmes sous-commandes passent par le script du banc d'essai, qui les exécute sous l'identité `www-data` :
@@ -47,6 +48,7 @@ Personne ne peut lire un secret après son expiration, mais son chiffré n'est e
 ```
 
 La page d'administration donne la ligne exacte pour votre serveur, à coller dans `crontab -e`, et signale une tâche qui ne s'exécute plus.
+**Quand le disque d'une base SQLite se remplit**, la création de secrets est refusée (`507`) tant qu'il reste encore la place de trois des plus gros : se connecter, lire et supprimer écrivent aussi, et s'arrêteraient sinon tous ensemble. **État** montre ce qu'il reste, et `php bin/user.php space` quels comptes en prennent le plus. Supprimer des secrets rend leur place au fichier, qui la réutilise ; il ne rétrécit pas.
 
 ## Configuration
 

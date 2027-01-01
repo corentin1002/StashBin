@@ -23,6 +23,7 @@ foreach ([
     'rules',
     'encryption',
     'inventory',
+    'storage',
     'maintenance',
     'mail',
     'theme',
@@ -59,9 +60,16 @@ set_exception_handler(static function (Throwable $e): void {
     error_log('StashBin: ' . $e);
     // Bare text for a page: what draws one, or translates it, may be what broke.
     $api = basename((string) $_SERVER['SCRIPT_NAME']) === 'api.php';
+    // A write that found no room changed nothing, and whoever reads should know it.
+    $full = is_storage_full($e);
     if (!headers_sent()) {
-        http_response_code(500);
+        http_response_code($full ? 507 : 500);
         header('Content-Type: ' . ($api ? 'application/json' : 'text/plain') . '; charset=utf-8');
+    }
+    if ($full) {
+        $said = t('error.storage_full');
+        echo $api ? json_encode(['error' => $said, 'code' => 'storage_full'], JSON_UNESCAPED_SLASHES) : "StashBin: $said";
+        return;
     }
     echo $api
         ? json_encode(['error' => 'internal error', 'code' => 'internal_error'], JSON_UNESCAPED_SLASHES)

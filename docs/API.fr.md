@@ -161,5 +161,6 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 | 415 | `json_expected` | Il manque `Content-Type: application/json` |
 | 429 | `throttled` | Trop d'échecs de connexion, ou plusieurs appels à la fois avec un identifiant et un mot de passe. Les tokens n'ont pas cette limite |
 | 503 | `directory_down` | Avec un identifiant et un mot de passe seulement : l'annuaire de l'entreprise ne répond pas |
+| 507 | `storage_full` | Le serveur n'a plus de place : rien n'a été créé, et un secret en cours de lecture n'a pas été touché |
 
 Sous Apache avec PHP-FPM, ajoutez `CGIPassAuth On` au bloc `<Directory>`, sinon PHP ne voit jamais le token et répond `unauthorized`. Sur une instance ouverte, n'importe quels identifiants conviennent, mais il faut en envoyer.

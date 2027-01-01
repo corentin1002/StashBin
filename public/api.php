@@ -283,6 +283,11 @@ if ($method === 'POST') {
 
     run_purge('web');
 
+    if (!enough_room(storage_room(), max_size())) {
+        error_log('StashBin: no secret can be created, for want of room on the disk of the database.');
+        json_error(507, 'storage_full');
+    }
+
     // What it returns is what was understood, so that a program can check it is
     // what it meant.
     $created = create_once(
