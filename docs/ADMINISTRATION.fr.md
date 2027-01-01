@@ -10,7 +10,7 @@ Le premier compte se crée en ligne de commande — la page de connexion dit com
 
 À la mise à jour d'une instance qui n'a qu'un compte, celui-ci devient administrateur. S'il y en a plusieurs, rien ne dit lequel l'est : désignez-le avec `promote`.
 
-**Envoyer le lien par email** — renseignez dans `mail_from` l'adresse d'expédition. La page qui affiche un nouveau lien propose alors de l'envoyer, dans l'une des langues offertes. Les messages passent par le programme de messagerie réglé dans PHP (`sendmail_path`), souvent absent d'un conteneur : installez-y `msmtp` ou un équivalent. L'adresse du destinataire n'est pas enregistrée. Qui peut lire cette boîte peut utiliser le lien, une fois, jusqu'à son expiration.
+**Envoyer le lien par email** — renseignez dans `mail_from` l'adresse d'expédition. La page qui affiche un nouveau lien propose alors de l'envoyer, dans l'une des langues offertes. Les messages passent par le programme de messagerie réglé dans PHP (`sendmail_path`), souvent absent d'un conteneur : installez-y `msmtp` ou un équivalent. L'adresse du destinataire n'est pas enregistrée. Qui peut lire cette boîte peut utiliser le lien, une fois, jusqu'à son expiration. `mail_from` est ce que voit le destinataire ; les messages qui n'ont pas pu être remis reviennent à l'expéditeur annoncé par le programme de messagerie, qui se règle chez lui (`from` dans `msmtp`, ou `-f` dans `sendmail_path`), et certains serveurs refusent un message quand les deux ne concordent pas.
 
 **Une connexion** dure deux heures sans visite et un jour au plus, ou 30 jours pour qui coche « Rester connecté ».
 

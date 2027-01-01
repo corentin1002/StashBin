@@ -10,7 +10,7 @@ The first account is created from the command line — the sign-in page says how
 
 When updating an instance that has a single account, that account becomes the administrator. With several, nothing says which one is: name it with `promote`.
 
-**Sending the link by email** — set `mail_from` to the sender's address. The page that shows a new link then offers to send it, in any language on offer. Messages go through the mail program PHP is set up with (`sendmail_path`), which a container usually lacks: install `msmtp` or the like there. The recipient's address is not stored. Whoever can read that mailbox can use the link, once, until it expires.
+**Sending the link by email** — set `mail_from` to the sender's address. The page that shows a new link then offers to send it, in any language on offer. Messages go through the mail program PHP is set up with (`sendmail_path`), which a container usually lacks: install `msmtp` or the like there. The recipient's address is not stored. Whoever can read that mailbox can use the link, once, until it expires. `mail_from` is what the recipient sees; messages that could not be delivered go back to the sender the mail program announces, set there (`from` in `msmtp`, or `-f` in `sendmail_path`), and some servers refuse a message when the two do not match.
 
 **Signing in** lasts two hours without a visit and a day at most, or 30 days for whoever ticks "Stay signed in".
 
