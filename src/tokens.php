@@ -2,6 +2,13 @@
 // Tokens a program creates secrets with, in place of its owner's password.
 declare(strict_types=1);
 
+// Whether programs may create secrets at all. Off unless the setting is literally
+// true: a mistake in the file, or a file from before it, must not open anything.
+function api_open(array $config): bool
+{
+    return ($config['api'] ?? false) === true;
+}
+
 // Its name is what its owner recognises it by: it describes a program, and
 // never a secret.
 function valid_token_name(string $name): bool

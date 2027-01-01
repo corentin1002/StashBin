@@ -22,7 +22,7 @@ foreach ([
     'basic',
     'encryption',
     'tokens',
-    'rules',
+    'rules', 'closed',
     'reading',
     'deletion',
     'ownership',

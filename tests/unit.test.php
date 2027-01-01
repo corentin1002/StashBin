@@ -18,6 +18,7 @@ foreach (['DRIVER', 'HOST', 'PORT', 'NAME', 'USER', 'PASS', 'SOCKET', 'CHARSET']
     putenv("STASHBIN_DB_$detail");
 }
 putenv('STASHBIN_MAIL_FROM');
+putenv('STASHBIN_API');
 register_shutdown_function(static function () use ($dbPath) {
     foreach ([$dbPath, "$dbPath-wal", "$dbPath-shm"] as $f) {
         @unlink($f);

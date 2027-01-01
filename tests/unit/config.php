@@ -78,12 +78,27 @@ test('STASHBIN_AUTH disables authentication on a negative value', function () us
     }
 });
 
+test('the API only opens when told so without ambiguity', function () {
+    assert_true(!api_open(config()), 'closed as delivered');
+    assert_true(!api_open([]), 'closed with a config.php from before the setting');
+    foreach ([1, 'true', null, false] as $value) {
+        assert_true(!api_open(['api' => $value]), 'still closed with ' . var_export($value, true));
+    }
+    assert_true(api_open(['api' => true]), 'the documented way');
+    foreach (['1' => true, 'on' => true, '0' => false, 'maybe' => false] as $value => $expected) {
+        putenv("STASHBIN_API=$value");
+        assert_eq($expected, env_overrides(['db' => 'x'])['api'], "\"$value\" in the environment");
+    }
+    putenv('STASHBIN_API');
+});
+
 test('the server only encrypts when told so without ambiguity', function () {
     assert_true(!server_encryption(config()), 'not by default');
     foreach ([1, 'true', null, false] as $value) {
         assert_true(!server_encryption(['server_encryption' => $value]), 'still off with ' . var_export($value, true));
     }
-    assert_true(server_encryption(['server_encryption' => true]), 'the documented way');
+    assert_true(server_encryption(['server_encryption' => true, 'api' => true]), 'the documented way');
+    assert_true(!server_encryption(['server_encryption' => true]), 'and nobody can ask it while the API is closed');
     foreach (['1' => true, 'on' => true, '0' => false, 'maybe' => false] as $value => $expected) {
         putenv("STASHBIN_SERVER_ENCRYPTION=$value");
         assert_eq($expected, env_overrides(['db' => 'x'])['server_encryption'], "\"$value\" in the environment");

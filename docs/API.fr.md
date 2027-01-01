@@ -4,6 +4,8 @@
 
 Un script peut créer des secrets avec un token. Il ne peut rien faire d'autre : ni suppression, ni liste, ni administration.
 
+**L'API est fermée tant que l'administrateur ne l'ouvre pas**, par `'api' => true` dans `config.php`, ou `STASHBIN_API=1`. Fermée, elle répond `api_closed` à tout appel d'un programme, y compris avec un token déjà créé. Les tokens remarchent si on la rouvre, sauf s'ils ont été révoqués. Nos propres pages continuent de fonctionner.
+
 **Créez le token** depuis le menu du compte, dans **Tokens d'API** : un nom pour le reconnaître, et une date d'expiration si vous le souhaitez. Il s'affiche une seule fois, est stocké haché, et peut y être révoqué à tout moment. Donnez un token à chaque script. Il s'envoie en `Authorization: Bearer` ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)), et les secrets qu'il crée apparaissent dans votre liste. Changer de mot de passe ne révoque pas vos tokens ; un administrateur qui désactive le compte les supprime.
 
 Le token dit qui vous êtes, il ne chiffre rien. **Le secret doit être chiffré avant d'être envoyé**, ce que font les clients fournis. Choisissez selon ce que la machine possède :
@@ -137,6 +139,7 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 | 400 | `unknown_expiration`, `bad_expiry` | `expire` n'est pas proposé, ou `expires_at` est passé, ou envoyé sans `"expire": "custom"` |
 | 401 | `bad_token` | Token inconnu, expiré ou révoqué |
 | 401 | `bad_credentials`, `unauthorized` | Mauvais identifiant ou mot de passe ; rien n'a été envoyé |
+| 403 | `api_closed` | L'API n'est pas ouverte sur cette instance |
 | 403 | `encryption_disabled` | `secret` a été envoyé, et `server_encryption` est désactivé |
 | 403 | `against_rules` | Hors des [règles](ADMINISTRATION.fr.md#règles-des-nouveaux-secrets) de cette instance : il dure trop longtemps, ou peut être lu trop de fois ou sans limite. `error` dit ce qui est permis |
 | 403 | `https_required` | L'appel a été fait en HTTP simple |

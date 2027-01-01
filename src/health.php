@@ -148,7 +148,7 @@ function instance_overview(): array
 function visible_settings(): array
 {
     $names = [
-        'auth', 'server_encryption', 'trust_proxy', 'max_size', 'default_expiration', 'max_lifetime', 'max_reads', 'access_log_max', 'access_log_days',
+        'auth', 'api', 'server_encryption', 'trust_proxy', 'max_size', 'default_expiration', 'max_lifetime', 'max_reads', 'access_log_max', 'access_log_days',
         'login_max_failures', 'login_max_failures_account', 'login_window', 'invitation_hours', 'mail_from',
         'secrets_per_page', 'default_locale', 'session_name',
     ];

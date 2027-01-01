@@ -17,6 +17,7 @@ TEST_VOLUME=stashbin-selftest-data
 IMAGE_PREFIX=stashbin        # images built here: stashbin:<version>-<server>
 PORT="${PORT:-8081}"
 AUTH="${AUTH:-1}"            # AUTH=0: open instance, without authentication
+API="${API:-0}"              # API=1: programs may create secrets
 DB="${DB:-sqlite}"           # DB=mariadb or postgresql: a database server beside the instance
 
 # Only used when DB is not sqlite. The application then reaches the server by
@@ -184,7 +185,7 @@ start() {
     local extra=(); mapfile -t extra < <(db_args)
     podman rm -f "$name" >/dev/null 2>&1 || true
     podman run -d --name "$name" -p "127.0.0.1:$port:80" \
-        -e "STASHBIN_AUTH=$auth" \
+        -e "STASHBIN_AUTH=$auth" -e "STASHBIN_API=$API" \
         ${extra[@]+"${extra[@]}"} \
         -v "$REPO:/var/www/stashbin:ro,z" \
         -v "$volume:/var/lib/stashbin:z" \
@@ -490,6 +491,7 @@ ${BOLD}StashBin — multi-version test bench${OFF}
 Versions: ${VERSIONS[*]}        Servers: ${SERVERS[*]}
 Variables: PORT (default 8081), TEST_PORT (default 8099),
            AUTH (default 1; "AUTH=0 $0 up" opens creation to everyone),
+           API (default 0; "API=1 $0 up" lets programs create secrets),
            DB (default sqlite; "DB=mariadb $0 up" or
            "DB=postgresql $0 up" runs a database server beside it)
 EOF

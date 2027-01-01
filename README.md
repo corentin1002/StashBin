@@ -27,7 +27,7 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Storage of your choosing** — SQLite by default, with nothing to install and nothing to run; MariaDB, MySQL or PostgreSQL when you already have one. Adding an engine means dropping a file into `src/db/`.
 - **Usable on a phone** — plain CSS, no framework: the layout reflows down to a 360px screen, fields stay at 16px so Safari iOS does not zoom in on focus, and tap targets reach 44px.
 - **Installable** — a phone adds it to its home screen like an application, from the browser's menu or the button StashBin shows when the browser allows one. Nothing is kept on the device: it still needs the network.
-- **An API** — a script creates secrets with a token, which each user creates, limits in time and revokes. It encrypts on its own side, with a small client supplied for Python, PowerShell or PHP, or leaves that to the server if you allow it.
+- **An API, if you open it** — closed by default. A script then creates secrets with a token, which each user creates, limits in time and revokes. It encrypts on its own side, with a small client supplied for Python, PowerShell or PHP, or leaves that to the server if you allow it.
 - **An inventory for each creator** — every secret you made, named by the identifier its link carries, with its state (never read, read *n* times, destroyed after reading, deleted, expired), the log of accesses it received, a delete button while it still lives, and one button to clear every finished entry at once. Dates are shown in your own timezone. Secrets are never readable from that page: their key never left the browser that made them.
 - **An administration** — create users and hand them a single-use link, by email if you like, disable or delete accounts, name administrators; a health page checks the installation and says what to fix, cron job included. Administrators see how many secrets an account has, never which ones or who read them.
 
@@ -141,7 +141,7 @@ One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the defa
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 725 tests, a few minutes
+./tests/run.sh              # 733 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```

@@ -13,13 +13,14 @@ if ($user === null) {
     exit;
 }
 $self = (int) $user['id'];
+$open = api_open(config());
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!check_csrf(field($_POST, 'csrf'))) {
         leave_notice('tokens', 'users.expired', refused: true);
     }
     $action = field($_POST, 'action');
-    if ($action === 'create') {
+    if ($action === 'create' && $open) {
         $name = trim(field($_POST, 'name'));
         if (!valid_token_name($name)) {
             leave_notice('tokens', 'tokens.bad_name', refused: true);
@@ -61,6 +62,9 @@ $csrf = csrf_token();
   </section>
   <?php endif; ?>
 
+  <?php if (!$open): ?>
+  <p class="card" id="api-closed"><?= e(t('tokens.closed')) ?></p>
+  <?php else: ?>
   <form method="post" action="tokens.php<?= e(lang_param()) ?>" id="create-token" class="card stack">
     <h2><?= e(t('tokens.create_heading')) ?></h2>
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
@@ -74,6 +78,7 @@ $csrf = csrf_token();
       <button type="submit" name="action" value="create" class="wide<?= $new === null ? '' : ' quiet' ?>"><?= e(t('tokens.create')) ?></button>
     </div>
   </form>
+  <?php endif; ?>
 
   <section class="stack">
     <h2><?= e(t('tokens.list_heading')) ?></h2>

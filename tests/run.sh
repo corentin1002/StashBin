@@ -197,7 +197,7 @@ start_app() {
         reset_db
     fi
 
-    podman run -d --name "$APP" --network "$NET" ${db_env[@]+"${db_env[@]}"} "$@" \
+    podman run -d --name "$APP" --network "$NET" ${db_env[@]+"${db_env[@]}"} -e STASHBIN_API=1 "$@" \
         -e STASHBIN_MAIL_FROM=stashbin@example.org \
         -v "$REPO:/var/www/stashbin:ro,z" \
         -v "$VOL:/var/lib/stashbin:z" \

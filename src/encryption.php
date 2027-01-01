@@ -13,7 +13,7 @@ const CLEAR_REQUEST_MAX = 8192;
 // the server start receiving secrets.
 function server_encryption(array $config): bool
 {
-    return ($config['server_encryption'] ?? false) === true;
+    return api_open($config) && ($config['server_encryption'] ?? false) === true;
 }
 
 function to_base64url(string $bytes): string

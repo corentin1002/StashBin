@@ -126,9 +126,11 @@ function env_overrides(array $config): array
         $config['trust_proxy'] = !in_array(strtolower($proxy), ['0', 'false', 'off', 'no'], true);
     }
 
-    $encryption = getenv('STASHBIN_SERVER_ENCRYPTION');
-    if (is_string($encryption) && $encryption !== '') {
-        $config['server_encryption'] = in_array(strtolower($encryption), ['1', 'true', 'on', 'yes'], true);
+    foreach (['STASHBIN_API' => 'api', 'STASHBIN_SERVER_ENCRYPTION' => 'server_encryption'] as $variable => $key) {
+        $value = getenv($variable);
+        if (is_string($value) && $value !== '') {
+            $config[$key] = in_array(strtolower($value), ['1', 'true', 'on', 'yes'], true);
+        }
     }
 
     return $config;

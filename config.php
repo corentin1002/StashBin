@@ -124,6 +124,11 @@ return [
     // 'offline' => false if the provider does not allow it.
     'sso' => null,
 
+    // Whether programs may create secrets, with a token or with the username and
+    // password of an account. Closed, those already given a token are refused too.
+    // The site is not concerned. Only the literal true opens it.
+    'api' => false,
+
     // Whether a program calling the API may send a secret in the clear, for the
     // server to encrypt. It makes for a plain curl command, at a price: the
     // server sees that secret go by. It keeps neither the text nor the key, but

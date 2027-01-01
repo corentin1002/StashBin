@@ -95,6 +95,10 @@ if ($method === 'POST') {
     $bearer = $csrf === null ? bearer_token() : null;
     $credentials = $csrf === null ? basic_credentials() : null;
     $program = $bearer !== null || $credentials !== null;
+    // Before looking at who they are: closed, it is no place to try passwords.
+    if ($program && !api_open(config())) {
+        json_error(403, 'api_closed');
+    }
     if ($bearer !== null) {
         if (!sent_json()) {
             json_error(415, 'json_expected');
@@ -123,7 +127,7 @@ if ($method === 'POST') {
         }
     } else {
         if (!is_authorized()) {
-            if ($csrf === null) {
+            if ($csrf === null && api_open(config())) {
                 basic_challenge();
             }
             json_error(401, 'unauthorized');

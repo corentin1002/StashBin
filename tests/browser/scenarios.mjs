@@ -2,9 +2,11 @@
 // different behind each browser. They only use what is written on the screen,
 // the labels, the buttons and the messages, never an identifier of ours: a
 // label that no longer says what it does fails here.
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import {
   BASE,
+  ENGINE,
   PASS,
   USER,
   assertEq,
@@ -262,6 +264,74 @@ await scenario('somebody who uses no mouse signs in, sends a secret and copies i
   await helene.keyboard.press('Enter');
   const link = await helene.getByLabel('Lien de partage', { exact: true }).inputValue();
   assertEq(link, await scan(helene), 'the code opens from the keyboard too');
+});
+
+await scenario('a password made up for a customer: it goes by another way than the link, and the link alone opens nothing', async () => {
+  const { p: karim } = await hire('karim');
+  if (ENGINE === 'chromium') await karim.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await karim.getByRole('textbox', { name: 'Texte' }).fill('accès au serveur : saule-19');
+  await press(karim, 'Générer un mot de passe');
+  await karim.getByRole('slider', { name: 'Longueur' }).fill('16');
+  await karim.getByLabel('Symboles').check();
+  await press(karim, 'Chiffrer et créer le lien');
+  await see(karim, 'Secret créé.');
+  const link = await karim.getByLabel('Lien de partage', { exact: true }).inputValue();
+
+  // The second button: the first one copies the link. Pasted into a message.
+  await see(karim, 'Envoyez-le par un autre moyen que le lien');
+  await karim.getByRole('button', { name: 'Copier', exact: true }).nth(1).click();
+  await see(karim, 'Copié ✔');
+  const message = await karim.context().newPage();
+  await message.setContent('<textarea aria-label="SMS"></textarea>');
+  await message.getByLabel('SMS').focus();
+  await message.keyboard.press('Control+V');
+  await message.waitForFunction(() => document.querySelector('textarea').value !== '');
+  const received = await message.getByLabel('SMS').inputValue();
+  assertEq(16, received.length, 'as long as asked');
+
+  const intruder = await somebody();
+  await intruder.goto(link);
+  await intruder.getByLabel('Mot de passe').fill('123456');
+  await press(intruder, 'Déchiffrer');
+  await see(intruder, 'Mot de passe incorrect.');
+  assertTrue(!(await intruder.content()).includes('saule-19'), 'the link alone opens nothing');
+
+  const customer = await somebody(phone);
+  await customer.goto(link);
+  await customer.getByLabel('Mot de passe').fill(received);
+  await press(customer, 'Déchiffrer');
+  await see(customer, 'accès au serveur : saule-19');
+});
+
+await scenario('a script sends secrets for Lina: the customer reads one, she finds it in her list, then takes its token back', async () => {
+  const { p: lina } = await hire('lina');
+  await unfold(lina, 'lina');
+  await follow(lina, 'Tokens d’API');
+  await lina.getByLabel('Nom').fill('sauvegarde de nuit');
+  await press(lina, 'Créer le token');
+  const token = await lina.getByRole('textbox', { name: 'Token «\u00A0sauvegarde de nuit\u00A0»' }).inputValue();
+  const script = (text) => spawnSync('python3', ['/app/clients/stash.py', '--burn', '--generate=20'], {
+    input: text, encoding: 'utf8', timeout: 30000, env: { ...process.env, STASHBIN_URL: BASE, STASHBIN_TOKEN: token, STASHBIN_USER: '', STASHBIN_PASS: '' },
+  });
+  const sent = script('sauvegarde : pin-parasol');
+  const link = sent.stdout.trim();
+
+  const customer = await somebody(phone);
+  await customer.goto(link);
+  await press(customer, 'Afficher le secret');
+  await customer.getByLabel('Mot de passe').fill(sent.stderr.trim().split(': ').pop());
+  await press(customer, 'Déchiffrer');
+  await see(customer, 'sauvegarde : pin-parasol');
+
+  await follow(lina, 'Mes secrets');
+  await entry(lina, link).getByText('Détruit après lecture').waitFor();
+  await unfold(lina, 'lina');
+  await follow(lina, 'Tokens d’API');
+  await press(lina, 'Révoquer');
+  await lina.getByRole('alertdialog').getByRole('button', { name: 'Révoquer' }).click();
+  await see(lina, 'Token révoqué');
+  const late = script('trop tard');
+  assertEq('1 ', `${late.status} ${late.stdout.trim()}`, 'the script creates nothing more');
 });
 
 await scenario('a forgotten password: the administrator hands out a link, and the browser left open elsewhere is signed out', async () => {
