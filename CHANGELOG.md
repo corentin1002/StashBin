@@ -43,6 +43,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `php bin/user.php link alice alice~3f2a1b` hands an account from before single sign-on over to the person, with its secrets. They used to start again with an empty list.
 - Every detail of the `ldap` and `sso` settings can be given by an environment variable, for a container whose `config.php` cannot be changed.
 - `SECURITY.md`, linked from the About page: a private way to report a flaw, and how to hear about a release that fixes one.
+- Advice on sending a secret, on the About page and one click away from the form: how many reads, how to give the password, what to do after a mistake.
 
 ### Fixed
 

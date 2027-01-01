@@ -24,7 +24,7 @@ $counts = reads_on_offer($rules['reads'], $rules['usual_reads']);
 ) ?>
   <div>
     <h1><?= e(t('create.heading')) ?></h1>
-    <p class="muted"><?= e(t('create.intro')) ?></p>
+    <p class="muted"><?= e(t('create.intro')) ?> <a href="about.php<?= e(lang_param()) ?>#advice" target="_blank" rel="noopener"><?= e(t('create.advice')) ?></a></p>
   </div>
 
   <?php if ($user === null): ?>
