@@ -59,7 +59,7 @@ function language_menu(array $query): string
 const PROJECT_URL = 'https://github.com/corentin1002/StashBin';
 
 // The latest release, as CHANGELOG.md dates it: a test holds the two together.
-const STASHBIN_VERSION = '1.5.0';
+const STASHBIN_VERSION = '1.6.0';
 
 // The bar at the top of every page. Somebody signed in gets the way to the other
 // pages, with the one named by $current marked; a visitor gets the
