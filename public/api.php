@@ -47,6 +47,13 @@ if ($method === 'GET') {
         json_error(404, 'not_found');
     }
 
+    // A key damaged on its way, or an identifier found without its key, neither reads
+    // a secret nor uses it up.
+    $holds = opens_link($paste, $_SERVER['HTTP_X_LINK_PROOF'] ?? '');
+    if ($holds === false) {
+        json_error(403, 'wrong_link');
+    }
+
     // Metadata probe: lets a confirmation be shown before a read-once paste is
     // consumed, and say that a password will be asked for: whoever does not have
     // it at hand would lose the secret.
@@ -57,12 +64,12 @@ if ($method === 'GET') {
             + ($limited ? ['left' => $paste['reads_left']] : []));
     }
 
-    // A page kept from before an update cannot read what newer ones write. It is
-    // told so while the secret is still there: serving it would destroy a
+    // A page kept from before an update cannot read what newer ones write, or does
+    // not prove it holds the link. It is told so while the secret is still there: serving it would destroy a
     // single-use one that nobody has read.
     $payload = json_decode($paste['payload'], true);
     $format = $payload['v'] ?? 1;
-    if ($format > 1 && (int) field($_GET, 'v') < $format) {
+    if ($holds === null || ($format > 1 && (int) field($_GET, 'v') < $format)) {
         json_error(409, 'outdated_page');
     }
 
@@ -161,6 +168,11 @@ if ($method === 'POST') {
     if ($key !== null && !valid_idempotency_key($key)) {
         json_error(400, 'bad_request', ['field' => 'idempotency_key'], 'bad_field');
     }
+    // With "secret", the key is ours to draw, and so is the proof.
+    $proof = $body['link_proof'] ?? null;
+    if ($proof !== null && (!valid_link_proof($proof) || isset($body['secret']))) {
+        json_error(400, 'bad_request', ['field' => 'link_proof'], 'bad_field');
+    }
 
     // A program may leave the encryption to us, where that is allowed. The key
     // is then handed back in the link, and forgotten with the text.
@@ -183,7 +195,7 @@ if ($method === 'POST') {
         if ($key !== null) {
             json_error(400, 'bad_request', message: 'key_with_secret');
         }
-        [$body['payload'], $urlKey] = encrypt_secret($body['secret'], $password);
+        [$body['payload'], $urlKey, $proof] = encrypt_secret($body['secret'], $password);
     } elseif (isset($body['password'])) {
         // Whoever sends it believes the reader will be asked for it.
         json_error(400, 'bad_request', message: 'password_alone');
@@ -259,6 +271,7 @@ if ($method === 'POST') {
         // thing the server learns about a secret beyond its lifetime: nothing
         // describes the content, not even a label.
         owner: $user === null ? null : (int) $user['id'],
+        proof: $proof,
     );
     if ($created === null) {
         json_error(409, 'key_reused');

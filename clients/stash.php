@@ -71,6 +71,13 @@ function encrypt(string $text, array $files, string $password, string $urlKey, s
     ];
 }
 
+// Shows the server that one holds the link, without saying its key: a damaged link
+// then destroys nothing.
+function proof_of_link(string $urlKey): string
+{
+    return base64url(hash('sha256', 'stashbin:link' . $urlKey, true));
+}
+
 // @return array{name:string,bytes:string}
 function attach(string $path): array
 {
@@ -404,6 +411,7 @@ function main(array $arguments): int
 
     $urlKey = random_bytes(32);
     $body['idempotency_key'] = base64url(random_bytes(16));
+    $body['link_proof'] = proof_of_link($urlKey);
     $body['payload'] = encrypt($text, $files, $password, $urlKey, random_bytes(16), random_bytes(12));
     if ($encryptOnly) {
         echo json_encode($body, JSON_THROW_ON_ERROR), "\n";

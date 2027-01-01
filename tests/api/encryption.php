@@ -20,7 +20,7 @@ test('the server refuses to be sent a secret in the clear, unless told otherwise
 test('it encrypts exactly as the browser does', function () {
     $vector = json_decode((string) file_get_contents(ROOT . '/tests/vector.json'), true);
     $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
-    assert_eq([$vector['payload'], $vector['urlKey']], encrypt_secret(
+    assert_eq([$vector['payload'], $vector['urlKey'], $vector['linkProof']], encrypt_secret(
         $vector['text'],
         $vector['password'],
         $bytes($vector['urlKey']),
@@ -60,6 +60,7 @@ test('one call gives a link that opens the secret, and nothing of it is kept', f
         assert_not_contains('MARKER', json_encode($row), 'no text in the database');
         assert_not_contains($urlKey, json_encode($row), 'nor the key');
         assert_eq([1, 1], [(int) $row['burn'], (int) $row['pwd']], 'its options are kept');
+        assert_eq(hash('sha256', link_proof(base64_decode(strtr($urlKey, '-_', '+/')))), $row['link_hash'], 'protected from a damaged link');
         assert_true(abs($row['expires'] - time() - 86400) < 30, 'and its lifetime');
         $places = [sys_get_temp_dir(), dirname((string) (getenv('STASHBIN_DB') ?: '/var/lib/stashbin/x'))];
         exec('grep -rlaF -e MARKER- -e ' . escapeshellarg($urlKey) . ' ' . implode(' ', array_map('escapeshellarg', $places)) . ' 2>/dev/null', $found);
@@ -100,7 +101,7 @@ test('what cannot be encrypted without a trace, or at all, is refused', function
         $size = CLEAR_REQUEST_MAX - strlen(json_encode(['secret' => '']));
         assert_eq(201, $asking($address, ['secret' => str_repeat('a', $size)])->status, 'at the limit');
         assert_eq(413, $asking($address, ['secret' => str_repeat('a', $size + 1)])->status, 'above it, PHP could use a file');
-        foreach ([['secret' => ''], ['secret' => 12], ['secret' => ['x']], ['secret' => 'x', 'password' => 12]] as $body) {
+        foreach ([['secret' => ''], ['secret' => 12], ['secret' => ['x']], ['secret' => 'x', 'password' => 12], ['secret' => 'x', 'link_proof' => link_proof('mine')]] as $body) {
             assert_eq(400, $asking($address, $body)->status, json_encode($body));
         }
         assert_eq(401, $asking($address, ['secret' => 'x'], ['Authorization' => 'Basic ' . base64_encode('nobody:x')])->status, 'an account is still required');

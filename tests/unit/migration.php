@@ -33,7 +33,7 @@ test('adds the missing columns to an older database', function () use ($legacy) 
     $pdo = $legacy();
     migrate_schema($pdo);
     $cols = array_column($pdo->query('PRAGMA table_info(pastes)')->fetchAll(), 'name');
-    foreach (['owner_id', 'gone', 'gone_cause', 'pwd', 'reads_left'] as $col) {
+    foreach (['owner_id', 'gone', 'gone_cause', 'pwd', 'reads_left', 'link_hash'] as $col) {
         assert_true(in_array($col, $cols, true), "\"$col\" added");
     }
 });
@@ -55,6 +55,7 @@ test('the version just before this one is recognised, and its index made complet
     migrate_schema($pdo);
     $pdo->exec('DROP INDEX pastes_by_owner');
     $pdo->exec('ALTER TABLE pastes DROP COLUMN reads_left');
+    $pdo->exec('ALTER TABLE pastes DROP COLUMN link_hash');
     $pdo->exec('CREATE INDEX pastes_by_owner ON pastes (owner_id, created, id, burn, expires, gone, gone_cause, pwd)');
     assert_true(!schema_ready($pdo), 'out of date');
     migrate_schema($pdo);

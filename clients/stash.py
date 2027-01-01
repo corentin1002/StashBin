@@ -150,6 +150,12 @@ def encrypt(text, files, password, url_key, salt, iv):
     }
 
 
+def link_proof(url_key):
+    """Shows the server that one holds the link, without saying its key: a damaged
+    link then destroys nothing."""
+    return base64url(hashlib.sha256(b"stashbin:link" + url_key).digest())
+
+
 def attach(path):
     try:
         with open(path, "rb") as file:
@@ -418,6 +424,7 @@ def main(arguments):
 
     url_key = os.urandom(32)
     body["idempotency_key"] = base64url(os.urandom(16))
+    body["link_proof"] = link_proof(url_key)
     body["payload"] = encrypt(text, files, password, url_key, os.urandom(16), os.urandom(12))
     if options.encrypt:
         print(json.dumps(body))

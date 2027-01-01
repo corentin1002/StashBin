@@ -18,6 +18,7 @@ $made = & (Join-Path $PSScriptRoot 'vector.ps1') | ConvertFrom-Json
 foreach ($field in 'v', 'iv', 'salt', 'iter', 'pwd', 'ct') {
     Assert-Equal $vector.payload.$field $made.$field "same $field as the browser"
 }
+Assert-Equal $vector.linkProof $made.proof 'same proof of the link'
 
 Assert-Equal 'same' (& (Join-Path $PSScriptRoot 'vector.ps1') -Qr) 'the QR code the other clients draw'
 

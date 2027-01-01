@@ -493,6 +493,7 @@ return [
     'error.incomplete_payload' => 'payload incomplet',
     'error.bad_payload'        => 'payload invalide',
     'error.outdated_page'      => 'cette page date d’avant une mise à jour ; rechargez-la, le secret n’a pas été touché',
+    'error.wrong_link'         => 'ce lien ne correspond pas au secret, qui n’a pas été touché',
     'error.unknown_expiration' => 'durée de vie inconnue, choisissez parmi : {choices}',
     'error.bad_expiry'         => 'date d’expiration invalide : expires_at est un horodatage Unix à venir, avec expire à « custom »',
     'error.bad_reads'          => 'nombre de lectures invalide : de 1 à 100',

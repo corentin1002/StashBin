@@ -6,6 +6,7 @@ import { hide, setText, show } from './dom.js';
 import { humanBytes } from './files.js';
 import { t } from './i18n.js';
 import { offerLanguages } from './languages.js';
+import { linkProof } from './link.js';
 import { clearPassword, fill } from './password.js';
 import { qrModules } from './qr.js';
 import { upload } from './upload.js';
@@ -231,7 +232,7 @@ async function prepare(limits) {
   if (requestSize(content) > maxSize) throw new Error(tooLarge());
   const { urlKey, payload } = await seal(content, typed);
   const key = b64encode(crypto.getRandomValues(new Uint8Array(16)));
-  attempt = { asked, files, urlKey, password: typed, body: JSON.stringify({ idempotency_key: key, payload, ...limits }) };
+  attempt = { asked, files, urlKey, password: typed, body: JSON.stringify({ idempotency_key: key, link_proof: await linkProof(urlKey), payload, ...limits }) };
   return attempt;
 }
 

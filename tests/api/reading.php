@@ -57,6 +57,38 @@ test('a page that cannot read a secret is told so before it is destroyed', funct
     assert_eq(404, $http->get("/api.php?id=$id&v=3")->status, 'once');
 });
 
+test('without the whole link, a secret is neither read nor used up', function () use ($http, $token) {
+    $right = ['X-Link-Proof' => link_proof('the key of the link')];
+    $ask = static fn (string $query, array $headers = []): Response => $http->request('GET', "/api.php?$query", null, $headers);
+    foreach ([['burn' => true], ['max_reads' => 1], ['max_reads' => 2], []] as $limits) {
+        $id = $http->createSecret(['link_proof' => $right['X-Link-Proof']] + $limits, $token)->json()['id'];
+        foreach (["id=$id&v=3", "id=$id&meta=1"] as $query) {
+            $res = $ask($query, ['X-Link-Proof' => link_proof('another key')]);
+            assert_eq([403, 'wrong_link'], [$res->status, $res->json()['code']], 'a damaged key');
+        }
+        // A page from before the update, or somebody who found the identifier.
+        $res = $ask("id=$id&v=3");
+        assert_eq([409, 'outdated_page'], [$res->status, $res->json()['code']], 'no proof at all');
+        assert_eq(200, $ask("id=$id&meta=1")->status, 'which page then learns it has to be loaded again');
+        $row = find_paste($id);
+        assert_eq([null, $limits === ['max_reads' => 2] ? 2 : null], [$row['gone'], $row['reads_left']], 'nothing was used up');
+        assert_eq(0, (int) db()->query('SELECT COUNT(*) FROM paste_reads WHERE paste_id = ' . db()->quote($id))->fetchColumn(), 'nor noted as a reading');
+        assert_eq(200, $ask("id=$id&v=3", $right)->status, 'the right link opens it');
+    }
+});
+
+test('a proof that is not one is refused, and the server keeps only its hash', function () use ($http, $token) {
+    $proof = link_proof('some key');
+    foreach (['', "$proof=", substr($proof, 1), 12, [$proof], "$proof\n"] as $wrong) {
+        $res = $http->createSecret(['link_proof' => $wrong], $token);
+        assert_eq(400, $res->status, json_encode($wrong));
+        assert_contains('link_proof', $res->json()['error'], 'named');
+    }
+    $id = $http->createSecret(['link_proof' => $proof], $token)->json()['id'];
+    assert_eq(hash('sha256', $proof), find_paste($id)['link_hash'], 'hashed, like the token that deletes it');
+    assert_not_contains($proof, json_encode(find_paste($id)), 'and nowhere as it came');
+});
+
 test('reading requires no session', function () use ($http, $token, $base) {
     $id = $http->createSecret([], $token)->json()['id'];
     $anon = new Http($base);

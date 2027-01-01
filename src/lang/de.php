@@ -485,6 +485,7 @@ return [
     'error.incomplete_payload' => 'unvollständige Daten',
     'error.bad_payload'        => 'ungültige Daten',
     'error.outdated_page'      => 'diese Seite stammt von vor einer Aktualisierung; laden Sie sie neu, das Geheimnis ist unberührt',
+    'error.wrong_link'         => 'dieser Link passt nicht zum Geheimnis, das unberührt ist',
     'error.unknown_expiration' => 'unbekannte Dauer, möglich sind: {choices}',
     'error.bad_expiry'         => 'ungültiges Ablaufdatum: expires_at ist ein künftiger Unix-Zeitstempel, mit expire auf „custom“',
     'error.bad_reads'          => 'ungültige Anzahl der Lesevorgänge: 1 bis 100',

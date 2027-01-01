@@ -81,6 +81,8 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         'gone_cause' => 'TEXT',
         // Null when reads are not counted, or for a single one: see claim_read().
         'reads_left' => 'INTEGER',
+        // Null for a secret whose creator gave no proof of its link: see opens_link().
+        'link_hash'  => 'TEXT',
     ];
     foreach ($added as $column => $definition) {
         if (!in_array($column, $existing, true)) {

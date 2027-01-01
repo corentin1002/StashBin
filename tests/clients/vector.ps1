@@ -1,5 +1,6 @@
-# Has clients/stash.ps1 encrypt tests/vector-files.json, and prints the payload. With
-# -Qr, has it draw tests/vector-qr.json, and says whether it is the same.
+# Has clients/stash.ps1 encrypt tests/vector-files.json, and prints the payload, with
+# the proof of the link. With -Qr, has it draw tests/vector-qr.json, and says whether
+# it is the same.
 # Its functions are taken out of the file: running it would send something.
 param([switch] $Qr)
 Set-StrictMode -Version 2
@@ -27,5 +28,6 @@ function ConvertFrom-Base64Url([string] $Value) {
 
 $vector = Get-Content -Raw -Encoding UTF8 (Join-Path $root 'tests/vector-files.json') | ConvertFrom-Json
 $files = @($vector.files | ForEach-Object { [pscustomobject] @{ Name = $_.name; Bytes = [Convert]::FromBase64String($_.base64) } })
-New-Payload $vector.text $files $vector.password (ConvertFrom-Base64Url $vector.urlKey) `
+$made = New-Payload $vector.text $files $vector.password (ConvertFrom-Base64Url $vector.urlKey) `
     (ConvertFrom-Base64Url $vector.payload.salt) (ConvertFrom-Base64Url $vector.payload.iv)
+$made.TrimEnd('}') + ',"proof":"' + (Get-LinkProof (ConvertFrom-Base64Url $vector.urlKey)) + '"}'

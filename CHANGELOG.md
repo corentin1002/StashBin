@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A damaged link no longer destroys a single-use secret**, nor does its identifier alone, as found in the log of a web server. The page now shows that it holds the key, without telling the key: otherwise nothing is given and nothing is touched. This protects the secrets created from now on. **Update the server before the clients**: an older server refuses what the new ones send (`unknown_field`). A program that reads secrets has to send `X-Link-Proof`, described in the API documentation.
 - **The password of a secret is asked for before it is fetched**, and no longer after: whoever did not have it at hand lost a single-use secret by pressing the button. The browser also asks before leaving as soon as the secret is on its way.
 - The list of secrets says "opened" rather than "read": the server cannot know whether the reader had the right password.
 - The reading page says how much of a large secret has arrived.

@@ -246,6 +246,14 @@ namespace StashBin {
             ',"pwd":' + [int] ($Password -ne '') + ',"ct":"' + (ConvertTo-Base64Url $sealed) + '"}'
     }
 
+    # Shows the server that one holds the link, without saying its key: a damaged link
+    # then destroys nothing.
+    function Get-LinkProof([byte[]] $UrlKey) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        [byte[]] $both = [Text.Encoding]::ASCII.GetBytes('stashbin:link') + $UrlKey
+        ConvertTo-Base64Url $sha.ComputeHash($both)
+    }
+
     function Read-Attachment([string] $Path) {
         try {
             # .NET has a current folder of its own, which is not PowerShell's.
@@ -557,6 +565,7 @@ end {
 
         $urlKey = Get-RandomBytes 32
         $fields += '"idempotency_key":' + (ConvertTo-JsonString (ConvertTo-Base64Url (Get-RandomBytes 16)))
+        $fields += '"link_proof":' + (ConvertTo-JsonString (Get-LinkProof $urlKey))
         $fields += '"payload":' + (New-Payload $secret $files $password $urlKey (Get-RandomBytes 16) (Get-RandomBytes 12))
         $body = '{' + ($fields -join ',') + '}'
         if ($Encrypt) {

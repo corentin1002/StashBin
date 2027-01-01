@@ -39,7 +39,7 @@ test('twenty of the same request at once create one secret', function () use ($u
 test('a key never gives a secret that is not what was asked for (409)', function () use ($http, $token, $key, $sealed) {
     $request = ['idempotency_key' => $key(), 'payload' => $sealed('mine'), 'max_reads' => 2];
     $id = $http->createSecret($request, $token)->json()['id'];
-    foreach (['another content' => ['payload' => $sealed('other')], 'fewer reads' => ['max_reads' => 1], 'no limit' => ['max_reads' => null]] as $what => $change) {
+    foreach (['another content' => ['payload' => $sealed('other')], 'fewer reads' => ['max_reads' => 1], 'no limit' => ['max_reads' => null], 'another link' => ['link_proof' => link_proof('another')]] as $what => $change) {
         $res = $http->createSecret($change + $request, $token);
         assert_eq([409, 'key_reused'], [$res->status, $res->json()['code']], $what);
     }

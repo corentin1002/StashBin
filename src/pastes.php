@@ -4,7 +4,7 @@
 declare(strict_types=1);
 
 // Everything a request that creates a secret may hold.
-const CREATION_FIELDS = ['payload', 'secret', 'password', 'expire', 'expires_at', 'burn', 'max_reads', 'idempotency_key'];
+const CREATION_FIELDS = ['payload', 'secret', 'password', 'expire', 'expires_at', 'burn', 'max_reads', 'idempotency_key', 'link_proof'];
 
 // The first field of a request that means nothing to us, or null. Shortened: it
 // goes back in the answer.
@@ -104,12 +104,12 @@ function read_limit(bool $burn, mixed $reads): int|false|null
 // it may be read, null for no limit.
 //
 // @return array{string,string} its identifier, and the token that deletes it
-function create_paste(string $payload, ?int $reads, bool $password, ?int $expires, ?int $owner, ?string $key = null): array
+function create_paste(string $payload, ?int $reads, bool $password, ?int $expires, ?int $owner, ?string $key = null, ?string $proof = null): array
 {
     [$id, $deleteToken] = $key === null ? [random_token(12), random_token(18)] : names_from_key($key, $owner);
     db()->prepare(
-        'INSERT INTO pastes (id, payload, burn, delete_hash, created, expires, owner_id, pwd, reads_left)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO pastes (id, payload, burn, delete_hash, created, expires, owner_id, pwd, reads_left, link_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )->execute([
         $id,
         $payload,
@@ -120,6 +120,7 @@ function create_paste(string $payload, ?int $reads, bool $password, ?int $expire
         $owner,
         $password ? 1 : 0,
         $reads === 1 ? null : $reads,
+        $proof === null ? null : hash('sha256', $proof),
     ]);
     return [$id, $deleteToken];
 }
@@ -138,6 +139,23 @@ function names_from_key(string $key, ?int $owner): array
     return [$name('identifier', 12), $name('deletion token', 18)];
 }
 
+// 32 bytes in base64url: a proof that one holds the link, as linkProof() in
+// assets/js/link.js works it out from the key.
+function valid_link_proof(mixed $proof): bool
+{
+    return is_string($proof) && preg_match('/^[A-Za-z0-9_-]{43}$/D', $proof) === 1;
+}
+
+// Whether whoever asks for a secret holds its whole link: true, false, or null when
+// they do not say. A secret stored without a proof asks for none.
+function opens_link(array $paste, string $proof): ?bool
+{
+    if ($paste['link_hash'] === null) {
+        return true;
+    }
+    return $proof === '' ? null : hash_equals($paste['link_hash'], hash('sha256', $proof));
+}
+
 function valid_idempotency_key(mixed $key): bool
 {
     return is_string($key) && preg_match('/^[A-Za-z0-9_-]{22,64}$/D', $key) === 1;
@@ -150,10 +168,10 @@ function valid_idempotency_key(mixed $key): bool
 // longer there.
 //
 // @return array{id: string, delete_token: string, expires: ?int, max_reads: ?int}|null
-function create_once(?string $key, string $payload, ?int $reads, bool $password, ?int $expires, ?int $owner): ?array
+function create_once(?string $key, string $payload, ?int $reads, bool $password, ?int $expires, ?int $owner, ?string $proof = null): ?array
 {
     try {
-        [$id, $deleteToken] = atomically(static fn (): array => create_paste($payload, $reads, $password, $expires, $owner, $key));
+        [$id, $deleteToken] = atomically(static fn (): array => create_paste($payload, $reads, $password, $expires, $owner, $key, $proof));
     } catch (PDOException $e) {
         if ($key === null || !is_duplicate($e)) {
             throw $e;
@@ -161,6 +179,7 @@ function create_once(?string $key, string $payload, ?int $reads, bool $password,
         [$id, $deleteToken] = names_from_key($key, $owner);
         $paste = find_paste($id);
         if ($paste === null || $paste['gone'] !== null || $paste['payload'] !== $payload
+            || $paste['link_hash'] !== ($proof === null ? null : hash('sha256', $proof))
             || ($paste['expires'] !== null && $paste['expires'] < time())
             || ($paste['burn'] ? 1 : $paste['reads_left']) !== $reads) {
             return null;

@@ -109,6 +109,11 @@ $client = static fn (array $arguments, string $secret, array $env = []): array =
 
 $bytes = static fn (string $text): string => (string) base64_decode(strtr($text, '-_', '+/'));
 
+// What the API answers to whoever holds the link, as the client writes it.
+$ask = static fn (string $id, string $urlKey): array => $http->request(
+    'GET', "/api.php?id=$id&v=3", null, ['X-Link-Proof' => link_proof($bytes($urlKey))]
+)->json();
+
 // What a reader holding the key gets out of a payload: the header, then the bytes.
 $opened = static function (array $payload, string $urlKey, string $password = '') use ($bytes): array {
     $key = hash_pbkdf2('sha256', $bytes($urlKey) . $password, $bytes($payload['salt']), $payload['iter'], 32, true);
@@ -132,9 +137,10 @@ test('the client encrypts exactly as the browser does', function () use ($bytes)
         $bytes($vector['payload']['salt']),
         $bytes($vector['payload']['iv'])
     ), 'same bytes for the same random values');
+    assert_eq($vector['linkProof'], proof_of_link($bytes($vector['urlKey'])), 'and the same proof of the link');
 });
 
-test('the client attaches files, with or without a text, and tells the server nothing of them', function () use ($client, $http, $opened) {
+test('the client attaches files, with or without a text, and tells the server nothing of them', function () use ($client, $ask, $opened) {
     $dir = sys_get_temp_dir() . '/stashbin-client-' . getmypid();
     mkdir($dir);
     file_put_contents("$dir/été.txt", 'first');
@@ -143,11 +149,11 @@ test('the client attaches files, with or without a text, and tells the server no
     // The largest a page would take, within the memory PHP gives by default.
     file_put_contents("$dir/large", str_repeat('x', 10 * 1024 ** 2));
 
-    $sent = static function (array $files, string $text) use ($client, $http, $opened, $dir): array {
+    $sent = static function (array $files, string $text) use ($client, $ask, $opened, $dir): array {
         [$code, $printed] = $client(array_map(static fn (string $f): string => "--file=$dir/$f", $files), $text);
         assert_eq(0, $code, $printed);
         assert_eq(1, preg_match('/id=([\w-]+)#([\w-]+)/', $printed, $m), $printed);
-        $payload = $http->get("/api.php?id=$m[1]&v=3")->json()['payload'];
+        $payload = $ask($m[1], $m[2])['payload'];
         assert_eq(['v', 'iv', 'salt', 'iter', 'pwd', 'ct'], array_keys($payload), 'no field that would tell');
         return $opened($payload, $m[2]);
     };
@@ -170,7 +176,7 @@ test('the client attaches files, with or without a text, and tells the server no
     rmdir($dir);
 });
 
-test('the client prints a working link, and never sends the key', function () use ($client, $http, $opened) {
+test('the client prints a working link, and never sends the key', function () use ($client, $ask, $opened) {
     [$code, $printed] = $client(['--expire=1d', '--burn', '--json'], "s3cret\n", ['STASHBIN_SECRET_PASS' => 'shared']);
     assert_eq(0, $code, $printed);
     $links = json_decode($printed, true);
@@ -183,14 +189,14 @@ test('the client prints a working link, and never sends the key', function () us
     assert_not_contains($urlKey, json_encode($row), 'the key is not in the database');
     assert_true(abs($row['expires'] - time() - 86400) < 30, 'the lifetime asked for');
 
-    $answer = $http->get("/api.php?id=$id&v=3")->json();
+    $answer = $ask($id, $urlKey);
     assert_eq(true, $answer['burn'], 'single use');
     $payload = $answer['payload'];
     assert_eq(1, $payload['pwd'], 'the reader will be asked for the password');
     assert_eq("s3cret\n", $opened($payload, $urlKey, 'shared')[0]['text'], 'the text, to the byte');
 });
 
-test('a secret whose link was lost on its way is found again, not created twice', function () use ($client, $http, $base, $opened) {
+test('a secret whose link was lost on its way is found again, not created twice', function () use ($client, $ask, $base, $opened) {
     // Stands in front of the instance: the first answer is lost, cut short, or
     // replaced by the error page of a proxy; the next one is not.
     $relay = <<<'PHP'
@@ -227,7 +233,7 @@ test('a secret whose link was lost on its way is found again, not created twice'
         assert_eq(0, $code, "$how: $printed");
         assert_eq($ids[0], $ids[1], "$how: one secret");
         assert_eq(1, preg_match("/id=$ids[0]#([\w-]+)/", $printed, $m), $printed);
-        assert_eq('s3cret', $opened($http->get("/api.php?id=$ids[0]&v=3")->json()['payload'], $m[1])[0]['text'], "$how: and the link opens it");
+        assert_eq('s3cret', $opened($ask($ids[0], $m[1])['payload'], $m[1])[0]['text'], "$how: and the link opens it");
     }
 });
 

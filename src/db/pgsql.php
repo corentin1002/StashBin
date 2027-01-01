@@ -95,6 +95,7 @@ return [
                 pwd SMALLINT NOT NULL DEFAULT 0
             )');
             $pdo->exec('ALTER TABLE pastes ADD COLUMN IF NOT EXISTS reads_left SMALLINT');
+            $pdo->exec('ALTER TABLE pastes ADD COLUMN IF NOT EXISTS link_hash TEXT');
             $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_owner ON pastes (owner_id, created, seq)');
             // What purge_expired() looks for, on every creation: see sqlite.php.
             $pdo->exec('CREATE INDEX IF NOT EXISTS pastes_by_expiry ON pastes (gone, expires)');

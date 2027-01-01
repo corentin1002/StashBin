@@ -541,7 +541,28 @@ await test('a damaged link never costs a single-use secret its only read', async
     assertTrue(await p.isHidden('#burn-confirm'), `${what}: no button to destroy it with`);
     await p.close();
   }
+  // One letter for another: still a key, and only the server can tell it is not this one.
+  const p = await context.newPage();
+  await p.goto(share.slice(0, -5) + (share.at(-5) === 'A' ? 'B' : 'A') + share.slice(-4));
+  await statusSays(p, 'ne correspond pas au secret');
+  assertTrue(await p.isHidden('#burn-confirm'), 'one letter for another: no button either');
+  await p.close();
   assertEq('rescapé', await readSecret(context, share, { confirmBurn: true }), 'the exact link still works');
+});
+
+await test('the server never receives the key, only a proof that one holds the link', async () => {
+  const p = await context.newPage();
+  const sent = [];
+  p.on('request', (req) => sent.push(req.url() + JSON.stringify(req.headers()) + (req.postData() ?? '')));
+  const { share } = await createSecret(p, { text: 'la clé reste ici' });
+  const key = share.split('#')[1];
+  await p.goto('about:blank');
+  await p.goto(share);
+  await p.waitForSelector('#content:not(.hidden)');
+  const all = sent.map((one) => one.replaceAll(`#${key}`, '')).join('\n');
+  assertTrue(all.includes('link_proof') && all.includes('x-link-proof'), 'the proof goes both ways');
+  assertTrue(!all.includes(key), 'the key does not');
+  await p.close();
 });
 
 await test('the right link pasted over a damaged one opens, and nothing already shown is lost', async () => {

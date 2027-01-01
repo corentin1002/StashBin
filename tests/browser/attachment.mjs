@@ -341,11 +341,11 @@ await test('what a program encrypted and sent opens in the browser, files includ
   // tests/api/basic.php checks that clients/stash.php produces this very vector.
   const vector = JSON.parse(readFileSync('/app/tests/vector-files.json', 'utf8'));
   await page.goto(`${BASE}/index.php`);
-  const link = await page.evaluate(async ({ payload, urlKey }) => {
+  const link = await page.evaluate(async ({ payload, urlKey, linkProof }) => {
     const res = await fetch('api.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content },
-      body: JSON.stringify({ payload, expire: '1h' }),
+      body: JSON.stringify({ payload, link_proof: linkProof, expire: '1h' }),
     });
     return `${new URL('view.php', location.href).href}?id=${(await res.json()).id}#${urlKey}`;
   }, vector);

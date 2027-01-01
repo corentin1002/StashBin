@@ -125,8 +125,9 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 - `ct` est le texte UTF-8 chiffré en AES-256-GCM, son étiquette de 16 octets à la fin.
 - `expire` est l'une des valeurs ci-dessus, ou `custom` avec `expires_at`, un horodatage Unix. `expire`, `burn` et `max_reads` peuvent être omis. `password` ne va pas avec un payload : il est refusé.
 - `idempotency_key`, facultatif, permet de renvoyer la requête sans risque quand sa réponse s'est perdue : 22 à 64 caractères en base64url, tirés au hasard pour chaque secret (16 octets suffisent). La même clé avec le même payload redonne la première réponse au lieu de créer un second secret. Gardez-la pour vous, comme le jeton de suppression, qui s'en déduit. Nos pages et les clients en envoient une et essaient deux fois d'eux-mêmes ; comme `--encrypt` en écrit une aussi, `curl --retry 3 --retry-all-errors` est sans risque avec `secret.json`. Elle ne va pas avec `secret`.
+- `link_proof`, facultatif, protège le secret d'un lien abîmé, et de qui trouverait son identifiant sans la clé : le SHA-256 de `stashbin:link` suivi des 32 octets de `K`, en base64url. Le serveur en garde un haché, ne peut rien en déduire, et ne donne plus le secret qu'à une demande qui porte la même valeur dans un en-tête `X-Link-Proof`. Nos pages et les clients l'envoient. Il ne va pas avec `secret`, pour lequel le serveur le calcule lui-même.
 - Avec `"v": 3`, qu'écrivent nos propres pages et les clients, des fichiers peuvent accompagner le texte. Ce qui est chiffré est alors : quatre octets pour la longueur d'un en-tête, gros-boutiste, l'en-tête, `{"text": "…", "files": [{"name": "rapport.pdf", "size": 1234}]}` en JSON UTF-8, puis les octets des fichiers à la suite ; sans fichier, `files` est vide. `stashbin:3` est donné à AES-GCM comme donnée additionnelle. Le payload contient ces six champs et aucun autre, `iv` en exactement 16 caractères et `salt` en 22. Les secrets créés auparavant peuvent avoir `"v": 2` : un fichier au plus, un en-tête `{"text": "…", "name": "rapport.pdf"}` sans `name` s'il n'y en a pas, et `stashbin:2`.
-- Un programme qui lit demande `api.php?id=ID&v=3`. Sans lui, un secret à ce format répond `409` et reste intact, pour qu'un programme incapable de le lire ne le consomme pas.
+- Un programme qui lit demande `api.php?id=ID&v=3`, avec l'en-tête `X-Link-Proof` ci-dessus, calculé d'après la clé du lien. Sans eux, un secret à ce format, ou créé avec une preuve, répond `409` et reste intact, pour qu'un programme incapable de le lire ne le consomme pas. Avec une autre clé, il répond `403` et reste intact aussi.
 - La réponse est un `201` avec `id` et `delete_token`. Le lien est `view.php?id=ID#K` : **`K` ne va jamais au serveur**.
 
 [`tests/vector.json`](../tests/vector.json) est un exemple complet pour vérifier un client, et [`tests/vector-files.json`](../tests/vector-files.json) un autre avec des fichiers. Une erreur est un objet JSON dont `error` s'adresse aux humains, et dont `code` ne change jamais :
@@ -142,10 +143,11 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 | 403 | `api_closed` | L'API n'est pas ouverte sur cette instance |
 | 403 | `encryption_disabled` | `secret` a été envoyé, et `server_encryption` est désactivé |
 | 403 | `against_rules` | Hors des [règles](ADMINISTRATION.fr.md#règles-des-nouveaux-secrets) de cette instance : il dure trop longtemps, ou peut être lu trop de fois ou sans limite. `error` dit ce qui est permis |
+| 403 | `wrong_link` | En lecture seulement : la clé de ce lien n'est pas celle du secret, qui n'a pas été touché |
 | 403 | `https_required` | L'appel a été fait en HTTP simple |
 | 404 | `not_found` | En lecture seulement : ce secret n'a jamais existé, ou n'est plus là |
 | 409 | `key_reused` | Cette `idempotency_key` a déjà servi avec un autre contenu ou un autre nombre de lectures, ou pour un secret qui n'existe plus |
-| 409 | `outdated_page` | En lecture seulement : ce secret se demande avec le `v` de son format, ou un plus grand |
+| 409 | `outdated_page` | En lecture seulement : ce secret se demande avec le `v` de son format, ou un plus grand, et avec `X-Link-Proof` |
 | 413 | `too_large` | Au-delà de `max_size`, ou de 8 Kio avec `secret` |
 | 415 | `json_expected` | Il manque `Content-Type: application/json` |
 | 429 | `throttled` | Trop d'échecs de connexion, ou plusieurs appels à la fois avec un identifiant et un mot de passe. Les tokens n'ont pas cette limite |

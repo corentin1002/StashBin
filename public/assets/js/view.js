@@ -7,6 +7,7 @@ import { hide, setText, show } from './dom.js';
 import { humanBytes, saveFile } from './files.js';
 import { request, t } from './i18n.js';
 import { offerLanguages } from './languages.js';
+import { linkProof } from './link.js';
 import { receive } from './receive.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -45,6 +46,7 @@ function showFiles(files) {
 // takes: for a single-use secret, this page is then the only place where it is.
 let data = null;
 let asked = false;
+let headers = {};
 const askFirst = (ev) => ev.preventDefault();
 
 async function fetchSecret(burns) {
@@ -54,7 +56,7 @@ async function fetchSecret(burns) {
   // Before asking: from here on, leaving can lose what nobody has read.
   if (burns) window.addEventListener('beforeunload', askFirst);
   try {
-    data = await receive('api.php?id=' + encodeURIComponent(id) + '&v=3', {}, (share) => {
+    data = await receive('api.php?id=' + encodeURIComponent(id) + '&v=3', { headers }, (share) => {
       setText('status', t('receiving', { percent: Math.floor(share * 100) }));
     });
   } catch (err) {
@@ -179,7 +181,8 @@ window.addEventListener('hashchange', () => {
     return;
   }
   try {
-    const meta = await request('api.php?id=' + encodeURIComponent(id) + '&meta=1');
+    headers = { 'X-Link-Proof': await linkProof(urlKey) };
+    const meta = await request('api.php?id=' + encodeURIComponent(id) + '&meta=1', { headers });
 
     const counted = meta.burn || meta.left > 1;
     if (counted) {
@@ -217,7 +220,7 @@ window.addEventListener('hashchange', () => {
 })();
 
 // What is said in full; anything else is an "Error: ..." line.
-const SAID = { not_found: 'not_found', invalid_id: 'missing_key', wrong_key: 'wrong_key', damaged: 'damaged_content', network: 'network_error' };
+const SAID = { not_found: 'not_found', invalid_id: 'missing_key', wrong_link: 'wrong_key', wrong_key: 'wrong_key', damaged: 'damaged_content', network: 'network_error' };
 
 const said = (err) => (SAID[err.code] ? t(SAID[err.code]) : t('error', { error: err.message }));
 

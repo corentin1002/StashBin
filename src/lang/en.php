@@ -486,6 +486,7 @@ return [
     'error.incomplete_payload' => 'incomplete payload',
     'error.bad_payload'        => 'invalid payload',
     'error.outdated_page'      => 'this page dates from before an update; reload it, the secret has not been touched',
+    'error.wrong_link'         => 'this link does not match the secret, which has not been touched',
     'error.unknown_expiration' => 'unknown lifetime, choose among: {choices}',
     'error.bad_expiry'         => 'invalid expiry date: expires_at is a Unix timestamp still to come, with expire set to "custom"',
     'error.bad_reads'          => 'invalid number of reads: from 1 to 100',

@@ -125,8 +125,9 @@ This is the simplest request a client in any language can produce. The clients w
 - `ct` is the UTF-8 text encrypted with AES-256-GCM, its 16-byte tag at the end.
 - `expire` is one of the values above, or `custom` with `expires_at`, a Unix timestamp. `expire`, `burn` and `max_reads` may be left out. `password` does not go with a payload: it is refused.
 - `idempotency_key`, optional, makes the request safe to send again when its answer was lost: 22 to 64 characters of base64url, drawn at random for each secret (16 bytes are enough). The same key with the same payload gives the first answer again instead of creating a second secret. Keep it to yourself, like the deletion token, which is worked out from it. Our pages and the clients send one and try twice by themselves; as `--encrypt` writes one too, `curl --retry 3 --retry-all-errors` is safe with `secret.json`. It does not go with `secret`.
+- `link_proof`, optional, protects the secret from a damaged link, and from whoever finds its identifier without the key: SHA-256 of `stashbin:link` followed by the 32 bytes of `K`, in base64url. The server keeps a hash of it, can work nothing out from it, and from then on gives the secret only to a request that carries the same value in an `X-Link-Proof` header. Our pages and the clients send it. It does not go with `secret`, for which the server works it out by itself.
 - With `"v": 3`, which our own pages and the clients write, files can come along. What is encrypted is then four bytes for the length of a header, big-endian, the header, `{"text": "…", "files": [{"name": "report.pdf", "size": 1234}]}` in UTF-8 JSON, and the bytes of the files one after the other; without any, `files` is empty. `stashbin:3` is given to AES-GCM as additional data. The payload holds these six fields and no other, `iv` in exactly 16 characters and `salt` in 22. Secrets created before that may have `"v": 2`: one file at most, a header `{"text": "…", "name": "report.pdf"}` without `name` when there is none, and `stashbin:2`.
-- A program that reads asks for `api.php?id=ID&v=3`. Without it, a secret of that format answers `409` and is left untouched, so that a program unable to read it does not use it up.
+- A program that reads asks for `api.php?id=ID&v=3`, with the `X-Link-Proof` header above, worked out from the key of the link. Without them, a secret of that format, or with a proof, answers `409` and is left untouched, so that a program unable to read it does not use it up. With another key it answers `403`, and is left untouched too.
 - The answer is a `201` with `id` and `delete_token`. The link is `view.php?id=ID#K`: **`K` never goes to the server**.
 
 [`tests/vector.json`](../tests/vector.json) is a worked example to check a client against, and [`tests/vector-files.json`](../tests/vector-files.json) another with files. An error is a JSON object whose `error` is meant for people, and whose `code` never changes:
@@ -142,10 +143,11 @@ This is the simplest request a client in any language can produce. The clients w
 | 403 | `api_closed` | The API is not open on this instance |
 | 403 | `encryption_disabled` | `secret` was sent, and `server_encryption` is off |
 | 403 | `against_rules` | Outside the [rules](ADMINISTRATION.md#rules-for-new-secrets) of this instance: it lasts too long, or can be read too many times or without limit. `error` says what is allowed |
+| 403 | `wrong_link` | Reading only: the key of this link is not that of the secret, which has not been touched |
 | 403 | `https_required` | The call was made over plain HTTP |
 | 404 | `not_found` | Reading only: this secret never existed, or is no longer there |
 | 409 | `key_reused` | This `idempotency_key` has already served with another content or number of reads, or for a secret no longer there |
-| 409 | `outdated_page` | Reading only: this secret has to be asked for with the `v` of its format, or a higher one |
+| 409 | `outdated_page` | Reading only: this secret has to be asked for with the `v` of its format, or a higher one, and with `X-Link-Proof` |
 | 413 | `too_large` | Over `max_size`, or over 8 KiB with `secret` |
 | 415 | `json_expected` | `Content-Type: application/json` is missing |
 | 429 | `throttled` | Too many failed sign-ins, or several calls at once with a username and password. Tokens have no such limit |

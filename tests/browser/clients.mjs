@@ -54,12 +54,17 @@ v = json.load(open('/app/tests/vector-files.json'))
 raw = lambda s: base64.urlsafe_b64decode(s + '=' * (-len(s) % 4))
 p = v['payload']
 files = [(f['name'], base64.b64decode(f['base64'])) for f in v['files']]
-print(json.dumps(stash.encrypt(v['text'], files, v['password'], raw(v['urlKey']), raw(p['salt']), raw(p['iv']))))
+print(json.dumps({**stash.encrypt(v['text'], files, v['password'], raw(v['urlKey']), raw(p['salt']), raw(p['iv'])), 'proof': stash.link_proof(raw(v['urlKey']))}))
 `;
+
+const expected = () => {
+  const { payload, linkProof } = JSON.parse(readFileSync('/app/tests/vector-files.json', 'utf8'));
+  return { ...payload, proof: linkProof };
+};
 
 await test('each client encrypts exactly as the browser does', async () => {
   // The other direction, on the very same vector, is in attachment.mjs.
-  const { payload } = JSON.parse(readFileSync('/app/tests/vector-files.json', 'utf8'));
+  const payload = expected();
   const got = await Promise.all([run(['python3', '-c', VECTOR]), run([...POWERSHELL, '/app/tests/clients/vector.ps1'])]);
   for (const [rank, name] of Object.keys(clients).entries()) {
     assertEq(JSON.stringify(payload), JSON.stringify(JSON.parse(got[rank].out || '{}')), `${name}: ${got[rank].err}`);
@@ -96,7 +101,7 @@ runpy.run_path('/app/clients/stash.py', run_name='__main__')
 `;
 
 await test('stash.py needs no package where the system has OpenSSL, and encrypts the same', async () => {
-  const { payload } = JSON.parse(readFileSync('/app/tests/vector-files.json', 'utf8'));
+  const payload = expected();
   const { out, err } = await run(['python3', '-c', NO_PACKAGE + VECTOR]);
   assertEq(JSON.stringify(payload), JSON.stringify(JSON.parse(out || '{}')), `the same bytes: ${err}`);
 
@@ -161,7 +166,7 @@ for (const [name, command] of Object.entries(clients)) {
     const [{ url, authorization, body }] = seen;
     assertEq('/api.php', url, 'where it was sent');
     assertEq(`Bearer ${token}`, authorization, 'with the token');
-    assertEq('idempotency_key,payload', Object.keys(JSON.parse(body)).join(), 'nothing that was not asked for');
+    assertEq('idempotency_key,link_proof,payload', Object.keys(JSON.parse(body)).join(), 'nothing that was not asked for');
     for (const secret of [first.out.split('#')[1], 'sentence-to-look-for', 'password-to-look-for', 'bin', token]) {
       assertTrue(secret.length > 2 && !body.includes(secret), `not sent: ${secret}`);
     }
