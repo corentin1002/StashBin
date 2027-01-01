@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $user = sign_in(field($_POST, 'username'), field($_POST, 'password'));
         } catch (DirectoryUnavailable $e) {
-            error_log('StashBin: directory: ' . $e->getMessage());
+            log_breakdown('ldap', $e);
             http_response_code(503);
             $error = t('login.directory_down');
             $user = null;

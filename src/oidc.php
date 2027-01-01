@@ -58,7 +58,7 @@ function sso_request(array $settings, string $url, ?array $form = null, array $h
     curl_setopt_array($curl, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_FOLLOWLOCATION => false,
-        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_CONNECTTIMEOUT => 3,
         CURLOPT_TIMEOUT => 10,
         CURLOPT_SSL_VERIFYPEER => true,
         CURLOPT_SSL_VERIFYHOST => 2,
@@ -73,7 +73,7 @@ function sso_request(array $settings, string $url, ?array $form = null, array $h
     $body = curl_exec($curl);
     $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     if ($body === false) {
-        throw new DirectoryUnavailable('the provider cannot be reached: ' . curl_error($curl));
+        throw new DirectoryUnreachable('the provider cannot be reached: ' . curl_error($curl));
     }
     $answer = json_decode($body, true);
     if (!is_array($answer) || $status >= 500 || $status === 429) {
@@ -143,13 +143,18 @@ function sso_tokens(array $settings, array $provider, array $grant): ?array
     if ($status === 200) {
         return $answer;
     }
-    // This one is about the person. The others are about us, such as a client
-    // secret that ran out, and would otherwise sign the whole company out.
-    // The last three want to see the person again, for a second factor maybe.
-    if (in_array($answer['error'] ?? '', ['invalid_grant', 'interaction_required', 'login_required', 'consent_required'], true)) {
+    // The first is about the person, and the others want to see them again, for a second
+    // factor maybe.
+    $error = $answer['error'] ?? '';
+    if (in_array($error, ['invalid_grant', 'interaction_required', 'login_required', 'consent_required'], true)) {
         return null;
     }
-    throw new DirectoryUnavailable('the provider refused the exchange: ' . json_encode([$answer['error'] ?? $status, $answer['error_description'] ?? '']));
+    $message = 'the provider refused the exchange: ' . json_encode([$answer['error'] ?? $status, $answer['error_description'] ?? '']);
+    // About us, such as a client secret that ran out. Taken for an answer, it would sign
+    // the whole company out.
+    throw in_array($error, ['invalid_client', 'unauthorized_client', 'invalid_scope', 'unsupported_grant_type'], true)
+        ? new DirectoryUnavailable($message)
+        : new RecordUnclear($message);
 }
 
 // What an ID token says, or null when it is not for us, not for this attempt, or
@@ -192,13 +197,13 @@ function sso_person(array $claims, array $settings): array
         $name = $claims['email'] ?? '';
     }
     if (!is_string($name) || $name === '') {
-        throw new DirectoryUnavailable("the provider does not give \"{$settings['name']}\"");
+        throw new RecordUnclear("the provider does not give \"{$settings['name']}\"");
     }
     $groups = $claims[$settings['groups_claim']] ?? null;
     $wanted = $settings['group'] !== '' || $settings['admin_group'] !== '';
     // Entra ID stops listing the groups of whoever is in more than 200.
     if ($wanted && $groups === null && isset($claims['_claim_names'][$settings['groups_claim']])) {
-        throw new DirectoryUnavailable('somebody is in too many groups for the provider to list them: see docs/ADMINISTRATION.md');
+        throw new RecordUnclear('somebody is in too many groups for the provider to list them: see docs/ADMINISTRATION.md');
     }
     $groups = array_map(static fn (mixed $group): string => is_string($group) ? $group : '', (array) $groups);
     return [

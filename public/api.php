@@ -155,7 +155,7 @@ if ($method === 'POST') {
         try {
             $user = auth_enabled() ? sign_in(...$credentials) : null;
         } catch (DirectoryUnavailable $e) {
-            error_log('StashBin: directory: ' . $e->getMessage());
+            log_breakdown('ldap', $e);
             json_error(503, 'directory_down');
         }
         if (is_int($user)) {

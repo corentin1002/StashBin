@@ -18,7 +18,7 @@ const SSO_ATTEMPT = 900;
 // else would sign the visitor in to that person's account.
 function sso_begin(array $settings): never
 {
-    $provider = sso_provider($settings);
+    $provider = reach('sso', static fn () => sso_provider($settings));
     start_session();
     $_SESSION['sso'] = [
         'state' => random_token(24),
@@ -51,7 +51,7 @@ function sso_finish(array $settings, array $answer): array|string
     if ($issuer !== '' && rtrim($issuer, '/') !== rtrim($settings['issuer'], '/')) {
         return 'refused';
     }
-    $tokens = sso_tokens($settings, sso_provider($settings), [
+    $tokens = sso_tokens($settings, reach('sso', static fn () => sso_provider($settings)), [
         'grant_type' => 'authorization_code',
         'code' => field($answer, 'code'),
         'redirect_uri' => $attempt['redirect'],
@@ -99,7 +99,7 @@ function sso_again(array $user, array $settings, bool $wait): array|false
     if ($token === null) {
         return false;
     }
-    $tokens = sso_tokens($settings, sso_provider($settings), ['grant_type' => 'refresh_token', 'refresh_token' => $token]);
+    $tokens = sso_tokens($settings, reach('sso', static fn () => sso_provider($settings)), ['grant_type' => 'refresh_token', 'refresh_token' => $token]);
     if ($tokens === null) {
         // Gone, or simply away for too long. Signing in again tells which.
         throw new AccessSuspended();
@@ -111,21 +111,13 @@ function sso_again(array $user, array $settings, bool $wait): array|false
         // Still there, says a provider that repeats nothing else.
         return sso_unchanged($user);
     }
-    try {
-        $claims = sso_claims(field($tokens, 'id_token'), $settings, null, time());
-        $person = $claims === null ? null : sso_person($claims, $settings);
-    } catch (DirectoryUnavailable $e) {
-        // About this person alone: the others need not wait for a minute.
-        error_log('StashBin: sso: ' . $e->getMessage());
-        return false;
+    $claims = sso_claims(field($tokens, 'id_token'), $settings, null, time());
+    if ($claims === null) {
+        throw new RecordUnclear(SSO_BAD_TOKEN);
     }
-    if ($person === null) {
-        error_log('StashBin: sso: ' . SSO_BAD_TOKEN . '.');
-        return false;
-    }
+    $person = sso_person($claims, $settings);
     if ($person['id'] !== $user['external_id']) {
-        error_log('StashBin: sso: the provider answered about somebody else.');
-        return false;
+        throw new RecordUnclear('the provider answered about somebody else');
     }
     if (!$person['member'] && !$person['certain']) {
         throw new AccessSuspended();
@@ -217,9 +209,9 @@ function sso_state(): string
         return $problem;
     }
     try {
-        sso_provider($settings);
+        reach('sso', static fn () => sso_provider($settings));
     } catch (DirectoryUnavailable $e) {
-        error_log('StashBin: sso: ' . $e->getMessage());
+        log_breakdown('sso', $e);
         return 'unreachable';
     }
     return local_admin_exists() ? 'ok' : 'no_local_admin';

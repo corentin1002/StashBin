@@ -361,6 +361,54 @@ test('our own accounts still sign in, the others are told why', function () use 
     });
 });
 
+test('one visitor a minute waits for a directory that does not answer, not all', function () use ($sign_in, $is_in, $user, $pass) {
+    // The system accepts the connection; nobody ever answers it.
+    $silent = stream_socket_server('tcp://127.0.0.1:0');
+    $port = substr((string) strrchr(stream_socket_get_name($silent, false), ':'), 1);
+    with_instance(['STASHBIN_LDAP_URI' => "ldaps://127.0.0.1:$port"], static function (string $base) use ($sign_in, $user, $pass): void {
+        $took = static function (callable $visit, int $status, string $what): float {
+            $started = microtime(true);
+            assert_eq($status, $visit()->status, $what);
+            return microtime(true) - $started;
+        };
+        $try = static fn (): Response => $sign_in('alice', 'Alice-pass-1', at: $base)[0];
+        $first = $took($try, 503, 'nobody answers');
+        assert_true($first > 1 && $first < 4, sprintf('the first one waits, but not for long: %.1f s', $first));
+        assert_true($took($try, 503, 'nor is asked again') < 1, 'the next one is told at once');
+        [, $admin] = $sign_in($user, $pass, at: $base);
+        assert_true($took(static fn (): Response => $admin->get('/admin.php'), 200, 'the status page') < 1, 'which does not wait either');
+    });
+    $set = static fn (int $ago) => milestone('directory_down', time() - $ago);
+    $set(30);
+    assert_eq(503, $sign_in('alice', 'Alice-pass-1')[0]->status, 'nobody asks within a minute');
+    $set(61);
+    assert_true($is_in($sign_in('alice', 'Alice-pass-1')[1]), 'then somebody does');
+});
+
+test('an incomplete entry is a matter for one person, not a breakdown', function () use ($sign_in, $is_in, $row, $age, $group, $ad, $boss, $dn) {
+    if ($ad) {
+        return; // Every account there has what we ask for.
+    }
+    foreach (['alice', 'bob'] as $who) {
+        ldap_mod_replace($boss, $dn($who), ['employeeNumber' => "n-$who"]);
+    }
+    with_config("    'ldap' => null,", "    'ldap' => ['name' => 'employeeNumber'],", static function (string $base) use ($sign_in, $is_in, $boss, $dn, $group): void {
+        $ask = static fn (string $name) => db()->prepare('UPDATE users SET verified = ? WHERE username = ?')->execute([time() - 1000, $name]);
+        [, $alice] = $sign_in('alice', 'Alice-pass-1', at: $base);
+        [, $bob] = $sign_in('bob', 'Bob-pass-1', at: $base);
+        assert_eq([true, true], [$is_in($alice), $is_in($bob)], 'both in');
+        ldap_mod_del($boss, $dn('alice'), ['employeeNumber' => []]);
+        $ask('n-alice');
+        assert_true($is_in($alice), 'her last answer holds');
+        $group('leave', 'bob');
+        $ask('n-bob');
+        assert_eq(false, $is_in($bob), 'while his departure is noticed');
+        $group('join', 'bob');
+        assert_eq(200, $sign_in('alice', 'Alice-pass-1', at: $base)[0]->status, 'she is refused like anybody, not told of a breakdown');
+        assert_true($is_in($sign_in('bob', 'Bob-pass-1', at: $base)[1]), 'and the others sign in');
+    });
+});
+
 test('a breakdown is no time to guess the passwords of our own accounts', function () use ($user, $pass, $gone) {
     with_instance($gone, static function (string $base) use ($user): void {
         foreach ([$user, 'ghost'] as $name) {

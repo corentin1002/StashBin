@@ -4,6 +4,11 @@
 // directory (src/ldap.php), "sso" for the provider (src/sso.php).
 declare(strict_types=1);
 
+// Not asked: they could not be reached a moment ago.
+class DirectoryResting extends DirectoryUnavailable
+{
+}
+
 // The settings of whoever answers for an account; null for our own accounts, and
 // for those nobody answers for any more.
 function source_settings(string $source): ?array
@@ -19,6 +24,38 @@ function source_settings(string $source): ?array
 function company_names_admins(string $source): bool
 {
     return (source_settings($source)['admin_group'] ?? '') !== '';
+}
+
+// Connects to the directory or to the provider, unless that failed within the last
+// minute: one visitor then waits for a server that does not answer, not all.
+//
+// Only for what no visitor has a hand in. A stranger able to make it fail would close
+// the door to the whole company.
+function reach(string $source, callable $connect): mixed
+{
+    $down = time() - (last_milestone(breakdown($source)) ?? 0);
+    if ($down >= 0 && $down < 60) {
+        throw new DirectoryResting('it did not answer a moment ago');
+    }
+    try {
+        return $connect();
+    } catch (DirectoryUnreachable $e) {
+        milestone(breakdown($source));
+        throw $e;
+    }
+}
+
+function breakdown(string $source): string
+{
+    return $source === 'ldap' ? 'directory_down' : 'sso_down';
+}
+
+// Once for a breakdown, not for each visitor it turns away.
+function log_breakdown(string $source, DirectoryUnavailable $e): void
+{
+    if (!$e instanceof DirectoryResting) {
+        error_log('StashBin: ' . ($source === 'ldap' ? 'directory' : $source) . ': ' . $e->getMessage());
+    }
 }
 
 // The account of somebody the directory vouches for, opened if need be. Null when
@@ -133,19 +170,16 @@ function still_welcome(array $user): ?array
         return $user;
     }
     $trusted = $age >= 0 && $age < (int) $settings['grace'] ? $user : null;
-    // One visitor a minute waits for a server that does not answer, not all.
-    $breakdown = $user['source'] === 'ldap' ? 'directory_down' : 'sso_down';
-    $down = time() - (last_milestone($breakdown) ?? 0);
-    if ($down >= 0 && $down < 60) {
-        return $trusted;
-    }
     try {
         $person = $user['source'] === 'ldap'
-            ? ldap_person(ldap_reader($settings), $settings, ldap_by_id($settings, $user['external_id']))
+            ? ldap_person(reach('ldap', static fn () => ldap_reader($settings)), $settings, ldap_by_id($settings, $user['external_id']))
             : sso_again($user, $settings, $trusted === null);
     } catch (DirectoryUnavailable $e) {
-        error_log("StashBin: {$user['source']}: " . $e->getMessage());
-        milestone($breakdown);
+        log_breakdown($user['source'], $e);
+        // A mistake in the settings concerns everybody just as much.
+        if (!$e instanceof RecordUnclear && !$e instanceof DirectoryResting) {
+            milestone(breakdown($user['source']));
+        }
         return $trusted;
     } catch (AccessSuspended) {
         suspend_access((int) $user['id']);

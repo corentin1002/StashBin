@@ -202,6 +202,8 @@ function with_instance(array $env, callable $use, string $log = '/dev/null', str
     } finally {
         proc_terminate($server);
         proc_close($server);
+        // What it could not reach is not out of reach for the instance under test.
+        db()->exec("DELETE FROM milestones WHERE name IN ('directory_down', 'sso_down')");
     }
 }
 

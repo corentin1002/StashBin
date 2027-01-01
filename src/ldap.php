@@ -9,6 +9,16 @@ class DirectoryUnavailable extends RuntimeException
 {
 }
 
+// Nobody answered at all.
+class DirectoryUnreachable extends DirectoryUnavailable
+{
+}
+
+// The answer makes no sense for this person alone: the others are not concerned.
+class RecordUnclear extends DirectoryUnavailable
+{
+}
+
 // What each kind of directory calls things. Any of it can be given in the "ldap"
 // setting instead.
 //
@@ -115,7 +125,7 @@ function ldap_dial(array $settings): LDAP\Connection
     }
     ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
     ldap_set_option($ldap, LDAP_OPT_REFERRALS, 0);
-    ldap_set_option($ldap, LDAP_OPT_NETWORK_TIMEOUT, 5);
+    ldap_set_option($ldap, LDAP_OPT_NETWORK_TIMEOUT, 2);
     ldap_set_option($ldap, LDAP_OPT_TIMELIMIT, 5);
     // The two above do not cover a server that takes the call and then says
     // nothing: STARTTLS would wait for it for ever.
@@ -129,7 +139,9 @@ function ldap_dial(array $settings): LDAP\Connection
 function ldap_fail(LDAP\Connection $ldap, string $what): never
 {
     ldap_get_option($ldap, LDAP_OPT_DIAGNOSTIC_MESSAGE, $detail);
-    throw new DirectoryUnavailable("$what: " . ldap_error($ldap) . (($detail ?? '') === '' ? '' : " ($detail)"));
+    $message = "$what: " . ldap_error($ldap) . (($detail ?? '') === '' ? '' : " ($detail)");
+    // Server down, no answer in time, no connection.
+    throw in_array(ldap_errno($ldap), [-1, -5, -11], true) ? new DirectoryUnreachable($message) : new DirectoryUnavailable($message);
 }
 
 // A connection that can look people up, as the account made for that.
@@ -209,7 +221,7 @@ function ldap_person(LDAP\Connection $ldap, array $settings, string $condition):
     $id = $value($settings['id']);
     $name = $value($settings['name']);
     if ($id === '' || $name === '') {
-        throw new DirectoryUnavailable("an entry shows no {$settings['id']} or no {$settings['name']}");
+        throw new RecordUnclear(ldap_get_dn($ldap, $entry) . " shows no {$settings['id']} or no {$settings['name']}");
     }
     if (!valid_username($name)) {
         error_log('StashBin: somebody in the directory has a name that cannot be used here; they are not let in.');

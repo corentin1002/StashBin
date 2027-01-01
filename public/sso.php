@@ -22,7 +22,7 @@ try {
     }
     $outcome = sso_finish($settings, $_GET);
 } catch (DirectoryUnavailable $e) {
-    error_log('StashBin: sso: ' . $e->getMessage());
+    log_breakdown('sso', $e);
     $outcome = 'down';
 }
 if (is_string($outcome)) {

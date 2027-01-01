@@ -25,11 +25,16 @@ function directory_sign_in(string $typed, string $password, bool $local): array|
     if (strlen($password) > LONGEST_PASSWORD) {
         $password = random_token(16);
     }
-    $ldap = ldap_reader($settings);
+    $ldap = reach('ldap', static fn () => ldap_reader($settings));
     // Nobody has a name that could not be an account's. Active Directory would
     // stop reading one at a null byte, and find somebody else.
     $asked = $local || !valid_username($typed) ? random_token(16) : $typed;
-    $person = ldap_person($ldap, $settings, ldap_by_login($settings, $asked));
+    try {
+        $person = ldap_person($ldap, $settings, ldap_by_login($settings, $asked));
+    } catch (RecordUnclear $e) {
+        log_breakdown('ldap', $e);
+        $person = null;
+    }
     // Counted under the name typed, whether or not it is anybody's: being turned away
     // must not tell either. And against the person, who can be named in several ways.
     // Fewer than the directory itself allows: past its own limit it locks the account,
@@ -126,14 +131,14 @@ function directory_state(): string
         return $problem;
     }
     try {
-        $ldap = ldap_reader($settings);
+        $ldap = reach('ldap', static fn () => ldap_reader($settings));
         // Nobody has this name; the point is to go through every question.
         ldap_person($ldap, $settings, ldap_by_login($settings, random_token(16)));
         foreach (array_filter([$settings['group'], $settings['admin_group']]) as $group) {
             ldap_in_group($ldap, $settings, $group, $settings['base'], random_token(16));
         }
     } catch (DirectoryUnavailable $e) {
-        error_log('StashBin: directory: ' . $e->getMessage());
+        log_breakdown('ldap', $e);
         return 'unreachable';
     }
     return local_admin_exists() ? 'ok' : 'no_local_admin';
