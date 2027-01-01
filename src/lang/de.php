@@ -178,7 +178,8 @@ return [
     'about.source_heading'   => 'Freie Software',
     'about.version'          => 'Installierte Version: {version}',
     'about.licence'          => 'StashBin steht unter der {licence}-Lizenz: Jeder darf es benutzen, ändern und auf dem eigenen Server installieren.',
-    'about.source'           => 'Der Quellcode liegt auf {github}. Dort lassen sich auch Probleme melden.',
+    'about.source'           => 'Der Quellcode liegt auf {github}. Dort lassen sich auch Probleme melden; für eine Sicherheitslücke gibt es {security}.',
+    'about.security'         => 'einen vertraulichen Weg',
     'about.inspired'         => 'Das Konzept ist von {privatebin} inspiriert, ohne dessen Code zu übernehmen.',
 
     // --- My account ----------------------------------------------------------

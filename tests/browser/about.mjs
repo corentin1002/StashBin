@@ -24,6 +24,7 @@ await test('any visitor finds the purpose, the licence and the source code from 
   const text = await about.textContent('main');
   for (const word of ['par un simple lien', 'licence MIT', 'GitHub']) assertTrue(text.includes(word), word);
   assertEq(1, await about.locator('a[href="https://github.com/corentin1002/StashBin"]').count(), 'link to the project');
+  assertEq(1, await about.locator('a[href$="/security/policy"]').count(), 'and a private way to report a flaw');
   await about.close();
   await p.close();
 });

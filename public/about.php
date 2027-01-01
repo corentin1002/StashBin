@@ -47,6 +47,7 @@ $user = auth_enabled() ? current_user() : null;
     ]) ?></p>
     <p><?= t_html('about.source', [
         '{github}' => '<a href="' . PROJECT_URL . '" rel="noopener">GitHub</a>',
+        '{security}' => '<a href="' . PROJECT_URL . '/security/policy" rel="noopener">' . e(t('about.security')) . '</a>',
     ]) ?></p>
     <p class="muted"><?= t_html('about.inspired', [
         '{privatebin}' => '<a href="https://github.com/PrivateBin/PrivateBin" rel="noopener">PrivateBin</a>',

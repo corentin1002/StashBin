@@ -179,7 +179,8 @@ return [
     'about.source_heading'   => 'Free software',
     'about.version'          => 'Installed version: {version}',
     'about.licence'          => 'StashBin is distributed under the {licence} licence: anyone may use it, change it and install it on their own server.',
-    'about.source'           => 'The source code is on {github}, which is also where to report a problem.',
+    'about.source'           => 'The source code is on {github}, which is also where to report a problem; for a security flaw, {security}.',
+    'about.security'         => 'there is a private way',
     'about.inspired'         => 'The concept is inspired by {privatebin}, without any of its code.',
 
     // --- My account ----------------------------------------------------------
