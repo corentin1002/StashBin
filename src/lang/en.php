@@ -252,6 +252,8 @@ return [
     'users.you'             => 'You',
     'users.admin_badge'     => 'Administrator',
     'users.disabled_badge'  => 'Disabled',
+    'users.left_badge'      => 'Access closed',
+    'users.left'            => 'Access closed on {date}: the company no longer vouches for this person. Their sessions are closed and their API tokens stopped, until they sign in again. Secrets already shared still open.',
     'users.directory_badge' => 'Directory',
     'users.invitation_live'   => 'Invitation pending',
     'users.invitation_lapsed'    => 'Invitation expired',

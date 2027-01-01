@@ -71,7 +71,7 @@ try {
                     ? ['id_token' => $jwt(['sub' => 'jade', 'preferred_username' => 'jade']), 'refresh_token' => 'renew-jade']
                     : ['error' => 'invalid_grant'], 1);
                 $age('jade', 90000);
-                $said = at_once('echo token_owner($argv[3]) === null ? "out" : "in";', array_fill(0, 8, [$token]));
+                $said = at_once('ini_set("error_log", "/dev/null"); echo token_owner($argv[3]) === null ? "out" : "in";', array_fill(0, 8, [$token]));
                 assert_eq([$expected], array_values(array_unique($said)), "answered $status: " . implode(' ', $said));
             }
             foreach ($other as $key => $value) {

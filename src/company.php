@@ -114,7 +114,7 @@ function record_person(array $person): ?array
         return account_of_person($person['id'], $person['source']);
     }
     $admin = company_names_admins($person['source']) ? (int) $person['admin'] : (int) $known['is_admin'];
-    db()->prepare('UPDATE users SET username = ?, pass_hash = ?, is_admin = ?, verified = ? WHERE id = ?')
+    db()->prepare('UPDATE users SET username = ?, pass_hash = ?, is_admin = ?, verified = ?, left_at = NULL WHERE id = ?')
         ->execute([$name, directory_stamp($person), $admin, time(), $known['id']]);
     if ($admin === 0 && (int) $known['is_admin'] === 1) {
         withdraw_invitations_of((int) $known['id']);
@@ -167,9 +167,9 @@ function still_welcome(array $user): ?array
     $age = time() - (int) $user['verified'];
     // An age below zero means the clock was set back: that answer proves nothing.
     if ($age >= 0 && $age < (int) $settings['recheck']) {
-        return $user;
+        return $user['left_at'] === null ? $user : null;
     }
-    $trusted = $age >= 0 && $age < (int) $settings['grace'] ? $user : null;
+    $trusted = $user['left_at'] === null && $age >= 0 && $age < (int) $settings['grace'] ? $user : null;
     try {
         $person = $user['source'] === 'ldap'
             ? ldap_person(reach('ldap', static fn () => ldap_reader($settings)), $settings, ldap_by_id($settings, $user['external_id']))
@@ -195,15 +195,25 @@ function still_welcome(array $user): ?array
     return directory_account($person);
 }
 
-// Ends all that was opened by an account the directory no longer vouches for. It
-// is not disabled: coming back to the directory is enough to sign in again.
-function close_access(int $id): void
+// Ends all that was opened by an account the company no longer vouches for. It is not
+// disabled: coming back to the company is enough to sign in again. Nor are its API tokens
+// deleted: they open nothing meanwhile, and a mistake in a group would have every script
+// of the company given a new one.
+//
+// $rights: whether it also loses those of an administrator.
+function close_access(int $id, bool $rights = true): void
 {
-    atomically(static function () use ($id): void {
-        db()->prepare('UPDATE users SET is_admin = 0, session_epoch = session_epoch + 1 WHERE id = ?')->execute([$id]);
-        db()->prepare('DELETE FROM api_tokens WHERE user_id = ?')->execute([$id]);
+    $closed = atomically(static function () use ($id, $rights): bool {
+        $first = db()->prepare('UPDATE users SET left_at = ? WHERE id = ? AND left_at IS NULL');
+        $first->execute([time(), $id]);
+        db()->prepare('UPDATE users SET verified = ?, session_epoch = session_epoch + 1' . ($rights ? ', is_admin = 0' : '') . ' WHERE id = ?')
+            ->execute([time(), $id]);
         withdraw_invitations_of($id);
+        return $first->rowCount() === 1;
     });
+    if ($closed) {
+        log_event('the company no longer vouches for "' . account_name($id) . '": its access is closed');
+    }
 }
 
 // Somebody who can still get in when the directory does not answer.

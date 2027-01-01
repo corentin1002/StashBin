@@ -253,7 +253,7 @@ test('a program can sign in too', function () use ($base) {
 
 group('Leaving the company');
 
-test('leaving the group closes sessions, "stay signed in" and tokens', function () use ($sign_in, $is_in, $row, $age, $group) {
+test('leaving the group closes sessions, "stay signed in" and tokens', function () use ($sign_in, $is_in, $row, $age, $group, $user, $pass) {
     [, $alice] = $sign_in('alice', 'Alice-pass-1', remember: true);
     $id = (int) $row('alice')['id'];
     $token = create_token($id, 'backup', null);
@@ -264,9 +264,14 @@ test('leaving the group closes sessions, "stay signed in" and tokens', function 
     assert_eq(false, $is_in($alice), 'and "stay signed in" does not bring it back');
     assert_eq(null, token_owner($token), 'the token opens nothing');
     assert_eq(false, $is_in($sign_in('alice', 'Alice-pass-1')[1]), 'nor does the password');
+    [, $admin] = $sign_in($user, $pass);
+    assert_matches('/alice.*?Accès fermé.*?Accès fermé le <time/s', $admin->get('/users.php?q=alice')->body, 'and the administrator can see it');
+    assert_matches('/^alice .*access closed on/m', run_cli('user.php', ['list'])[1], 'on the command line too');
     $group('join', 'alice');
     assert_true($is_in($sign_in('alice', 'Alice-pass-1')[1]), 'back in the group, back in');
-    assert_eq([$id, null], [(int) $row('alice')['id'], token_owner($token)], 'the same account, without its old token');
+    assert_eq([$id, null], [(int) $row('alice')['id'], $row('alice')['left_at']], 'to the same account');
+    assert_true(token_owner($token) !== null, 'and its scripts go on');
+    assert_eq(false, $is_in($alice), 'but not what was closed');
 });
 
 test('a token stops by itself, without anybody signing in', function () use ($sign_in, $row, $age, $group) {
@@ -278,6 +283,9 @@ test('a token stops by itself, without anybody signing in', function () use ($si
     $age('alice', 1000);
     assert_eq(null, token_owner($token), 'and no longer');
     $group('join', 'alice');
+    assert_eq(null, token_owner($token), 'the answer holds as long as any other');
+    $age('alice', 1000);
+    assert_true(token_owner($token) !== null, 'and the next one brings it back');
 });
 
 test('an account closed in the directory is out', function () use ($sign_in, $is_in, $age, $boss, $ad, $dn, $hire, $group) {

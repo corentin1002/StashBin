@@ -259,6 +259,8 @@ return [
     'users.you'             => 'Vous',
     'users.admin_badge'     => 'Administrateur',
     'users.disabled_badge'  => 'Désactivé',
+    'users.left_badge'      => 'Accès fermé',
+    'users.left'            => 'Accès fermé le {date} : l’entreprise n’en répond plus. Ses sessions sont closes et ses tokens d’API arrêtés, jusqu’à une nouvelle connexion. Les secrets déjà partagés s’ouvrent toujours.',
     'users.directory_badge' => 'Annuaire',
     'users.invitation_live'   => 'Invitation en attente',
     'users.invitation_lapsed'    => 'Invitation expirée',

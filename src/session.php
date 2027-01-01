@@ -161,7 +161,7 @@ function current_user(): ?array
         return null;
     }
     $stmt = db()->prepare(
-        'SELECT id, username, pass_hash, session_epoch, is_admin, disabled, source, external_id, verified
+        'SELECT id, username, pass_hash, session_epoch, is_admin, disabled, source, external_id, verified, left_at
            FROM users WHERE id = ?'
     );
     $stmt->execute([$_SESSION['user_id']]);

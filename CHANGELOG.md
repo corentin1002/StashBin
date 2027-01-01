@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `'max_size' => '14MB'` is understood, and so is a number in quotes. A value that makes no sense is replaced by the one delivered, and **Status** names it: it used to stop every creation, with nothing to say why.
 - Signing in lasts two hours without a visit and a day at most, unless "Stay signed in" is ticked. It used to depend on the server, some twenty minutes on most.
 - Updating signs everybody out once, where the site is on HTTPS: the session cookie has another name.
+- **Somebody the company no longer vouches for keeps their API tokens, stopped.** They used to be deleted when a person left the group of the directory, and a mistake there cost every script its token. They work again if the person comes back. Disabling an account still deletes them.
 
 ### Added
 
@@ -30,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The deployment guide covers changing the address of a site, and backing up MariaDB, MySQL and PostgreSQL. It installs a release rather than the work in progress.
 - The server's log says what administrators do to accounts, which sign-ins are refused, and which addresses are turned away.
 - Signing in leads to the page that asked for it, and the sign-in page says what to do about a forgotten password.
+- The users page shows whose access the company has closed, and since when.
 
 ### Fixed
 

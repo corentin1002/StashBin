@@ -186,15 +186,12 @@ function grant_key(array $settings): string
     return hash_hmac('sha256', 'stashbin refresh token', $settings['client_secret'], true);
 }
 
-// Closes what an account has open until it signs in again. Its API tokens stop
-// but are not deleted: nothing says the person has left.
+// Closes what an account has open until it signs in again. Nothing says the person has
+// left: it remains an administrator if it was one.
 function suspend_access(int $id): void
 {
-    atomically(static function () use ($id): void {
-        db()->prepare('UPDATE users SET verified = 0, session_epoch = session_epoch + 1 WHERE id = ?')->execute([$id]);
-        db()->prepare('DELETE FROM sso_grants WHERE user_id = ?')->execute([$id]);
-        withdraw_invitations_of($id);
-    });
+    db()->prepare('DELETE FROM sso_grants WHERE user_id = ?')->execute([$id]);
+    close_access($id, rights: false);
 }
 
 // For the administration page: "off", "ok", or what is wrong.

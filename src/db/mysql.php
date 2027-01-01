@@ -192,6 +192,7 @@ return [
         $column('users', 'source', "VARCHAR(16) NOT NULL DEFAULT 'local'");
         $column('users', 'external_id', 'VARCHAR(190) NULL');
         $column('users', 'verified', 'BIGINT NULL');
+        $column('users', 'left_at', 'BIGINT NULL');
         $index('users', 'users_by_person', 'source, external_id', 'UNIQUE');
         if ($column('users', 'is_admin', 'TINYINT NOT NULL DEFAULT 0')) {
             $pdo->exec('UPDATE users SET is_admin = 1

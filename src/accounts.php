@@ -231,6 +231,7 @@ function list_accounts(): array
             'admin'      => (int) $row['is_admin'] === 1,
             'disabled'   => (int) $row['disabled'] === 1,
             'source'     => $row['source'],
+            'left'       => $row['left_at'] === null ? null : (int) $row['left_at'],
             // No password yet, and what became of the link to choose one.
             'pending'    => (int) $row['pending'] === 1,
             'invitation' => invitation_state($row['invite_expires'] === null ? null : (int) $row['invite_expires']),
@@ -240,7 +241,7 @@ function list_accounts(): array
             'tokens'     => in_array((int) $row['id'], $programs, true),
         ];
     }, db()->query(
-        "SELECT id, username, created, is_admin, disabled, source, last_login, invite_expires,
+        "SELECT id, username, created, is_admin, disabled, source, left_at, last_login, invite_expires,
                 CASE WHEN pass_hash = '' THEN 1 ELSE 0 END AS pending
            FROM users ORDER BY LOWER(username), username"
     )->fetchAll());

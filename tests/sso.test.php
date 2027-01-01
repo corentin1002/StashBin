@@ -256,7 +256,7 @@ test('a token stops by itself, without anybody signing in', function () use ($si
     $change('alice', ['enabled' => true]);
 });
 
-test('taken out of the group, tokens are deleted; out of every group, they wait', function () use ($sign_in, $is_in, $row, $age, $group, $create) {
+test('taken out of the group, or of every group, tokens wait for the next sign-in', function () use ($sign_in, $is_in, $row, $age, $group, $create) {
     foreach ([true, false] as $elsewhere) {
         [, $alice] = $sign_in('alice');
         $token = create_token((int) $row('alice')['id'], 'backup', null);
@@ -272,7 +272,7 @@ test('taken out of the group, tokens are deleted; out of every group, they wait'
             $group('leave', 'alice', 'others');
         }
         $sign_in('alice');
-        assert_eq($elsewhere ? 401 : 400, $create($token), $elsewhere ? 'deleted' : 'kept');
+        assert_eq(400, $create($token), 'they work again');
     }
 });
 

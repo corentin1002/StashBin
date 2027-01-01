@@ -96,6 +96,7 @@ $confirm = static fn (int $id, string $action, string $label, string $class = ''
           <?php if ($account['id'] === $self): ?><span class="badge"><?= e(t('users.you')) ?></span><?php endif; ?>
           <?php if ($account['admin']): ?><span class="badge strong"><?= e(t('users.admin_badge')) ?></span><?php endif; ?>
           <?php if ($account['source'] !== 'local'): ?><span class="badge"><?= e($account['source'] === 'sso' ? $sso : t('users.directory_badge')) ?></span><?php endif; ?>
+          <?php if ($account['left'] !== null): ?><span class="badge"><?= e(t('users.left_badge')) ?></span><?php endif; ?>
           <?php if ($account['disabled']): ?><span class="badge"><?= e(t('users.disabled_badge')) ?></span><?php endif; ?>
           <?php if ($account['pending']): ?>
           <span class="badge"><?= e(t('users.invitation_' . $account['invitation'])) ?></span>
@@ -105,6 +106,9 @@ $confirm = static fn (int $id, string $action, string $label, string $class = ''
 
       <div class="body">
         <p class="muted"><?= t_html('secrets.created', ['{date}' => time_tag($account['created'])]) ?></p>
+        <?php if ($account['left'] !== null): ?>
+        <p><?= t_html('users.left', ['{date}' => time_tag($account['left'])]) ?></p>
+        <?php endif; ?>
         <?php if ($account['id'] === $self): ?>
         <div class="actions"><a class="btn quiet" href="account.php<?= e(lang_param()) ?>"><?= e(t('nav.account')) ?></a></div>
         <?php else: ?>

@@ -251,6 +251,8 @@ return [
     'users.you'               => 'Sie',
     'users.admin_badge'       => 'Administrator',
     'users.disabled_badge'    => 'Deaktiviert',
+    'users.left_badge'        => 'Zugang geschlossen',
+    'users.left'              => 'Zugang am {date} geschlossen: Die Firma steht nicht mehr für diese Person ein. Ihre Sitzungen sind beendet und ihre API-Token angehalten, bis sie sich wieder anmeldet. Bereits geteilte Geheimnisse lassen sich weiterhin öffnen.',
     'users.directory_badge' => 'Verzeichnis',
     'users.invitation_live'   => 'Einladung ausstehend',
     'users.invitation_lapsed' => 'Einladung abgelaufen',

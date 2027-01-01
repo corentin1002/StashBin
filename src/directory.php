@@ -115,7 +115,7 @@ function unlink_account(int $id, string $password): void
     atomically(static function () use ($id, $password): void {
         set_password($id, $password);
         db()->prepare('DELETE FROM sso_grants WHERE user_id = ?')->execute([$id]);
-        db()->prepare("UPDATE users SET source = 'local', external_id = NULL, verified = NULL WHERE id = ?")->execute([$id]);
+        db()->prepare("UPDATE users SET source = 'local', external_id = NULL, verified = NULL, left_at = NULL WHERE id = ?")->execute([$id]);
     });
 }
 

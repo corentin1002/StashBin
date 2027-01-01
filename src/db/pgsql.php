@@ -74,6 +74,7 @@ return [
             $pdo->exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'local'");
             $pdo->exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS external_id TEXT');
             $pdo->exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BIGINT');
+            $pdo->exec('ALTER TABLE users ADD COLUMN IF NOT EXISTS left_at BIGINT');
             $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS users_by_person ON users (source, external_id)');
             // "seq" is the insertion order, for two secrets created in the same
             // second: see mysql.php.

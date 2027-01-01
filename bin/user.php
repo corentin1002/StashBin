@@ -175,14 +175,15 @@ switch ($command) {
         break;
 
     case 'list':
-        foreach (db()->query('SELECT username, created, is_admin, disabled, source FROM users ORDER BY username') as $row) {
+        foreach (db()->query('SELECT username, created, is_admin, disabled, source, left_at FROM users ORDER BY username') as $row) {
             printf(
-                "%-24s created on %s%s%s%s\n",
+                "%-24s created on %s%s%s%s%s\n",
                 $row['username'],
                 date('Y-m-d', (int) $row['created']),
                 (int) $row['is_admin'] === 1 ? ', administrator' : '',
                 (int) $row['disabled'] === 1 ? ', disabled' : '',
-                ['ldap' => ', from the directory', 'sso' => ', from single sign-on'][$row['source']] ?? ''
+                ['ldap' => ', from the directory', 'sso' => ', from single sign-on'][$row['source']] ?? '',
+                $row['left_at'] === null ? '' : ', access closed on ' . date('Y-m-d', (int) $row['left_at'])
             );
         }
         break;

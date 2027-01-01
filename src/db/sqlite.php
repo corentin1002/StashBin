@@ -39,7 +39,8 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         session_epoch INTEGER NOT NULL DEFAULT 0,
         source TEXT NOT NULL DEFAULT 'local',
         external_id TEXT,
-        verified INTEGER
+        verified INTEGER,
+        left_at INTEGER
     )");
     // A secret whose owner's account is deleted keeps working: the links
     // handed out are still valid, they simply stop appearing in anyone's
@@ -126,6 +127,7 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         'source'         => "TEXT NOT NULL DEFAULT 'local'",
         'external_id'    => 'TEXT',
         'verified'       => 'INTEGER',
+        'left_at'        => 'INTEGER',
     ];
     foreach ($added as $column => $definition) {
         if (!in_array($column, $existing, true)) {
