@@ -93,6 +93,7 @@ return [
     'delete.warning'       => 'This secret is about to be deleted for good: its sharing link will stop working.',
     'delete.confirm'       => 'Delete this secret',
     'delete.noscript'      => 'JavaScript is disabled. The deletion token sits after the # of the link, where only a script can read it. You can also delete this secret from “My secrets”.',
+    'delete.noscript_open' => 'Deleting a secret needs JavaScript: turn it on, then open this link again.',
     'delete.deleted'       => 'Secret deleted: the ciphertext has been wiped.',
     'delete.not_found'     => 'This secret does not exist any more.',
     'delete.bad_token'     => 'This deletion link is not valid: the secret has not been touched.',

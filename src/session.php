@@ -156,6 +156,10 @@ function remembered_csrf(string $token): string
 // opened under it stops being recognised, on every machine at once.
 function current_user(): ?array
 {
+    // Whoever was signed in when authentication was turned off is nobody any more.
+    if (!auth_enabled()) {
+        return null;
+    }
     start_session();
     if (empty($_SESSION['user_id'])) {
         return null;

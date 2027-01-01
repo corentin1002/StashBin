@@ -92,6 +92,7 @@ return [
     'delete.warning'    => 'Dieses Geheimnis wird endgültig gelöscht: Sein Link zum Teilen funktioniert dann nicht mehr.',
     'delete.confirm'    => 'Dieses Geheimnis löschen',
     'delete.noscript'   => 'JavaScript ist deaktiviert. Das Lösch-Token steht hinter dem # des Links, wo nur ein Skript es lesen kann. Sie können dieses Geheimnis auch unter „Meine Geheimnisse“ löschen.',
+    'delete.noscript_open' => 'Zum Löschen eines Geheimnisses ist JavaScript nötig: aktivieren Sie es und öffnen Sie diesen Link erneut.',
     'delete.deleted'    => 'Geheimnis gelöscht: Der verschlüsselte Inhalt wurde entfernt.',
     'delete.not_found'  => 'Dieses Geheimnis existiert nicht mehr.',
     'delete.bad_token'  => 'Dieser Link zum Löschen ist ungültig: Das Geheimnis wurde nicht verändert.',

@@ -83,6 +83,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Clicking twice on the button of the single sign-on provider, or opening it in two tabs, no longer makes both fail.
 - Turned away under one account of the single sign-on provider, you can choose another: it asks again who you are, instead of sending you straight back.
 - A script whose token cannot be checked because the company directory or the provider is down is told so (`503`, `directory_down`), and no longer that its token was revoked.
+- On an open instance, whoever was signed in when authentication was turned off is no longer recorded as the owner of what they create.
+- An invisible character that Windows puts before a text no longer ends up in a secret created by a script, and the one it puts at the end of a line no longer ends up in a password given to `bin/user.php`, which asks for it twice when it is typed.
+- On a phone, the chosen date comes right after the list it belongs to, the button that copies a long text stays within reach, and the menus no longer cut each other. Printed, a secret is dark on white even for somebody in dark mode.
 
 ### Security
 

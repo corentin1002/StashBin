@@ -42,7 +42,7 @@ $retry = $outcome === 'bad_csrf';
        script can read it there, hence the button it has to enable. -->
   <?php if (!$retry): ?>
   <noscript>
-    <p class="warn"><?= e(t('delete.noscript')) ?></p>
+    <p class="warn"><?= e(t(auth_enabled() ? 'delete.noscript' : 'delete.noscript_open')) ?></p>
   </noscript>
   <?php endif; ?>
   <?= $retry ? '' : unfinished_notice() ?>

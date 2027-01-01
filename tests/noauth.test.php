@@ -135,6 +135,12 @@ test('the page hands over a deletion link, the only way to delete without a list
     assert_not_contains('secrets.php', $page, 'and no list to go to');
 });
 
+test('without a script, the deletion page does not send to a list that is not there', function () use ($http) {
+    preg_match('~<noscript>(.*?)</noscript>~s', $http->get('/delete.php?id=AAAAAAAAAAAAAAAA')->body, $said);
+    assert_contains('JavaScript', $said[1] ?? '', 'what it takes');
+    assert_not_contains('Mes secrets', $said[1] ?? '', 'no list here');
+});
+
 test('opening the deletion link is still not enough', function () use ($http, $token) {
     // This is where it mattered most: with no session to ask for, any robot
     // following the link used to delete the secret.

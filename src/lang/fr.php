@@ -100,6 +100,7 @@ return [
     'delete.warning'       => 'Ce secret va être supprimé définitivement : son lien de partage cessera de fonctionner.',
     'delete.confirm'       => 'Supprimer ce secret',
     'delete.noscript'      => 'JavaScript est désactivé. Le jeton de suppression se trouve après le # du lien, que seul un script peut lire. Vous pouvez aussi supprimer ce secret depuis « Mes secrets ».',
+    'delete.noscript_open' => 'Supprimer un secret demande JavaScript : activez-le, puis rouvrez ce lien.',
     'delete.deleted'       => 'Secret supprimé : le contenu chiffré a été effacé.',
     'delete.not_found'     => 'Ce secret n’existe pas ou plus.',
     'delete.bad_token'     => 'Ce lien de suppression n’est pas valide : le secret n’a pas été touché.',

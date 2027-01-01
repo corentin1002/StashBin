@@ -155,3 +155,17 @@ test('readers are kept for ever when no limit is set', function () use ($http, $
     forget_readers(90);
     assert_eq(null, $reader(), 'forgotten once a limit is set');
 });
+
+test('whoever was signed in when authentication is turned off is nobody any more', function () use ($http) {
+    with_instance(['STASHBIN_AUTH' => '0'], static function (string $base) use ($http): void {
+        $hers = ['Cookie' => implode('; ', $http->cookies())];
+        $page = (new Http($base))->request('GET', '/index.php', null, $hers)->body;
+        assert_not_contains('account-menu', $page, 'no account menu');
+        preg_match('/name="csrf-token" content="([^"]+)"/', $page, $m);
+        $made = (new Http($base))->request('POST', '/api.php', json_encode(['payload' => sealed_payload()]), $hers + [
+            'Content-Type' => 'application/json', 'X-CSRF-Token' => $m[1] ?? '',
+        ]);
+        $id = $made->json()['id'];
+        assert_eq(null, db()->query('SELECT owner_id FROM pastes WHERE id = ' . db()->quote($id))->fetchColumn(), 'no owner');
+    });
+});
