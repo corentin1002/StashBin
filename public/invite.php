@@ -48,6 +48,7 @@ $token = $retry ? field($_POST, 'token') : '';
   <p class="muted"><?= e(t('invite.intro')) ?></p>
   <!-- The token sits after the "#", for the same reason as in delete.php. -->
   <?php if (!$retry): ?>
+  <?= unfinished_notice() ?>
   <noscript>
     <p class="warn"><?= e(t('invite.noscript')) ?></p>
   </noscript>
