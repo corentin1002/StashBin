@@ -112,12 +112,37 @@ test('nobody can be signed out by a link, or by another site', function () use (
 
 $forgive = static fn () => db()->exec('DELETE FROM login_attempts');
 
-test('an address that keeps failing is turned away, even with the right password', function () use ($base, $user, $pass, $forgive) {
+// As if this many sign-ins had failed from here, on names of all kinds.
+$failed = static function (int $times): void {
+    $seed = db()->prepare('INSERT INTO login_attempts (bucket, at) VALUES (?, ?)');
+    for ($i = 0; $i < $times; $i++) {
+        $seed->execute([array_keys(login_buckets('', '127.0.0.1'))[0], time()]);
+    }
+};
+
+test('ten failures on one account close it for that address, and for nobody else in the building', function () use ($base, $user, $pass, $forgive) {
+    $forgive();
+    $id = create_account('sec-clumsy', password_hash('a long password', PASSWORD_DEFAULT));
+    $anon = new Http($base);
+    // Twice as many: a script left with an old password insists.
+    for ($i = 1; $i <= 2 * config()['login_max_failures']; $i++) {
+        assert_eq($i > config()['login_max_failures'] ? 429 : 200, $anon->attemptLogin('sec-clumsy', 'wrong')->status, "failure $i");
+    }
+    assert_eq(429, $anon->attemptLogin('sec-clumsy', 'a long password')->status, 'even with the right password');
+    assert_eq(302, $anon->attemptLogin($user, $pass)->status, 'their neighbour comes in');
+
+    // The ordinary remedy for a forgotten password.
+    assert_eq('accepted', accept_invitation(issue_invitation($id), 'a newer password'), 'a new password, by a link');
+    assert_eq(302, (new Http($base))->attemptLogin('sec-clumsy', 'a newer password')->status, 'opens the account at once');
+    delete_account($id);
+    $forgive();
+});
+
+test('an address that keeps failing is turned away, even with the right password', function () use ($base, $user, $pass, $forgive, $failed) {
     $forgive();
     $anon = new Http($base);
-    $max = config()['login_max_failures'];
-    // The account changes every time: it is the address that is counted here.
-    for ($i = 0; $i < $max; $i++) {
+    $failed(config()['login_max_failures_address'] - 2);
+    for ($i = 0; $i < 2; $i++) {
         assert_eq(200, $anon->attemptLogin("guess-$i", 'wrong')->status, "failure $i is answered normally");
     }
     // The best of three: a busy machine slows one down, a sleep() slows them all.
@@ -169,9 +194,10 @@ test('signing in is not a failure, and forgives none', function () use ($base, $
     $forgive();
 });
 
-test('simultaneous guesses do not slip past the limit together', function () use ($base, $user, $pass, $forgive) {
+test('simultaneous guesses do not slip past the limit together', function () use ($base, $user, $pass, $forgive, $failed) {
     $forgive();
     $max = config()['login_max_failures'];
+    $failed(config()['login_max_failures_address'] - $max);
     $statuses = Http::parallelLogins($base, $max + 10);
     assert_true(count(array_keys($statuses, 200, true)) <= $max, 'no more answers than failures allowed');
     assert_eq([], array_values(array_diff($statuses, [200, 429])), 'and no crash among them');

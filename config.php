@@ -182,13 +182,14 @@ return [
     // keeps them for as long as the entry stays in its creator's list.
     'access_log_days' => 90,
 
-    // Failed sign-ins tolerated from one address, and against one account
-    // whatever the address, before the next ones are turned away unread — and
-    // for how long a failure counts, in seconds. The second allowance is the
-    // larger one because a stranger can use it up. Behind a proxy, set
-    // trust_proxy: without it every visitor shares the proxy's address, and
-    // one of them failing locks all of them out.
+    // Failed sign-ins tolerated before the next ones are turned away unread: on one
+    // account from one address, from one address whatever the account, and on one
+    // account whatever the address — and for how long a failure counts, in seconds.
+    // An office often shares a single address: raise the second for a large one.
+    // Behind a proxy, set trust_proxy: without it every visitor shares the proxy's
+    // address, and a few of them failing lock all of them out.
     'login_max_failures' => 10,
+    'login_max_failures_address' => 50,
     'login_max_failures_account' => 50,
     'login_window' => 900,
 

@@ -51,7 +51,7 @@ test('a disabled account creates nothing either', function () use ($program, $fo
 test('guessing through the API and through the form is counted together (429)', function () use ($program, $base, $user, $pass, $forgive) {
     $forgive();
     for ($i = 0; $i < config()['login_max_failures']; $i++) {
-        $program("guess-$i", 'wrong');
+        $program($user, 'wrong');
     }
     $res = $program($user, $pass);
     assert_eq(429, $res->status, 'refused, even with the right password');
@@ -241,7 +241,7 @@ test('the client does not insist when it is refused: a wrong password counts onc
     $forgive();
     assert_contains('Refused (HTTP 401)', $client([], 'x', ['STASHBIN_PASS' => 'wrong'])[1], 'refused');
     $count = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE bucket = ?');
-    $count->execute([hash('sha256', "account:$user")]);
+    $count->execute([array_keys(login_buckets($user, null))[1]]);
     assert_eq(1, (int) $count->fetchColumn(), 'one failed sign-in');
     $forgive();
 });

@@ -63,7 +63,8 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `access_log_max` | `100` | Accesses recorded per secret, after which later ones are dropped. Anyone holding a link can cause a row to be written |
 | `access_log_days` | `90` | Days a reader's IP address and browser are kept; the date and the outcome stay. `null` keeps them as long as the entry |
 | `secrets_per_page` | `50` | Entries shown at a time in a creator's inventory |
-| `login_max_failures` / `login_max_failures_account` | `10` / `50` | Failed sign-ins tolerated from one address, and against one account whatever the address, before the next ones get a `429`. Behind a proxy, set `trust_proxy` too, or all visitors share one count |
+| `login_max_failures` | `10` | Failed sign-ins tolerated on one account from one address, before the next ones get a `429`. A new password starts the count again |
+| `login_max_failures_address` / `login_max_failures_account` | `50` / `50` | The same from one address, whatever the account, and on one account, whatever the address. An office often shares one address, hence one count: raise the first for a large one. Behind a proxy, set `trust_proxy` too, or all visitors share one count |
 | `login_window` | `900` | How long a failed sign-in counts, in seconds |
 | `invitation_hours` | `72` | How long an invitation or password reset link stays usable, in hours |
 | `mail_from` | empty | Address invitations are sent from (`STASHBIN_MAIL_FROM`). Empty, no email is ever sent and links are copied by hand |

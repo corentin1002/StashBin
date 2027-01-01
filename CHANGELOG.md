@@ -40,6 +40,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`stash.py` lost the text, without a word**, when it was not UTF-8 and a file came along. And several lines pasted into `stash.py` or `stash.ps1` were cut to the first, most of a private key for one: they are refused. `stash.php` no longer adds an end of line to what is typed.
 - `stash.ps1` refuses an empty `-Expire` instead of ignoring it, and says `0` when it succeeds whatever ran before.
 - The clients say why a server could not be reached and where a redirection leads, and `stash.py` gives the link on the error output when it cannot write it: the secret exists.
+- **Ten wrong passwords no longer lock a whole office out.** They were counted for the address, which everybody there may share: a script left with an old password was enough. They now count for the account from that address, and fifty are needed for the address itself (`login_max_failures_address`). A new password, chosen by a link, opens the account at once.
 
 ### Security
 

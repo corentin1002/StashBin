@@ -63,7 +63,8 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `access_log_max` | `100` | Accès enregistrés par secret, au-delà desquels les suivants sont ignorés. Quiconque détient un lien peut faire écrire une ligne |
 | `access_log_days` | `90` | Nombre de jours pendant lesquels l'adresse IP et le navigateur d'un lecteur sont conservés ; la date et l'issue restent. `null` les garde aussi longtemps que l'entrée |
 | `secrets_per_page` | `50` | Entrées affichées à la fois dans l'inventaire d'un créateur |
-| `login_max_failures` / `login_max_failures_account` | `10` / `50` | Échecs de connexion tolérés depuis une même adresse, et contre un même compte quelle que soit l'adresse, avant que les suivants reçoivent un `429`. Derrière un proxy, activez aussi `trust_proxy`, sinon tous les visiteurs partagent un seul compteur |
+| `login_max_failures` | `10` | Échecs de connexion tolérés sur un même compte depuis une même adresse, avant que les suivants reçoivent un `429`. Un nouveau mot de passe remet le compteur à zéro |
+| `login_max_failures_address` / `login_max_failures_account` | `50` / `50` | De même depuis une adresse, quel que soit le compte, et sur un compte, quelle que soit l'adresse. Un bureau partage souvent une seule adresse, donc un seul compteur : augmentez le premier s'il est grand. Derrière un proxy, activez aussi `trust_proxy`, sinon tous les visiteurs partagent un seul compteur |
 | `login_window` | `900` | Durée pendant laquelle un échec de connexion compte, en secondes |
 | `invitation_hours` | `72` | Durée de validité d'un lien d'invitation ou de réinitialisation, en heures |
 | `mail_from` | vide | Adresse d'expédition des invitations (`STASHBIN_MAIL_FROM`). Vide, aucun email n'est envoyé et les liens se copient à la main |

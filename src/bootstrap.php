@@ -11,6 +11,7 @@ foreach ([
     'response',
     'session',
     'credentials',
+    'attempts',
     'ldap',
     'oidc',
     'sso',
