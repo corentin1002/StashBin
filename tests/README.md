@@ -16,7 +16,7 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 | `--version 8.6` | On another PHP version (8.1 to 8.6) |
 | `--server nginx` | Behind nginx + PHP-FPM rather than Apache |
 | `--db mariadb` | Against a MariaDB server (or `mysql`, `postgresql`) started beside the instance, rather than SQLite |
-| `--only api` | One suite: `unit`, `api`, `security`, `noauth`, `directory`, `sso` or `browser`. `--only api/reading` plays one of its files, which may count on what the files before it left behind. Repeat the option for several; with `--browser firefox`, for the parts of `browser` |
+| `--only api` | One suite: `unit`, `api`, `security`, `noauth`, `directory`, `sso` or `browser`. `--only api/reading` plays one of its files, which may count on what the files before it left behind. `--only directory/ad` plays one of the two directories. Repeat the option for several; with `--browser firefox`, for the parts of `browser` |
 | `--no-browser` | Without the browser tests — faster, but leaves the cryptography without a net |
 | `--browser firefox` | The browser tests alone, on Firefox, or on `webkit`, the engine of Safari. CI plays both |
 | `--matrix` | PHP suites on all eight version × server combinations |

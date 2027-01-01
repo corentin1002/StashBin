@@ -110,7 +110,8 @@ if (( ${#only[@]} )); then
     browser_alone=$(( ! php )) php=0 browser=0
     for one in "${only[@]}"; do
         contains "${one%%/*}" "${SUITES[@]}" || die "Unknown suite: \"$one\". Expected: ${SUITES[*]}"
-        [[ $one == */* ]] && { contains "${one%%/*}" unit api security browser || die "\"${one%%/*}\" is a single file: it has no parts."; }
+        [[ $one == */* ]] && { contains "${one%%/*}" unit api security directory browser || die "\"${one%%/*}\" is a single file: it has no parts."; }
+        [[ $one == directory/* ]] && { contains "${one#*/}" "${DIRECTORIES[@]}" || die "Unknown directory: \"$one\". Expected: ${DIRECTORIES[*]/#/directory/}"; }
         if [[ ${one%%/*} == browser ]]; then browser=1; else php=1; fi
     done
     (( browser_alone && php )) && die "--browser only goes with --only browser."
@@ -293,6 +294,7 @@ run_php_suites() {
     fi
     if wanted directory; then
         for kind in "${DIRECTORIES[@]}"; do
+            [[ -z $(parts_of directory) ]] || contains "$kind" $(parts_of directory | tr , ' ') || continue
             start_directory "$kind"
             start_app "$v" "$s" "${directory_env[@]}"
             play "${prefix}directory-$kind" directory
