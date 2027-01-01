@@ -100,11 +100,18 @@ label.checkbox .muted { display: block; font-weight: 400; }
    phone-sized screen instead of shrinking. */
 .copy-row, .field-row { display: flex; gap: 0.5rem; margin-top: 0.35rem; }
 .copy-row input, .field-row input { flex: 1; min-width: 0; margin-top: 0; }
-.copy-row + .muted { margin-top: 0.5rem; }
+.copy-row + .muted, #password-new { margin-top: 0.5rem; }
 .copy-row input { font-family: var(--mono); }
+.slider { display: flex; align-items: center; gap: 0.8rem; margin-top: 0.8rem; }
+.slider input { flex: 1; min-width: 0; max-width: 20rem; height: 1.5rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.slider output { min-width: 2ch; font-variant-numeric: tabular-nums; }
+.choices { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: 0.6rem; }
 @media (max-width: 30rem) {
   .copy-row { flex-wrap: wrap; }
-  .copy-row .share { flex-basis: 100%; }
+  .choices { column-gap: 0.7rem; }
+  .choices .checkbox { gap: 0.4rem; }
+  /* Read aloud to somebody, it has to show whole. */
+  .copy-row .share, #password-made { flex-basis: 100%; }
 }
 
 /* --- Buttons --------------------------------------------------------------- */

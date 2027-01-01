@@ -31,7 +31,19 @@ function health_facts(): array
         'mailer'        => mailer_present(),
         'directory'     => directory_state(),
         'sso'           => sso_state(),
+        'rules'         => rules_state(config()),
     ];
+}
+
+function rules_state(array $config): string
+{
+    try {
+        $rules = creation_rules($config);
+    } catch (InvalidArgumentException $e) {
+        error_log('StashBin: ' . $e->getMessage());
+        return 'invalid';
+    }
+    return [$rules['longest'], $rules['reads']] === [null, null] ? 'none' : 'ok';
 }
 
 // Judges each aspect of the installation: "ok", "warn" (it works, but),
@@ -99,6 +111,7 @@ function health_checks(array $f): array
         'mail'     => $mail,
         'directory' => $company('directory'),
         'sso'      => $company('sso'),
+        'rules'    => $verdict($f['rules'] === 'invalid' ? 'error' : 'ok', 'rules_' . $f['rules']),
     ];
 }
 
@@ -135,7 +148,7 @@ function instance_overview(): array
 function visible_settings(): array
 {
     $names = [
-        'auth', 'server_encryption', 'trust_proxy', 'max_size', 'default_expiration', 'access_log_max', 'access_log_days',
+        'auth', 'server_encryption', 'trust_proxy', 'max_size', 'default_expiration', 'max_lifetime', 'max_reads', 'access_log_max', 'access_log_days',
         'login_max_failures', 'login_max_failures_account', 'login_window', 'invitation_hours', 'mail_from',
         'secrets_per_page', 'default_locale', 'session_name',
     ];

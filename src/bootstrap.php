@@ -18,6 +18,7 @@ foreach ([
     'tokens',
     'accounts',
     'pastes',
+    'rules',
     'encryption',
     'inventory',
     'maintenance',

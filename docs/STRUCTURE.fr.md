@@ -53,6 +53,7 @@ src/                code partagé, un fichier par domaine, chargé par bootstrap
 ├── accounts.php, inventory.php     comptes ; secrets d'un créateur
 ├── tokens.php                      tokens d'API
 ├── pastes.php, maintenance.php     vie d'un secret ; purge
+├── rules.php                       ce que l'administrateur exige des nouveaux secrets
 ├── encryption.php                  chiffrer pour un programme, si c'est autorisé
 ├── theme.php                       clair ou sombre
 ├── mail.php                        envoi d'une invitation

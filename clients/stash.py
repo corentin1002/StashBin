@@ -12,17 +12,22 @@
   --burn         destroyed as soon as it is read
   --reads=N      destroyed at the Nth reading, from 1 to 100
   --file=PATH    attaches this file, up to 50 of them; the text may then be empty
-  --json         prints {"link", "delete_link"} rather than the link alone
+  --generate=N   makes up a password of N characters, from 12 to 64, which the reader
+                 will have to type, and gives it with the link
+  --json         prints {"link", "delete_link"} rather than the link alone, and
+                 "password" when it was made up
   --encrypt      sends nothing: prints the request for curl to send, and on
                  the error output the key, which goes after the # of the link
   --help         prints this
 
 In a terminal, the link comes with its QR code, for a phone to scan. A program
-that reads the output gets the link alone.
+that reads the output gets the link alone: a password made up here goes to the
+error output.
 
 Without a token, STASHBIN_USER and STASHBIN_PASS name an account instead.
 
-STASHBIN_SECRET_PASS, when set, is a password the reader will have to type.
+STASHBIN_SECRET_PASS, when set, is a password of your own, which the reader will have
+to type.
 Passwords come from the environment because any user of the machine can read
 the arguments of a command.
 
@@ -44,6 +49,7 @@ import http.client
 import json
 import os
 import re
+import secrets
 import shutil
 import sys
 import time
@@ -333,6 +339,24 @@ class Parser(argparse.ArgumentParser):
         return __doc__
 
 
+# Without what is mistaken for something else: i, l, o, 0, 1 and the capitals alike.
+KINDS = ("abcdefghjkmnpqrstuvwxyz", "ABCDEFGHJKMNPQRSTUVWXYZ", "23456789")
+
+
+def new_password(size):
+    """What newPassword() does in public/assets/js/password.js."""
+    while True:
+        made = "".join(secrets.choice("".join(KINDS)) for _ in range(size))
+        if all(set(made) & set(kind) for kind in KINDS):
+            return made
+
+
+def length_of_password(value):
+    if not re.fullmatch(r"1[2-9]|[2-5][0-9]|6[0-4]", value):
+        raise Failure("--generate takes a number of characters, from 12 to 64.")
+    return int(value)
+
+
 def number_of_reads(value):
     if not re.fullmatch(r"[1-9][0-9]?|100", value):
         raise Failure("--reads takes a whole number, from 1 to 100.")
@@ -355,6 +379,7 @@ def main(arguments):
     parser.add_argument("--burn", action="store_true")
     parser.add_argument("--reads", type=number_of_reads)
     parser.add_argument("--file", action="append", default=[])
+    parser.add_argument("--generate", type=length_of_password)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--encrypt", action="store_true")
     options = parser.parse_args(arguments)
@@ -376,6 +401,14 @@ def main(arguments):
     account = f"{os.environ.get('STASHBIN_USER', '')}:{os.environ.get('STASHBIN_PASS', '')}"
     authorization = f"Bearer {token}" if token else "Basic " + base64.b64encode(account.encode()).decode()
 
+    password = os.environ.get("STASHBIN_SECRET_PASS", "")
+    if options.generate and password:
+        raise Failure("Either --generate or STASHBIN_SECRET_PASS: a secret has one password.")
+    if options.generate and options.encrypt:
+        raise Failure("--encrypt takes the password from STASHBIN_SECRET_PASS, not from --generate.")
+    if options.generate:
+        password = new_password(options.generate)
+
     if len(options.file) > 50:
         raise Failure("Too many files: 50 at most.")
     files = [attach(path) for path in options.file]
@@ -384,7 +417,6 @@ def main(arguments):
         raise Failure("The secret is read from standard input, as UTF-8 text.")
 
     url_key = os.urandom(32)
-    password = os.environ.get("STASHBIN_SECRET_PASS", "")
     body["idempotency_key"] = base64url(os.urandom(16))
     body["payload"] = encrypt(text, files, password, url_key, os.urandom(16), os.urandom(12))
     if options.encrypt:
@@ -397,7 +429,13 @@ def main(arguments):
         raise Failure(f"Refused (HTTP {status}): {answer.get('error', 'not an answer from StashBin')}")
     link = f"{url}/view.php?id={answer['id']}#{base64url(url_key)}"
     delete_link = f"{url}/delete.php?id={answer['id']}#{answer['delete_token']}"
-    print(json.dumps({"link": link, "delete_link": delete_link}) if options.json else link)
+    made_up = {"password": password} if options.generate else {}
+    if options.json:
+        print(json.dumps({"link": link, "delete_link": delete_link, **made_up}))
+    else:
+        print(link, flush=True)
+        if made_up:
+            print(f"Password, to send another way than the link: {password}", file=sys.stderr)
     if not options.json and sys.stdout.isatty():
         show_code(link)
 

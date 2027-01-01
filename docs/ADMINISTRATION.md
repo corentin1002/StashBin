@@ -55,6 +55,7 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `server_encryption` | `false` | Whether a program may send a secret in the clear for the server to encrypt (see [API](API.md)) |
 | `max_size` | `'14M'` | Maximum size of the encrypted payload, text and files together: these may take about three quarters of it, a little over 10 MiB. A number of bytes, or `'14M'`. When `post_max_size` in `php.ini` is lower (it is `8M` unless changed, about 6 MiB of files), it applies instead, and the form says so. Raising the limit means raising `post_max_size` in `php.ini` and `client_max_body_size` in nginx too, and `max_allowed_packet` on MariaDB or MySQL |
 | `expirations` / `default_expiration` | 1 h → never, `1w` | Lifetimes on offer, beside the date and time a creator may pick |
+| `max_lifetime` / `max_reads` | `null` / `null` | [Rules](#rules-for-new-secrets) every new secret has to follow |
 | `trust_proxy` | `false` | Whether `X-Forwarded-For` and `X-Forwarded-Proto` may be believed. Turn it on **only** behind a proxy you control — and do turn it on there, or the session cookie loses its `Secure` flag and every access is logged as the proxy's |
 | `access_log_max` | `100` | Accesses recorded per secret, after which later ones are dropped. Anyone holding a link can cause a row to be written |
 | `access_log_days` | `90` | Days a reader's IP address and browser are kept; the date and the outcome stay. `null` keeps them as long as the entry |
@@ -66,7 +67,23 @@ Everything happens in `config.php`, which holds nothing but literal values: writ
 | `default_locale` | `en` | Language served when the browser's is not translated |
 | `session_name` | `stashbin` | Name of the session cookie, and the start of the others' (`stashbin_lang`, `stashbin_theme`…) |
 
-Some of them also accept an environment variable, which is indispensable in a container where the file is mounted read-only: `STASHBIN_DB` for the database path, `STASHBIN_AUTH` for authentication, `STASHBIN_SERVER_ENCRYPTION` for encryption by the server, `STASHBIN_TRUST_PROXY` for the proxy, `STASHBIN_LOCALE` for the fallback language, `STASHBIN_MAX_SIZE` for the size limit, and `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` and `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP`, and `STASHBIN_SSO_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_LABEL`, `_GROUP`, `_ADMIN_GROUP`, `_GROUPS_CLAIM`, `_NAME`, `_CA` for the connections below. The variable wins over the file when it is set and non-empty; absent, it changes nothing.
+Some of them also accept an environment variable, which is indispensable in a container where the file is mounted read-only: `STASHBIN_DB` for the database path, `STASHBIN_AUTH` for authentication, `STASHBIN_SERVER_ENCRYPTION` for encryption by the server, `STASHBIN_TRUST_PROXY` for the proxy, `STASHBIN_LOCALE` for the fallback language, `STASHBIN_MAX_SIZE` for the size limit, `STASHBIN_MAX_LIFETIME` and `STASHBIN_MAX_READS` for the rules, and `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` and `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP`, and `STASHBIN_SSO_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_LABEL`, `_GROUP`, `_ADMIN_GROUP`, `_GROUPS_CLAIM`, `_NAME`, `_CA` for the connections below. The variable wins over the file when it is set and non-empty; absent, it changes nothing.
+
+### Rules for new secrets
+
+Everyone chooses how long a secret lasts and how many times it can be read. You can set limits to that:
+
+```php
+'max_lifetime'      => 604800,   // a week at most, in seconds
+'max_reads'         => 5,        // five reads at most; 1 makes every secret single-use
+```
+
+Each stands on its own. The form then only offers what is allowed, and the server refuses the rest (`against_rules`), whether it comes from the site or from a program. A script that gives no `max_reads` has to start doing so once there is a limit.
+
+- **Secrets already created are left as they are.** To shorten one, its creator deletes it and makes another.
+- **The lifetimes on offer** are those of `expirations` that fit, and `default_expiration` gives way to the longest of them when it does not. At least one has to fit: for less than an hour, add a shorter one to `expirations`.
+- **A password cannot be required**: the server never sees it, and would have to take the author's word. Everyone remains free to set one.
+- **A value that makes no sense stops creation**, rather than leaving you to believe that the rule applies. The administration page (`/admin.php`) reports it, and the server's log says which one.
 
 ### Database
 

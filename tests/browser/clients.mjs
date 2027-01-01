@@ -245,6 +245,27 @@ for (const [name, command] of Object.entries(clients)) {
   });
 }
 
+for (const [name, command] of Object.entries(clients)) {
+  await test(`${name}: it makes up a password, gives it apart from the link, and it opens the secret`, async () => {
+    const [told, asked, none, ...refused] = await Promise.all([
+      run(command(['generate', '12']), 'told'),
+      run(command(['generate', '24'], ['json']), 'asked'),
+      run(command(), 'none'),
+      run(command(['generate', '11']), 'x'),
+      run(command(['generate', '20']), 'x', { STASHBIN_SECRET_PASS: 'mine' }),
+      run(command(['generate', '20'], ['encrypt']), 'x'),
+    ]);
+    const password = told.err.match(/^Password, .*: ([a-zA-Z2-9]{12})$/)?.[1];
+    assertTrue(password && /^http\S+#\S+$/.test(told.out), `apart from the link: ${told.out} ${told.err}`);
+    assertEq('told', await readSecret(own, told.out, { password }), 'read with it');
+    const given = JSON.parse(asked.out || '{}');
+    assertTrue(/^(?=.*[a-z])(?=.*[A-Z])(?=.*[2-9])[a-zA-Z2-9]{24}$/.test(given.password), `of each kind: ${asked.out} ${asked.err}`);
+    assertEq('asked', await readSecret(own, given.link, { password: given.password }), 'read');
+    assertEq('0 ', `${none.code} ${none.err}`, 'nothing of the sort otherwise');
+    for (const { code, out, err } of refused) assertTrue(code === 1 && out === '' && /generate/i.test(err), `refused: ${err}`);
+  });
+}
+
 /** Reads lines of half blocks as a camera would read the terminal. */
 function scanLines(lines) {
   const scale = 4;
@@ -294,7 +315,7 @@ await test('stash.ps1 takes its secret from the pipeline of a PowerShell session
 await test('the three clients offer the same options', async () => {
   const documented = (file, form) => [...new Set([...readFileSync(`/app/clients/${file}`, 'utf8').matchAll(form)]
     .map((m) => m[1].toLowerCase()))].sort().join();
-  const expected = 'burn,encrypt,expire,file,help,json,reads';
+  const expected = 'burn,encrypt,expire,file,generate,help,json,reads';
   assertEq(expected, documented('stash.php', /^\/\/ {3}--(\w+)/gm), 'stash.php');
   assertEq(expected, documented('stash.py', /^ {2}--(\w+)/gm), 'stash.py');
   assertEq(`${expected},text`, documented('stash.ps1', /^\.PARAMETER (\w+)/gm), 'stash.ps1, whose text is a parameter too');

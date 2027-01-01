@@ -14,9 +14,10 @@ Inspiré de [PrivateBin](https://github.com/PrivateBin/PrivateBin), avec une dif
 - **Des fichiers joints** — certificats, clés, documents, avec ou sans texte, jusqu'à 50 à la fois. Leurs noms et leur contenu sont chiffrés avec le texte : le serveur ne sait même pas qu'il y en a. Un peu plus de 10 Mio en tout par défaut (`max_size`), si PHP en accepte autant ; une page montre où en est l'envoi.
 - **Création authentifiée** — comptes utilisateurs gérés depuis l'interface ou en CLI ; sans compte, impossible de créer un secret. Désactivable d'une ligne (`'auth' => false`) pour une instance ouverte, quand l'accès est déjà restreint autrement.
 - **Lecture par lien** — la clé de déchiffrement voyage dans le fragment `#` de l'URL, jamais envoyé au serveur.
-- **Mot de passe optionnel** — mélangé à la clé lors de la dérivation (PBKDF2-SHA256, 600 000 itérations) ; sans lui, le lien seul ne suffit pas.
+- **Mot de passe optionnel** — mélangé à la clé lors de la dérivation (PBKDF2-SHA256, 600 000 itérations) ; sans lui, le lien seul ne suffit pas. La page et les clients peuvent en générer un, et le donnent à côté du lien.
 - **Expiration** — de 1 heure à jamais, ou une date et une heure précises, purge automatique.
 - **Un nombre de lectures** — une, quelques-unes, un nombre précis jusqu'à 100, ou sans limite ; la dernière détruit le secret. Un écran de confirmation précède chacune, pour qu'aucune ne se perde par erreur.
+- **Des règles, si vous en voulez** — une durée maximale, un nombre de lectures maximal : fixées dans `config.php`, elles valent pour le site comme pour l'API.
 - **Un QR code du lien** — pour quelqu'un à côté de vous, qui le scanne avec son téléphone. Le navigateur le dessine, et ne le montre que si vous le dépliez : le serveur ne voit jamais le lien.
 - **Lien de suppression** — remis au créateur, utilisable uniquement par un utilisateur connecté.
 - **Interface multilingue** — français, anglais et allemand, choisis d'après la langue du navigateur ou par le menu en haut de chaque page ; ajouter une langue, c'est déposer un fichier dans `src/lang/`.
@@ -140,7 +141,7 @@ Un détail à connaître en montant depuis PHP 8.3 : à partir de 8.4, le coût 
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 700 tests, quelques minutes
+./tests/run.sh              # 724 tests, quelques minutes
 ./tests/run.sh --db mariadb # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --help   # options : version, serveur, base, matrice complète…
 ```

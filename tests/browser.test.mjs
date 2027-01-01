@@ -17,6 +17,7 @@ import { browser, summary } from './browser/setup.mjs';
 for (const part of [
   'crypto',
   'journeys',
+  'rules',
   'attachment',
   'qr',
   'inventory',

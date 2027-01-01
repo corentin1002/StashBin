@@ -14,9 +14,10 @@ Inspired by [PrivateBin](https://github.com/PrivateBin/PrivateBin), with one key
 - **Attached files** — certificates, keys, documents, with or without a text, up to 50 at once. Their names and content are encrypted together with the text: the server cannot tell that there are any. A little over 10 MiB in all by default (`max_size`), if PHP accepts as much; a page shows how the sending goes.
 - **Authenticated creation** — accounts are managed from the interface or the CLI; without one, no secret can be created. Disabled by a single line (`'auth' => false`) for an open instance, when access is already restricted some other way.
 - **Read by link** — the decryption key travels in the URL's `#` fragment, which is never sent to the server.
-- **Optional password** — mixed into key derivation (PBKDF2-SHA256, 600,000 iterations); with it, the link alone is not enough.
+- **Optional password** — mixed into key derivation (PBKDF2-SHA256, 600,000 iterations); with it, the link alone is not enough. The page and the clients can make one up, and give it next to the link.
 - **Expiry** — from 1 hour to never, or a date and time of your own choosing, with automatic purging.
 - **A number of reads** — one, a few, any number up to 100, or no limit; the last one destroys the secret. A confirmation screen comes before each, so that none is spent by mistake.
+- **Rules, if you want them** — a longest lifetime, a highest number of reads: set in `config.php`, they apply to the site and to the API alike.
 - **A QR code of the link** — for someone next to you, who scans it with their phone. The browser draws it, and shows it only once you unfold it: the server never sees the link.
 - **Deletion link** — handed to the creator, usable only by a signed-in user.
 - **Multilingual interface** — English, French and German, chosen from the browser's language or from the menu at the top of any page; adding a language means dropping a file into `src/lang/`.
@@ -140,7 +141,7 @@ One detail worth knowing when moving up from PHP 8.3: from 8.4 onwards, the defa
 ## 🧪 Tests
 
 ```bash
-./tests/run.sh              # 700 tests, a few minutes
+./tests/run.sh              # 724 tests, a few minutes
 ./tests/run.sh --db mariadb # the same suites against MariaDB (or mysql, postgresql)
 ./tests/run.sh --help       # options: version, server, database, full matrix…
 ```

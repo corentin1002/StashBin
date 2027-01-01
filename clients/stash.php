@@ -13,17 +13,22 @@
 //   --burn         destroyed as soon as it is read
 //   --reads=N      destroyed at the Nth reading, from 1 to 100
 //   --file=PATH    attaches this file, up to 50 of them; the text may then be empty
-//   --json         prints {"link", "delete_link"} rather than the link alone
+//   --generate=N   makes up a password of N characters, from 12 to 64, which the reader
+//                  will have to type, and gives it with the link
+//   --json         prints {"link", "delete_link"} rather than the link alone, and
+//                  "password" when it was made up
 //   --encrypt      sends nothing: prints the request for curl to send, and on
 //                  the error output the key, which goes after the # of the link
 //   --help         prints this
 //
 // In a terminal, the link comes with its QR code, for a phone to scan. A program
-// that reads the output gets the link alone.
+// that reads the output gets the link alone: a password made up here goes to the
+// error output.
 //
 // Without a token, STASHBIN_USER and STASHBIN_PASS name an account instead.
 //
-// STASHBIN_SECRET_PASS, when set, is a password the reader will have to type.
+// STASHBIN_SECRET_PASS, when set, is a password of your own, which the reader will have
+// to type.
 // Passwords come from the environment because any user of the machine can read
 // the arguments of a command.
 //
@@ -309,14 +314,30 @@ function show_code(string $link): void
     }
 }
 
+// What newPassword() does in public/assets/js/password.js. Without what is mistaken
+// for something else: i, l, o, 0, 1 and the capitals alike.
+function new_password(int $size): string
+{
+    $kinds = ['abcdefghjkmnpqrstuvwxyz', 'ABCDEFGHJKMNPQRSTUVWXYZ', '23456789'];
+    $all = implode('', $kinds);
+    do {
+        $made = '';
+        while (strlen($made) < $size) {
+            $made .= $all[random_int(0, strlen($all) - 1)];
+        }
+    } while (array_filter($kinds, static fn (string $kind): bool => strpbrk($made, $kind) === false) !== []);
+    return $made;
+}
+
 function main(array $arguments): int
 {
+    $generate = null;
     $body = $paths = [];
     $json = $encryptOnly = false;
     while ($arguments !== []) {
         $argument = array_shift($arguments);
         // "--reads 3" is the same as "--reads=3".
-        if (in_array($argument, ['--expire', '--reads', '--file'], true)) {
+        if (in_array($argument, ['--expire', '--reads', '--file', '--generate'], true)) {
             if ($arguments === []) {
                 throw new RuntimeException("$argument needs a value.");
             }
@@ -333,6 +354,11 @@ function main(array $arguments): int
                 throw new RuntimeException('--reads takes a whole number, from 1 to 100.');
             }
             $body['max_reads'] = (int) $reads;
+        } elseif (str_starts_with($argument, '--generate=')) {
+            $generate = substr($argument, strlen('--generate='));
+            if (preg_match('/^(1[2-9]|[2-5]\d|6[0-4])$/D', $generate) !== 1) {
+                throw new RuntimeException('--generate takes a number of characters, from 12 to 64.');
+            }
         } elseif ($argument === '--json') {
             $json = true;
         } elseif ($argument === '--encrypt') {
@@ -352,6 +378,17 @@ function main(array $arguments): int
         throw new RuntimeException('STASHBIN_URL must be an https:// address: a password is sent there.');
     }
 
+    $password = (string) getenv('STASHBIN_SECRET_PASS');
+    if ($generate !== null && $password !== '') {
+        throw new RuntimeException('Either --generate or STASHBIN_SECRET_PASS: a secret has one password.');
+    }
+    if ($generate !== null && $encryptOnly) {
+        throw new RuntimeException('--encrypt takes the password from STASHBIN_SECRET_PASS, not from --generate.');
+    }
+    if ($generate !== null) {
+        $password = new_password((int) $generate);
+    }
+
     if (count($paths) > 50) {
         throw new RuntimeException('Too many files: 50 at most.');
     }
@@ -367,7 +404,7 @@ function main(array $arguments): int
 
     $urlKey = random_bytes(32);
     $body['idempotency_key'] = base64url(random_bytes(16));
-    $body['payload'] = encrypt($text, $files, (string) getenv('STASHBIN_SECRET_PASS'), $urlKey, random_bytes(16), random_bytes(12));
+    $body['payload'] = encrypt($text, $files, $password, $urlKey, random_bytes(16), random_bytes(12));
     if ($encryptOnly) {
         echo json_encode($body, JSON_THROW_ON_ERROR), "\n";
         fwrite(STDERR, base64url($urlKey) . "\n");
@@ -386,9 +423,14 @@ function main(array $arguments): int
     }
 
     $link = "$url/view.php?id={$answer['id']}#" . base64url($urlKey);
+    $madeUp = $generate === null ? [] : ['password' => $password];
     echo $json
-        ? json_encode(['link' => $link, 'delete_link' => "$url/delete.php?id={$answer['id']}#{$answer['delete_token']}"], JSON_UNESCAPED_SLASHES)
+        ? json_encode(['link' => $link, 'delete_link' => "$url/delete.php?id={$answer['id']}#{$answer['delete_token']}"]
+            + $madeUp, JSON_UNESCAPED_SLASHES)
         : $link, "\n";
+    if (!$json && $madeUp !== []) {
+        fwrite(STDERR, "Password, to send another way than the link: $password\n");
+    }
     if (!$json && stream_isatty(STDOUT)) {
         show_code($link);
     }

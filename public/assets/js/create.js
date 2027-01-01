@@ -1,11 +1,12 @@
 // The creation page: encrypts, sends the ciphertext, shows the two links.
-import { nameReveal } from './common.js';
+import './common.js';
 import { MOST_FILES, contentLimit, requestSize, seal } from './content.js';
 import { b64encode, canDecrypt } from './crypto.js';
 import { hide, setText, show } from './dom.js';
 import { humanBytes } from './files.js';
 import { t } from './i18n.js';
 import { offerLanguages } from './languages.js';
+import { clearPassword, madeUp } from './password.js';
 import { qrModules } from './qr.js';
 import { upload } from './upload.js';
 
@@ -35,6 +36,10 @@ function nextMinute() {
   return d;
 }
 
+// The longest a secret may last here, in seconds, or NaN when nothing says so.
+const longest = Number(expire.dataset.longest ?? NaN);
+const latest = () => new Date(Date.now() + longest * 1000);
+
 function syncExpiry() {
   // Read off the option: config.php names the lifetimes, "never" included.
   const forever = expire.selectedOptions[0].hasAttribute('data-forever');
@@ -53,6 +58,7 @@ function syncExpiry() {
     expireTime.value = timeValue(soon);
   }
   expireDate.min = dateValue(soon);
+  if (longest) expireDate.max = dateValue(latest());
 }
 
 // Offered by the script, so that a page served with an older one never shows a
@@ -168,6 +174,8 @@ function chosenReads() {
 reads.addEventListener('change', syncReads);
 syncReads();
 
+const password = document.getElementById('password');
+
 // The page shown while files are on their way, in place of the form.
 const bar = document.getElementById('sending-bar');
 
@@ -212,16 +220,15 @@ let attempt = null;
 
 /** @param limits what goes with the payload in the request */
 async function prepare(limits) {
-  const password = document.getElementById('password').value;
   const text = secret.value;
   const files = [...chosen];
-  const asked = JSON.stringify([text, password, limits]);
+  const asked = JSON.stringify([text, password.value, limits]);
   if (attempt?.asked === asked && attempt.files.length === files.length
     && files.every((file, rank) => file === attempt.files[rank])) return attempt;
   attempt = null;
   const content = { text, files: await readFiles() };
   if (requestSize(content) > maxSize) throw new Error(tooLarge());
-  const { urlKey, payload } = await seal(content, password);
+  const { urlKey, payload } = await seal(content, password.value);
   const key = b64encode(crypto.getRandomValues(new Uint8Array(16)));
   attempt = { asked, files, urlKey, body: JSON.stringify({ idempotency_key: key, payload, ...limits }) };
   return attempt;
@@ -267,6 +274,11 @@ createForm.addEventListener('submit', async (ev) => {
         syncExpiry();
         throw new Error(t('bad_expiry'));
       }
+      if (expiresAt * 1000 > latest()) {
+        throw new Error(t('late_expiry', {
+          date: latest().toLocaleString(document.documentElement.lang, { dateStyle: 'long', timeStyle: 'short' }),
+        }));
+      }
     }
 
     if (!canDecrypt()) throw new Error(t('insecure_context'));
@@ -283,6 +295,9 @@ createForm.addEventListener('submit', async (ev) => {
     const link = base.href + '?id=' + data.id + '#' + urlKey;
     document.getElementById('share-link').value = link;
     drawCode(link);
+    // Its author has only seen it go by, and the reader needs it.
+    document.getElementById('password-result').classList.toggle('hidden', madeUp() === null);
+    document.getElementById('password-made').value = madeUp() ?? '';
     document.getElementById('delete-link').value =
       new URL('delete.php', window.location.href).href +
       '?id=' + data.id + '#' + data.delete_token;
@@ -317,13 +332,8 @@ document.getElementById('new-paste').addEventListener('click', () => {
   chosen = [];
   syncFiles();
   syncLanguages();
-  // Emptied and hidden again: the next password starts under the same
-  // protection as the first, whatever the previous one was revealed as.
-  const password = document.getElementById('password');
-  password.value = '';
-  password.type = 'password';
-  nameReveal(document.querySelector('button.reveal[data-reveal="password"]'), false);
-  reads.value = '';
+  clearPassword();
+  reads.value = [...reads.options].find((option) => option.defaultSelected).value;
   readsCustom.value = '';
   syncReads();
   syncExpiry();

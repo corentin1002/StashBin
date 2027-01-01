@@ -33,6 +33,7 @@ foreach ([
     'database',
     'migration',
     'pastes',
+    'rules',
     'health',
     'ldap',
     'oidc',

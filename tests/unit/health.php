@@ -10,7 +10,7 @@ $healthy = [
     'document_root' => '/srv/stashbin/public', 'project_root' => '/srv/stashbin',
     'writable' => true, 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2,
     'cron' => 1_000_000 - 900, 'mail_from' => '', 'mail_function' => true, 'mailer' => false,
-    'directory' => 'off', 'sso' => 'off',
+    'directory' => 'off', 'sso' => 'off', 'rules' => 'none',
 ];
 $verdict = static fn (string $check, array $facts): array => array_values(health_checks($facts + $healthy)[$check]);
 
@@ -117,4 +117,10 @@ test('the settings on display leave out the database', function () use ($dbPath)
     $shown = visible_settings();
     assert_true(!array_key_exists('db', $shown), 'not among them');
     assert_not_contains(basename($dbPath), json_encode($shown), 'nor inside another');
+});
+
+test('rules that apply are said to, and one that makes no sense is a problem', function () use ($verdict) {
+    assert_eq(['ok', 'rules_ok'], $verdict('rules', ['rules' => 'ok']), 'applied');
+    assert_eq(['error', 'rules_invalid'], $verdict('rules', ['rules' => 'invalid']), 'not understood');
+    assert_eq('ok', rules_state(['max_reads' => 1] + config()), 'one is enough');
 });

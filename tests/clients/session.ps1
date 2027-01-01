@@ -21,7 +21,7 @@ foreach ($field in 'v', 'iv', 'salt', 'iter', 'pwd', 'ct') {
 
 Assert-Equal 'same' (& (Join-Path $PSScriptRoot 'vector.ps1') -Qr) 'the QR code the other clients draw'
 
-# A server that accepts four requests, keeps what it was sent, and hangs up on the
+# A server that accepts five requests, keeps what it was sent, and hangs up on the
 # third without an answer.
 $seen = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))
 $port = Get-Random -Minimum 20000 -Maximum 60000
@@ -30,7 +30,7 @@ $listener.Prefixes.Add("http://127.0.0.1:$port/")
 $listener.Start()
 $server = [powershell]::Create().AddScript({
     param($listener, $seen)
-    foreach ($turn in 1..4) {
+    foreach ($turn in 1..5) {
         $context = $listener.GetContext()
         $reader = New-Object IO.StreamReader $context.Request.InputStream
         [void] $seen.Add(@{ Authorization = $context.Request.Headers['Authorization']; Body = $reader.ReadToEnd() })
@@ -75,6 +75,10 @@ try {
     Assert-Equal 4 $seen.Count 'sent twice'
     Assert-Equal $seen[2].Body $seen[3].Body 'and the very same request, which creates one secret'
     Assert-Equal $true (($seen[3].Body | ConvertFrom-Json).idempotency_key -cmatch '^[\w-]{22}\z') 'with its key'
+
+    $given = 'x' | & $client -Generate 20 -Json | ConvertFrom-Json
+    Assert-Equal $true ($given.password -cmatch '^[a-zA-Z2-9]{20}\z') 'a password made up here'
+    Assert-Equal 1 ($seen[4].Body | ConvertFrom-Json).payload.pwd 'which the secret has'
 
     $env:STASHBIN_URL = 'http://example.org'
     Assert-Equal '' ('x' | & $client) 'no link when it fails'

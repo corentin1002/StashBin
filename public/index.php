@@ -12,7 +12,8 @@ $user = require_login();
 // authentication, nothing else opens the session beforehand.
 $csrf = csrf_token();
 
-$expirations = config()['expirations'];
+$rules = creation_rules(config());
+$counts = reads_on_offer($rules['reads']);
 ?>
 <?= page_start(
     'create.page_title',
@@ -59,21 +60,24 @@ $expirations = config()['expirations'];
 
     <div class="options">
       <label><?= e(t('create.expire_label')) ?>
-        <select id="expire">
-          <?php foreach ($expirations as $key => $seconds): ?>
-          <option value="<?= e($key) ?>" <?= $seconds === null ? 'data-forever' : '' ?> <?= $key === config()['default_expiration'] ? 'selected' : '' ?>><?= e(isset(strings()['expire.' . $key]) ? t('expire.' . $key) : (string) $key) ?></option>
+        <select id="expire"<?= $rules['longest'] === null ? '' : ' data-longest="' . $rules['longest'] . '"' ?>>
+          <?php foreach ($rules['lifetimes'] as $key => $seconds): ?>
+          <option value="<?= e($key) ?>" <?= $seconds === null ? 'data-forever' : '' ?> <?= (string) $key === $rules['default'] ? 'selected' : '' ?>><?= e(isset(strings()['expire.' . $key]) ? t('expire.' . $key) : (string) $key) ?></option>
           <?php endforeach; ?>
           <option value="custom"><?= e(t('expire.custom')) ?></option>
         </select>
       </label>
       <label><?= e(t('create.reads_label')) ?>
         <select id="reads">
-          <option value=""><?= e(t('create.reads_unlimited')) ?></option>
-          <option value="1"><?= e(t('create.reads_one')) ?></option>
-          <?php foreach ([2, 3, 5, 10, 20] as $count): ?>
-          <option value="<?= $count ?>"><?= $count ?></option>
+          <?php if ($rules['reads'] === null): ?>
+          <option value="" selected><?= e(t('create.reads_unlimited')) ?></option>
+          <?php endif; ?>
+          <?php foreach ($counts as $count): ?>
+          <option value="<?= $count ?>" <?= $count === $rules['reads'] ? 'selected' : '' ?>><?= $count === 1 ? e(t('create.reads_one')) : $count ?></option>
           <?php endforeach; ?>
+          <?php if ($rules['reads'] === null || count($counts) < $rules['reads']): ?>
           <option value="custom"><?= e(t('create.reads_custom')) ?></option>
+          <?php endif; ?>
         </select>
       </label>
     </div>
@@ -94,8 +98,8 @@ $expirations = config()['expirations'];
 
     <!-- Disabled while hidden: a number left out of range would block the form
          without anybody seeing why. -->
-    <label id="reads-custom-field" class="hidden"><?= e(t('create.reads_custom_label')) ?>
-      <input type="number" id="reads-custom" min="1" max="100" step="1" inputmode="numeric" required disabled>
+    <label id="reads-custom-field" class="hidden"><?= e(t('create.reads_custom_label', ['max' => $rules['reads'] ?? 100])) ?>
+      <input type="number" id="reads-custom" min="1" max="<?= $rules['reads'] ?? 100 ?>" step="1" inputmode="numeric" required disabled>
     </label>
 
     <p class="muted hidden" id="reads-help" role="status"><?= e(t('create.reads_help')) ?></p>
@@ -128,6 +132,19 @@ $expirations = config()['expirations'];
             <line x1="1" y1="1" x2="23" y2="23"></line>
           </svg>
         </button>
+      </div>
+      <button type="button" id="password-new" class="quiet"><?= e(t('create.password_new')) ?></button>
+      <!-- Shown along with the password it made up, which follows every change. -->
+      <div id="password-options" class="hidden" role="group" aria-label="<?= e(t('create.password_options')) ?>">
+        <label class="slider"><?= e(t('create.password_length')) ?>
+          <input type="range" id="password-length" min="12" max="64" value="20">
+          <output for="password-length">20</output>
+        </label>
+        <div class="choices">
+          <?php foreach (['capitals' => true, 'digits' => true, 'symbols' => false] as $kind => $usual): ?>
+          <label class="checkbox"><input type="checkbox" data-kind="<?= $kind ?>" <?= $usual ? 'checked' : '' ?>> <span><?= e(t("create.password_$kind")) ?></span></label>
+          <?php endforeach; ?>
+        </div>
       </div>
     </div>
 
@@ -165,6 +182,15 @@ $expirations = config()['expirations'];
           <path id="qr-modules" fill="#000"></path>
         </svg>
       </details>
+    </div>
+    <!-- Only for a password the page made up. -->
+    <div id="password-result" class="hidden">
+      <label for="password-made"><?= e(t('view.password_label')) ?></label>
+      <div class="copy-row">
+        <input type="text" id="password-made" readonly aria-describedby="password-apart" autocomplete="off">
+        <button type="button" class="copy quiet" data-copy="password-made"><?= e(t('create.copy')) ?></button>
+      </div>
+      <p class="muted" id="password-apart"><?= e(t('create.password_apart')) ?></p>
     </div>
     <div>
       <label for="delete-link"><?= e(t(auth_enabled() ? 'create.delete_link_auth' : 'create.delete_link')) ?></label>

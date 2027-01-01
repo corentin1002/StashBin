@@ -47,15 +47,16 @@ $password | .\stash.ps1 -Expire 1d -Burn
 | `--burn` | `-Burn` | Destroyed as soon as it is read |
 | `--reads=3` | `-Reads 3` | Destroyed at the third reading, up to 100 |
 | `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Attaches files, up to 50; there may then be no text (`< /dev/null` in a script) |
-| `--json` | `-Json` | Prints the deletion link as well |
+| `--generate=20` | `-Generate 20` | Makes up a password of that many characters, from 12 to 64, and gives it with the link |
+| `--json` | `-Json` | Prints the deletion link as well, and the password when it was made up |
 | `--encrypt` | `-Encrypt` | [Encrypts without sending](#encrypting-it-yourself) |
 | `--help` | `-Help` | Says all this |
 
 Started from another program (`powershell -File stash.ps1 …`), `stash.ps1` takes one file only.
 
-The variable `STASHBIN_SECRET_PASS` sets a password the reader must type.
+The reader can be asked for a password, mixed into the encryption: one of your own, in the variable `STASHBIN_SECRET_PASS`, or one the client makes up, with `--generate`.
 
-In a terminal, the link comes with its **QR code**, for a phone to scan. A script that reads the output (`link=$(python3 stash.py …)`) gets the link alone.
+In a terminal, the link comes with its **QR code**, for a phone to scan. A script that reads the output (`link=$(python3 stash.py …)`) gets the link alone: a password made up goes to the error output, or next to the link with `--json`.
 
 ## With curl alone
 
@@ -84,7 +85,7 @@ Written this way, in bash or zsh, neither the token nor the secret shows in the 
 | `max_reads` | How many times it can be read before it is destroyed, from 1 to 100; no limit when left out. `1` is the same as `burn` |
 | `password` | One the reader must type, none when left out |
 
-The answer is a `201`, and `link` is what to send. `expires` (a Unix timestamp) and `max_reads` say what was understood, `null` meaning no limit. A field that is not in this table is refused by name (`unknown_field`), so that a slip of the finger never leaves a secret less protected than you asked. Creating is always a `POST`: `curl` does it by itself as soon as there is a `-d`, other tools have to be told. A `GET` reads a secret, and answers `invalid_id` without one.
+The answer is a `201`, and `link` is what to send. `expires` (a Unix timestamp) and `max_reads` say what was understood, `null` meaning no limit. An instance may impose [rules](ADMINISTRATION.md#rules-for-new-secrets), such as a highest number of reads: what does not follow them is refused (`against_rules`). A field that is not in this table is refused by name (`unknown_field`), so that a slip of the finger never leaves a secret less protected than you asked. Creating is always a `POST`: `curl` does it by itself as soon as there is a `-d`, other tools have to be told. A `GET` reads a secret, and answers `invalid_id` without one.
 
 The server encrypts the secret at once and keeps no trace of it: neither the text nor the key is written to the database, a log or a file. But whoever controls the server could read it on its way, which is not true of any other secret. The request is limited to 8 KiB: a larger one is refused, but PHP may already have put it in a temporary file, erased straight away. Behind a proxy, `link` is only right if the proxy passes the `Host` header. Attached files cannot go that way: use a client. To send the text a file holds: `jq -Rs '{secret: .}' file | curl … -d @-`.
 
@@ -137,6 +138,7 @@ This is the simplest request a client in any language can produce. The clients w
 | 401 | `bad_token` | Unknown, expired or revoked token |
 | 401 | `bad_credentials`, `unauthorized` | Wrong username or password; nothing sent at all |
 | 403 | `encryption_disabled` | `secret` was sent, and `server_encryption` is off |
+| 403 | `against_rules` | Outside the [rules](ADMINISTRATION.md#rules-for-new-secrets) of this instance: it lasts too long, or can be read too many times or without limit. `error` says what is allowed |
 | 403 | `https_required` | The call was made over plain HTTP |
 | 404 | `not_found` | Reading only: this secret never existed, or is no longer there |
 | 409 | `key_reused` | This `idempotency_key` has already served with another content or number of reads, or for a secret no longer there |

@@ -4,6 +4,13 @@ Every notable change to StashBin is documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **Rules for every new secret**, set by the administrator in `config.php`: a longest lifetime (`max_lifetime`) and a highest number of reads (`max_reads`). None is imposed by default. The form only offers what they allow, and the API refuses the rest with `against_rules`. Secrets already created are left as they are.
+- **A button that makes up a password**, with a choice of length and characters, and `--generate` in the clients. It is shown next to the link once the secret is created, to be sent another way.
+
 ## [1.4.0] - 2026-12-29
 
 ### Added

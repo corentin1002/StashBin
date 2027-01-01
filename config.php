@@ -13,6 +13,8 @@
 //   STASHBIN_TRUST_PROXY   same spelling as STASHBIN_AUTH
 //   STASHBIN_MAIL_FROM     sender of the invitations
 //   STASHBIN_SERVER_ENCRYPTION   "1", "true", "on" or "yes" allow it
+//   STASHBIN_MAX_LIFETIME, STASHBIN_MAX_READS
+//                    the settings of the same names below
 //
 //   STASHBIN_DB_DRIVER, _HOST, _PORT, _NAME, _USER, _PASS, _SOCKET, _CHARSET
 //                    the "db" setting below, one connection detail per
@@ -197,6 +199,20 @@ return [
         'never' => null,
     ],
     'default_expiration' => '1w',
+
+    // Rules every new secret has to follow, whether it is created from the site
+    // or by a program. The form only offers what they allow, and the server
+    // refuses the rest. Secrets created before are left as they are. A value
+    // that makes no sense stops creation until it is corrected.
+    //
+    // The longest a secret may last, in seconds: 604800 is a week. The lifetimes
+    // above that go past it, "never" included, are no longer on offer. null:
+    // no such rule.
+    'max_lifetime' => null,
+
+    // How many times a secret may be read at most, from 1 to 100. With 1, every
+    // secret is destroyed as soon as it is read. null: no such rule.
+    'max_reads' => null,
 
     // Language served when the browser requests none that is available —
     // English, for want of better, being more widely read than French. The
