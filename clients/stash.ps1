@@ -9,12 +9,14 @@ anywhere. It needs nothing but Windows PowerShell 5.1, which comes with Windows,
 PowerShell 7. stash.php and stash.py do the same.
 
 In a terminal, the link comes with its QR code, for a phone to scan. A program that
-reads the output, or a variable that takes it, gets the link alone.
+reads the output, or a variable that takes it, gets the link alone: a password made
+up here goes to the error output.
 
 $env:STASHBIN_URL is the address of the instance, and $env:STASHBIN_TOKEN a token.
 Without a token, STASHBIN_USER and STASHBIN_PASS name an account instead.
 
-$env:STASHBIN_SECRET_PASS, when set, is a password the reader will have to type.
+$env:STASHBIN_SECRET_PASS, when set, is a password of your own, which the reader will
+have to type.
 Passwords come from the environment because other programs can read the arguments
 of a command.
 
@@ -31,8 +33,13 @@ Destroyed at the Nth reading, from 1 to 100.
 .PARAMETER File
 Attaches these files, up to 50 of them; the text may then be empty.
 
+.PARAMETER Generate
+Makes up a password of that many characters, from 12 to 64, which the reader will have
+to type, and gives it with the link.
+
 .PARAMETER Json
-Prints {"link", "delete_link"} rather than the link alone.
+Prints {"link", "delete_link"} rather than the link alone, and "password" when
+it was made up.
 
 .PARAMETER Encrypt
 Sends nothing: prints the request for another program to send, and on the error
@@ -62,6 +69,7 @@ param(
     [switch] $Burn,
     [ValidateRange(1, 100)] [int] $Reads,
     [string[]] $File = @(),
+    [ValidateRange(12, 64)] [int] $Generate,
     [switch] $Json,
     [switch] $Encrypt,
     [switch] $Help,
@@ -479,6 +487,23 @@ namespace StashBin {
         if ($null -eq $value) { '' } else { $value }
     }
 
+    # What newPassword() does in public/assets/js/password.js. Without what is mistaken
+    # for something else: i, l, o, 0, 1 and the capitals alike.
+    function New-Password([int] $Size) {
+        $kinds = 'abcdefghjkmnpqrstuvwxyz', 'ABCDEFGHJKMNPQRSTUVWXYZ', '23456789'
+        $all = -join $kinds
+        do {
+            $made = ''
+            while ($made.Length -lt $Size) {
+                $byte = (Get-RandomBytes 1)[0]
+                # The bytes past the last full turn would favour the first characters.
+                if ($byte -lt 256 - 256 % $all.Length) { $made += $all[$byte % $all.Length] }
+            }
+            $missing = @($kinds | Where-Object { $made.IndexOfAny($_.ToCharArray()) -lt 0 })
+        } while ($missing.Count -gt 0)
+        $made
+    }
+
     function Get-Field($Answer, [string] $Name) {
         if ($Answer -is [pscustomobject] -and $Answer.PSObject.Properties[$Name]) { $Answer.$Name }
     }
@@ -509,6 +534,14 @@ end {
             'Basic ' + [Convert]::ToBase64String((ConvertTo-Utf8 ((Get-Setting 'STASHBIN_USER') + ':' + (Get-Setting 'STASHBIN_PASS'))))
         }
 
+        $password = Get-Setting 'STASHBIN_SECRET_PASS'
+        $generated = $null
+        if ($PSBoundParameters.ContainsKey('Generate')) {
+            if ($password -ne '') { throw 'Either -Generate or STASHBIN_SECRET_PASS: a secret has one password.' }
+            if ($Encrypt) { throw '-Encrypt takes the password from STASHBIN_SECRET_PASS, not from -Generate.' }
+            $password = $generated = New-Password $Generate
+        }
+
         if ($File.Count -gt 50) { throw 'Too many files: 50 at most.' }
         $files = @($File | ForEach-Object { Read-Attachment $_ })
         $secret = $Lines -join "`n"
@@ -524,7 +557,7 @@ end {
 
         $urlKey = Get-RandomBytes 32
         $fields += '"idempotency_key":' + (ConvertTo-JsonString (ConvertTo-Base64Url (Get-RandomBytes 16)))
-        $fields += '"payload":' + (New-Payload $secret $files (Get-Setting 'STASHBIN_SECRET_PASS') $urlKey (Get-RandomBytes 16) (Get-RandomBytes 12))
+        $fields += '"payload":' + (New-Payload $secret $files $password $urlKey (Get-RandomBytes 16) (Get-RandomBytes 12))
         $body = '{' + ($fields -join ',') + '}'
         if ($Encrypt) {
             $body
@@ -542,9 +575,12 @@ end {
         }
         $link = "$url/view.php?id=$id#" + (ConvertTo-Base64Url $urlKey)
         if ($Json) {
-            '{"link":' + (ConvertTo-JsonString $link) + ',"delete_link":' + (ConvertTo-JsonString "$url/delete.php?id=$id#$deleteToken") + '}'
+            $more = ''
+            if ($generated) { $more += ',"password":' + (ConvertTo-JsonString $generated) }
+            '{"link":' + (ConvertTo-JsonString $link) + ',"delete_link":' + (ConvertTo-JsonString "$url/delete.php?id=$id#$deleteToken") + $more + '}'
         } else {
             $link
+            if ($generated) { [Console]::Error.WriteLine("Password, to send another way than the link: $generated") }
             Show-Code $link
         }
     } catch {

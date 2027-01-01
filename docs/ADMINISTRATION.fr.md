@@ -55,6 +55,7 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `server_encryption` | `false` | Un programme peut-il envoyer un secret en clair, que le serveur chiffre (voir [API](API.fr.md)) |
 | `max_size` | `'14M'` | Taille maximale du payload chiffré, texte et fichiers compris : ceux-ci peuvent en occuper les trois quarts environ, un peu plus de 10 Mio. Un nombre d'octets, ou `'14M'`. Si `post_max_size`, dans `php.ini`, est inférieur (il vaut `8M` par défaut, environ 6 Mio de fichiers), c'est lui qui s'applique, et le formulaire l'annonce. Augmenter la limite suppose d'augmenter aussi `post_max_size` dans `php.ini` et `client_max_body_size` dans nginx, ainsi que `max_allowed_packet` avec MariaDB ou MySQL |
 | `expirations` / `default_expiration` | 1 h → jamais, `1w` | Durées de vie proposées, à côté de la date et l'heure que le créateur peut choisir |
+| `max_lifetime` / `max_reads` | `null` / `null` | [Règles](#règles-des-nouveaux-secrets) que tout nouveau secret doit suivre |
 | `trust_proxy` | `false` | Si `X-Forwarded-For` et `X-Forwarded-Proto` peuvent être crus. À activer **uniquement** derrière un proxy que vous contrôlez — et à activer là, sans quoi le cookie de session perd son drapeau `Secure` et chaque accès est journalisé comme venant du proxy |
 | `access_log_max` | `100` | Accès enregistrés par secret, au-delà desquels les suivants sont ignorés. Quiconque détient un lien peut faire écrire une ligne |
 | `access_log_days` | `90` | Nombre de jours pendant lesquels l'adresse IP et le navigateur d'un lecteur sont conservés ; la date et l'issue restent. `null` les garde aussi longtemps que l'entrée |
@@ -66,7 +67,23 @@ Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : �
 | `default_locale` | `en` | Langue servie quand celle du navigateur n'est pas traduite |
 | `session_name` | `stashbin` | Nom du cookie de session, et début de celui des autres (`stashbin_lang`, `stashbin_theme`…) |
 
-Certains acceptent en plus une variable d'environnement, indispensable en conteneur où le fichier est monté en lecture seule : `STASHBIN_DB` pour le chemin de la base, `STASHBIN_AUTH` pour l'authentification, `STASHBIN_SERVER_ENCRYPTION` pour le chiffrement par le serveur, `STASHBIN_TRUST_PROXY` pour le proxy, `STASHBIN_LOCALE` pour la langue de repli, `STASHBIN_MAX_SIZE` pour la limite de taille, et `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` et `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP`, et `STASHBIN_SSO_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_LABEL`, `_GROUP`, `_ADMIN_GROUP`, `_GROUPS_CLAIM`, `_NAME`, `_CA` pour les connexions ci-dessous. La variable l'emporte sur le fichier quand elle est définie et non vide ; absente, elle ne change rien.
+Certains acceptent en plus une variable d'environnement, indispensable en conteneur où le fichier est monté en lecture seule : `STASHBIN_DB` pour le chemin de la base, `STASHBIN_AUTH` pour l'authentification, `STASHBIN_SERVER_ENCRYPTION` pour le chiffrement par le serveur, `STASHBIN_TRUST_PROXY` pour le proxy, `STASHBIN_LOCALE` pour la langue de repli, `STASHBIN_MAX_SIZE` pour la limite de taille, `STASHBIN_MAX_LIFETIME` et `STASHBIN_MAX_READS` pour les règles, et `STASHBIN_DB_DRIVER`, `_HOST`, `_PORT`, `_NAME`, `_USER`, `_PASS`, `_SOCKET`, `_CHARSET` et `STASHBIN_LDAP_URI`, `_TYPE`, `_STARTTLS`, `_CA`, `_BASE`, `_BIND_DN`, `_BIND_PASS`, `_GROUP`, `_ADMIN_GROUP`, et `STASHBIN_SSO_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_LABEL`, `_GROUP`, `_ADMIN_GROUP`, `_GROUPS_CLAIM`, `_NAME`, `_CA` pour les connexions ci-dessous. La variable l'emporte sur le fichier quand elle est définie et non vide ; absente, elle ne change rien.
+
+### Règles des nouveaux secrets
+
+Chacun choisit la durée d'un secret et le nombre de ses lectures. Vous pouvez y mettre des limites :
+
+```php
+'max_lifetime'      => 604800,   // une semaine au plus, en secondes
+'max_reads'         => 5,        // cinq lectures au plus ; 1 rend tout secret à usage unique
+```
+
+Chacune est indépendante. Le formulaire ne propose alors que ce qui est permis, et le serveur refuse le reste (`against_rules`), que la demande vienne du site ou d'un programme. Un script qui n'indique pas `max_reads` doit le faire dès qu'il y a une limite.
+
+- **Les secrets déjà créés restent tels quels.** Pour en raccourcir un, son créateur le supprime et en fait un autre.
+- **Les durées proposées** sont celles d'`expirations` qui conviennent, et `default_expiration` cède la place à la plus longue d'entre elles s'il ne convient pas. Il en faut au moins une : pour moins d'une heure, ajoutez une durée plus courte à `expirations`.
+- **Un mot de passe ne peut pas être imposé** : le serveur ne le voit jamais, et devrait croire l'auteur sur parole. Chacun reste libre d'en mettre un.
+- **Une valeur qui n'a pas de sens arrête la création**, plutôt que de vous laisser croire que la règle s'applique. La page d'administration (`/admin.php`) le signale, et le journal du serveur dit laquelle.
 
 ### Base de données
 

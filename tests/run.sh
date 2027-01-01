@@ -343,6 +343,12 @@ run_browser_suite() {
         -t "$BROWSER_IMAGE" "$REPO/tests" >/dev/null 2>&1 \
         || die "Could not build the browser test image."
 
+    # A second instance on the same database, where the administrator imposes
+    # rules: tests/browser/rules.mjs. Settings are read at startup.
+    podman exec -d -u www-data -e STASHBIN_MAX_LIFETIME=86400 -e STASHBIN_MAX_READS=7 \
+        "$APP" php -S 127.0.0.1:8098 -t /var/www/stashbin/public >/dev/null \
+        || die "Could not start the instance with rules."
+
     # "--network container:" makes the browser share the application's network
     # namespace: the app is therefore reachable on 127.0.0.1, an origin
     # browsers consider secure. Without this, crypto.subtle is unavailable and
@@ -356,6 +362,7 @@ run_browser_suite() {
         -e "STASHBIN_USER=$USER_NAME" \
         -e "STASHBIN_PASS=$USER_PASS" \
         -e "STASHBIN_BROWSER=$engine" \
+        -e "STASHBIN_RULED_URL=http://127.0.0.1:8098" \
         "$BROWSER_IMAGE" \
         sh -c 'cp -r /app/tests/browser.test.mjs /app/tests/browser /opt/harness/ && node /opt/harness/browser.test.mjs'
 }

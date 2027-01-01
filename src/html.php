@@ -59,7 +59,7 @@ function language_menu(array $query): string
 const PROJECT_URL = 'https://github.com/corentin1002/StashBin';
 
 // The latest release, as CHANGELOG.md dates it: a test holds the two together.
-const STASHBIN_VERSION = '1.4.0';
+const STASHBIN_VERSION = '1.5.0';
 
 // The bar at the top of every page. Somebody signed in gets the way to the other
 // pages, with the one named by $current marked; a visitor gets the
@@ -191,4 +191,28 @@ function confirm_dialog(string $id, string $title, string $text, string $confirm
         . '<h2 id="' . $id . '-title">' . e($title) . '</h2><p id="' . $id . '-text">' . e($text) . '</p>'
         . '<div class="actions"><button type="button" class="quiet" command="close" commandfor="' . $id . '" autofocus>'
         . e(t('nav.cancel')) . '</button>' . $confirm . "</div></dialog>\n";
+}
+
+// The eye that shows what a password field holds. An icon rather than a word: it
+// shares the line with the field, on a screen with little room for either. Both its
+// names live under "js.", because the script swaps them. The two glyphs are both
+// here and the stylesheet picks one from aria-pressed: nothing is drawn that the
+// accessible name does not already say.
+function reveal_button(string $field): string
+{
+    $name = e(t('js.show_password'));
+    return <<<HTML
+    <button type="button" class="quiet reveal" data-reveal="$field" aria-pressed="false" aria-label="$name" title="$name">
+      <svg class="icon-show" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
+           fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+        <circle cx="12" cy="12" r="3"></circle>
+      </svg>
+      <svg class="icon-hide" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
+           fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+        <line x1="1" y1="1" x2="23" y2="23"></line>
+      </svg>
+    </button>
+    HTML;
 }

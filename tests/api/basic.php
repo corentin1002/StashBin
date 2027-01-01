@@ -250,6 +250,21 @@ test('the client can allow a number of reads', function () use ($client, $http) 
     }
 });
 
+test('the client can make up the password, and gives it with the link', function () use ($client) {
+    [$code, $printed] = $client(['--generate=24', '--json'], 's3cret');
+    assert_eq(0, $code, $printed);
+    $given = json_decode($printed, true);
+    assert_eq(['link', 'delete_link', 'password'], array_keys($given ?? []), $printed);
+    assert_matches('/^(?=.*[a-z])(?=.*[A-Z])(?=.*[2-9])[a-zA-Z2-9]{24}$/', $given['password'], 'of each kind');
+    assert_eq(1, (int) find_paste(substr(explode('?id=', $given['link'])[1], 0, 16))['pwd'], 'and the secret has it');
+    [$code, $printed] = $client(['--generate', '12'], 's3cret');
+    assert_matches('/^Password, .*: [a-zA-Z2-9]{12}$/m', $printed, 'said beside the link');
+    foreach ([[['--generate=11'], []], [['--generate=65'], []], [['--generate=20'], ['STASHBIN_SECRET_PASS' => 'mine']], [['--generate=20', '--encrypt'], []]] as [$options, $env]) {
+        [$code, $printed] = $client($options, 'x', $env);
+        assert_true($code === 1 && str_contains($printed, '--generate'), implode(' ', $options) . ": $printed");
+    }
+});
+
 test('the client takes a date with its zone, and explains itself', function () use ($client) {
     [$code, $printed] = $client(['--expire', '2099-01-31T18:00+01:00', '--reads', '3'], 's3cret');
     assert_eq(0, $code, $printed);

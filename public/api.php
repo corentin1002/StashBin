@@ -219,8 +219,9 @@ if ($method === 'POST') {
 
     // "custom" is not one of the configured lifetimes: it carries an instant of
     // the creator's own choosing, sent as a Unix timestamp.
+    $rules = creation_rules(config());
     $expirations = config()['expirations'];
-    $expireKey = $body['expire'] ?? config()['default_expiration'];
+    $expireKey = $body['expire'] ?? $rules['default'];
     if ($expireKey !== 'custom' && isset($body['expires_at'])) {
         json_error(400, 'bad_expiry');
     }
@@ -230,9 +231,14 @@ if ($method === 'POST') {
             json_error(400, 'bad_expiry');
         }
     } elseif (!is_string($expireKey) || !array_key_exists($expireKey, $expirations)) {
-        json_error(400, 'unknown_expiration', ['choices' => implode(', ', [...array_keys($expirations), 'custom'])]);
+        json_error(400, 'unknown_expiration', ['choices' => implode(', ', [...array_keys($rules['lifetimes']), 'custom'])]);
     } else {
         $expires = $expirations[$expireKey] === null ? null : time() + $expirations[$expireKey];
+    }
+
+    $broken = broken_rule($rules, $reads, $expires, time());
+    if ($broken !== null) {
+        json_error(403, 'against_rules', $broken[1], $broken[0]);
     }
 
     run_purge('web');

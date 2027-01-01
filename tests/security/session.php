@@ -211,7 +211,8 @@ test('staying signed in is asked for, and only its digest is stored', function (
     assert_matches('/^stashbin_remember=([\w-]{43});/', $cookie, 'a cookie of its own');
     assert_contains('HttpOnly', $cookie, 'unreachable from JavaScript');
     assert_contains('SameSite=Lax', $cookie, 'protected against cross-site requests');
-    assert_contains('Max-Age=' . REMEMBER_DAYS * 86400, $cookie, 'and an end');
+    // PHP works it out from a date: a second less when the clock ticks in between.
+    assert_matches('/Max-Age=(2592000|2591999);/', $cookie, 'and an end, thirty days away');
     preg_match('/=([\w-]+)/', $cookie, $m);
     $stored = json_encode(db()->query('SELECT * FROM remembered_logins')->fetchAll());
     assert_not_contains($m[1], $stored, 'the token is not in the database');

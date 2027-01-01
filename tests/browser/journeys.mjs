@@ -282,6 +282,7 @@ await test('a secret whose link was lost on its way is found again, not created 
     const seen = await loseAnswers(p, lost);
     await p.goto(`${BASE}/index.php`);
     await p.fill('#secret', `lost ${lost}`);
+    await p.fill('#password', 'kept');
     await p.setInputFiles('#file', files);
     await p.selectOption('#reads', '1');
     await p.click('#submit-btn');
@@ -295,9 +296,28 @@ await test('a secret whose link was lost on its way is found again, not created 
     assertEq(1, new Set(seen.map(({ said }) => said.id)).size, 'one secret');
     assertEq(1, new Set(seen.map(({ body }) => JSON.stringify(body))).size, 'the very same request');
     const link = await p.inputValue('#share-link');
-    assertEq(`lost ${lost}`, await readSecret(context, link, { confirmBurn: true }), 'and the link opens it');
+    assertEq('kept', await p.inputValue('#password-used'), 'its password is given all the same');
+    assertEq(`lost ${lost}`, await readSecret(context, link, { password: 'kept', confirmBurn: true }), 'and the link opens it');
     await p.close();
   }
+});
+
+await test('the password given with the link is the one that locked the secret', async () => {
+  const p = await context.newPage();
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await p.route('**/api.php', async (route) => { await held; await route.continue(); });
+  await p.goto(`${BASE}/index.php`);
+  await p.fill('#secret', 'locked');
+  await p.fill('#password', 'the first one');
+  await Promise.all([p.waitForRequest('**/api.php'), p.click('#submit-btn')]);
+  // The form is still there while the answer is awaited.
+  await p.fill('#password', 'typed too late');
+  release();
+  await p.waitForSelector('#result:not(.hidden)', { timeout: 20000 });
+  assertEq('the first one', await p.inputValue('#password-used'), 'not what the field holds now');
+  assertEq('locked', await readSecret(context, await p.inputValue('#share-link'), { password: 'the first one' }), 'it opens the secret');
+  await p.close();
 });
 
 await test('what was changed after a lost answer is another secret, and so is the next one', async () => {
@@ -546,7 +566,6 @@ await test('each copy button copies what it stands beside', async () => {
   const own = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'fr-FR', permissions });
   const p = await own.newPage();
   await login(p);
-  const { share, remove } = await createSecret(p, { text: 'à copier' });
   // Pasted, as somebody would: not every browser lets a script read it.
   const desk = await own.newPage();
   await desk.goto(`${BASE}/index.php`);
@@ -557,6 +576,21 @@ await test('each copy button copies what it stands beside', async () => {
     await desk.waitForFunction(() => document.getElementById('secret').value !== '', null, { timeout: 5000 });
     return desk.inputValue('#secret');
   };
+  const password = p.locator('[data-copy="password"]');
+  assertTrue(await password.isHidden(), 'nothing to copy yet');
+  await p.fill('#password', 'typed by hand');
+  await password.click();
+  await p.waitForFunction(() => document.querySelector('[data-copy="password"]').textContent.includes('Copié'));
+  assertEq('password typed by hand', `${await p.getAttribute('#password', 'type')} ${await copied()}`, 'a password of their own, which stays hidden');
+  await p.click('#password-new');
+  // The answer to the press before has to go first, or it is taken for this one's.
+  await p.waitForFunction(() => document.querySelector('[data-copy="password"]').textContent === 'Copier', null, { timeout: 5000 });
+  await password.click();
+  await p.waitForFunction(() => document.querySelector('[data-copy="password"]').textContent.includes('Copié'));
+  assertEq(await p.inputValue('#password'), await copied(), 'the one made up');
+  await p.fill('#password', '');
+  assertTrue(await password.isHidden(), 'nothing to copy any more');
+  const { share, remove } = await createSecret(p, { text: 'à copier', password: 'for the reader' });
   const button = p.locator('[data-copy="share-link"]');
   await button.click();
   await button.click();
@@ -565,8 +599,13 @@ await test('each copy button copies what it stands beside', async () => {
   await p.click('[data-copy="delete-link"]');
   await p.waitForFunction(() => document.querySelector('[data-copy="delete-link"]').textContent.includes('Copié'));
   assertEq(remove, await copied(), 'the deletion link');
+  await p.click('[data-copy="password-used"]');
+  await p.waitForFunction(() => document.querySelector('[data-copy="password-used"]').textContent.includes('Copié'));
+  assertEq('password for the reader', `${await p.getAttribute('#password-used', 'type')} ${await copied()}`, 'the password, without showing it');
   await p.waitForFunction(() => document.querySelector('[data-copy="share-link"]').textContent === 'Copier', null, { timeout: 5000 });
   await p.goto(share);
+  await p.fill('#paste-password', 'for the reader');
+  await p.click('#password-form button[type="submit"]');
   await p.waitForSelector('#content:not(.hidden)', { timeout: 20000 });
   await p.click('[data-copy="secret-text"]');
   await p.waitForFunction(() => document.querySelector('[data-copy="secret-text"]').textContent.includes('Copié'));
@@ -613,14 +652,17 @@ await test('a link is handed to an application where the system offers it, and o
 await test('a copy the browser refuses is reported, with the text selected', async () => {
   const p = await context.newPage();
   await p.addInitScript(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('refused')); });
-  const { share } = await createSecret(p, { text: 'x' });
-  await p.click('[data-copy="share-link"]');
-  await p.waitForFunction(() => document.querySelector('[data-copy="share-link"]').textContent.includes('Échec'));
-  const selected = await p.evaluate(() => {
-    const field = document.getElementById('share-link');
-    return field.value.slice(field.selectionStart, field.selectionEnd);
-  });
-  assertEq(share, selected, 'ready to be copied by hand');
+  const { share } = await createSecret(p, { text: 'x', password: 'hidden' });
+  const selected = async (id) => {
+    await p.click(`[data-copy="${id}"]`);
+    await p.waitForFunction((of) => document.querySelector(`[data-copy="${of}"]`).textContent.includes('Échec'), id);
+    return p.evaluate((of) => {
+      const field = document.getElementById(of);
+      return `${field.type} ${field.value.slice(field.selectionStart, field.selectionEnd)}`;
+    }, id);
+  };
+  assertEq(`text ${share}`, await selected('share-link'), 'ready to be copied by hand');
+  assertEq('text hidden', await selected('password-used'), 'shown first: no browser copies from a field that hides what it holds');
   await p.close();
 });
 

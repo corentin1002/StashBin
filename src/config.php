@@ -101,6 +101,14 @@ function env_overrides(array $config): array
         $config['max_size'] = $size;
     }
 
+    // Left as it is when it is not a number: creation_rules() refuses it by name.
+    foreach (['STASHBIN_MAX_LIFETIME' => 'max_lifetime', 'STASHBIN_MAX_READS' => 'max_reads'] as $variable => $key) {
+        $value = getenv($variable);
+        if (is_string($value) && $value !== '') {
+            $config[$key] = preg_match('/^\d{1,12}$/D', $value) === 1 ? (int) $value : $value;
+        }
+    }
+
     $locale = getenv('STASHBIN_LOCALE');
     if (is_string($locale) && $locale !== '') {
         $config['default_locale'] = strtolower($locale);

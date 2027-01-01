@@ -47,15 +47,16 @@ $password | .\stash.ps1 -Expire 1d -Burn
 | `--burn` | `-Burn` | Détruit dès sa lecture |
 | `--reads=3` | `-Reads 3` | Détruit à la troisième lecture, jusqu'à 100 |
 | `--file=a.pdf --file=b.pem` | `-File a.pdf, b.pem` | Joint des fichiers, jusqu'à 50 ; il peut alors n'y avoir aucun texte (`< /dev/null` dans un script) |
-| `--json` | `-Json` | Affiche aussi le lien de suppression |
+| `--generate=20` | `-Generate 20` | Génère un mot de passe de cette longueur, de 12 à 64 caractères, et le donne avec le lien |
+| `--json` | `-Json` | Affiche aussi le lien de suppression, ainsi que le mot de passe généré |
 | `--encrypt` | `-Encrypt` | [Chiffre sans envoyer](#en-chiffrant-soi-même) |
 | `--help` | `-Help` | Rappelle tout cela |
 
 Lancé depuis un autre programme (`powershell -File stash.ps1 …`), `stash.ps1` ne prend qu'un seul fichier.
 
-La variable `STASHBIN_SECRET_PASS` pose un mot de passe que le lecteur devra saisir.
+On peut demander au lecteur un mot de passe, mêlé au chiffrement : le vôtre, dans la variable `STASHBIN_SECRET_PASS`, ou un que le client génère, avec `--generate`.
 
-Dans un terminal, le lien s'accompagne de son **QR code**, à scanner avec un téléphone. Un script qui récupère la sortie (`lien=$(python3 stash.py …)`) ne reçoit que le lien.
+Dans un terminal, le lien s'accompagne de son **QR code**, à scanner avec un téléphone. Un script qui récupère la sortie (`lien=$(python3 stash.py …)`) ne reçoit que le lien : un mot de passe généré va sur la sortie d'erreur, ou à côté du lien avec `--json`.
 
 ## Avec curl seul
 
@@ -84,7 +85,7 @@ JSON
 | `max_reads` | Combien de fois il peut être lu avant d'être détruit, de 1 à 100 ; sans limite s'il est omis. `1` équivaut à `burn` |
 | `password` | Celui que le lecteur devra saisir, aucun s'il est omis |
 
-La réponse est un `201`, et `link` est le lien à envoyer. `expires` (un horodatage Unix) et `max_reads` disent ce qui a été compris, `null` signifiant sans limite. Un champ absent de ce tableau est refusé en étant nommé (`unknown_field`), pour qu'une faute de frappe ne laisse jamais un secret moins protégé que demandé. Créer se fait toujours en `POST` : `curl` s'en charge dès qu'il y a un `-d`, les autres outils doivent le préciser. Un `GET` lit un secret, et répond `invalid_id` si aucun n'est indiqué.
+La réponse est un `201`, et `link` est le lien à envoyer. `expires` (un horodatage Unix) et `max_reads` disent ce qui a été compris, `null` signifiant sans limite. Une instance peut imposer des [règles](ADMINISTRATION.fr.md#règles-des-nouveaux-secrets), comme un nombre de lectures maximal : ce qui ne les suit pas est refusé (`against_rules`). Un champ absent de ce tableau est refusé en étant nommé (`unknown_field`), pour qu'une faute de frappe ne laisse jamais un secret moins protégé que demandé. Créer se fait toujours en `POST` : `curl` s'en charge dès qu'il y a un `-d`, les autres outils doivent le préciser. Un `GET` lit un secret, et répond `invalid_id` si aucun n'est indiqué.
 
 Le serveur chiffre aussitôt le secret et n'en garde aucune trace : ni le texte ni la clé ne s'écrivent dans la base, un journal ou un fichier. Mais qui contrôle le serveur pourrait le lire au passage, ce qui n'est vrai d'aucun autre secret. La requête est limitée à 8 Kio : plus grosse, elle est refusée, mais PHP a pu la mettre dans un fichier temporaire, effacé aussitôt. Derrière un proxy, `link` n'est juste que si le proxy transmet l'en-tête `Host`. Les fichiers joints ne passent pas par là : utilisez un client. Pour envoyer le texte contenu dans un fichier : `jq -Rs '{secret: .}' fichier | curl … -d @-`.
 
@@ -137,6 +138,7 @@ Voici la requête la plus simple que puisse produire un client, dans n'importe q
 | 401 | `bad_token` | Token inconnu, expiré ou révoqué |
 | 401 | `bad_credentials`, `unauthorized` | Mauvais identifiant ou mot de passe ; rien n'a été envoyé |
 | 403 | `encryption_disabled` | `secret` a été envoyé, et `server_encryption` est désactivé |
+| 403 | `against_rules` | Hors des [règles](ADMINISTRATION.fr.md#règles-des-nouveaux-secrets) de cette instance : il dure trop longtemps, ou peut être lu trop de fois ou sans limite. `error` dit ce qui est permis |
 | 403 | `https_required` | L'appel a été fait en HTTP simple |
 | 404 | `not_found` | En lecture seulement : ce secret n'a jamais existé, ou n'est plus là |
 | 409 | `key_reused` | Cette `idempotency_key` a déjà servi avec un autre contenu ou un autre nombre de lectures, ou pour un secret qui n'existe plus |
