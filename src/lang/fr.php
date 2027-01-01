@@ -365,6 +365,7 @@ return [
     'admin.size'             => 'Taille de la base',
     'admin.accounts'         => 'Comptes',
     'admin.live'             => 'Secrets actifs',
+    'admin.endless'          => 'dont {count} sans expiration',
     'admin.finished'         => 'Secrets terminés',
     'admin.accesses'         => 'Accès journalisés',
     'admin.settings'         => 'Système et réglages',

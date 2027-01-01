@@ -35,7 +35,7 @@ $csrf = csrf_token();
 
   <dl class="figures">
     <?php foreach (['live', 'finished', 'accesses', 'accounts'] as $name): ?>
-    <div><dt><?= e(t('admin.' . $name)) ?></dt><dd><?= e((string) $overview[$name]) ?></dd></div>
+    <div><dt><?= e(t('admin.' . $name)) ?></dt><dd><?= e((string) $overview[$name]) ?></dd><?php if ($name === 'live' && $overview['endless'] > 0): ?><dd class="muted" id="endless"><?= e(t('admin.endless', ['count' => $overview['endless']])) ?></dd><?php endif; ?></div>
     <?php endforeach; ?>
   </dl>
 

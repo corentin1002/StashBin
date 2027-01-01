@@ -358,6 +358,7 @@ return [
     'admin.size'             => 'Database size',
     'admin.accounts'         => 'Accounts',
     'admin.live'             => 'Live secrets',
+    'admin.endless'          => 'of which {count} never expire',
     'admin.finished'         => 'Finished secrets',
     'admin.accesses'         => 'Logged accesses',
     'admin.settings'         => 'System and settings',

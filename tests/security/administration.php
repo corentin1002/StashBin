@@ -118,3 +118,10 @@ test('no hash, invitation or database password appears in the administration', f
     }
     delete_account($id);
 });
+
+test('the status page counts the secrets that never end', function () use ($http) {
+    $insert = db()->prepare('INSERT INTO pastes (id, payload, created, expires, delete_hash) VALUES (?, ?, ?, NULL, ?)');
+    $insert->execute(['sec-endless', '{}', time(), 'x']);
+    assert_matches('/id="endless"[^>]*>dont \d+ sans expiration/', $http->get('/admin.php')->body, 'a total, and nothing else');
+    db()->exec("DELETE FROM pastes WHERE id = 'sec-endless'");
+});

@@ -357,6 +357,7 @@ return [
     'admin.size'             => 'Größe der Datenbank',
     'admin.accounts'         => 'Konten',
     'admin.live'             => 'Aktive Geheimnisse',
+    'admin.endless'          => 'davon {count} ohne Ablauf',
     'admin.finished'         => 'Beendete Geheimnisse',
     'admin.accesses'         => 'Protokollierte Zugriffe',
     'admin.settings'         => 'System und Einstellungen',

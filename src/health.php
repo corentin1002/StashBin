@@ -175,7 +175,9 @@ function worst_level(array $checks): string
 // Totals only. The keys name their label, under "admin." in the dictionaries.
 function instance_overview(): array
 {
-    $secrets = db()->query('SELECT COUNT(*) AS total, COUNT(gone) AS finished FROM pastes')->fetch();
+    $secrets = db()->query(
+        'SELECT COUNT(*) AS total, COUNT(gone) AS finished, SUM(CASE WHEN gone IS NULL AND expires IS NULL THEN 1 ELSE 0 END) AS endless FROM pastes'
+    )->fetch();
     $size = db_driver()['size'](db());
     return [
         'php'      => PHP_VERSION,
@@ -184,6 +186,7 @@ function instance_overview(): array
         'accounts' => count_accounts(),
         'live'     => $secrets['total'] - $secrets['finished'],
         'finished' => $secrets['finished'],
+        'endless'  => (int) $secrets['endless'],
         'accesses' => (int) db()->query('SELECT COUNT(*) FROM paste_reads')->fetchColumn(),
     ];
 }

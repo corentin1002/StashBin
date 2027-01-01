@@ -26,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Files can be dropped onto the creation page. One that was used to open in its place, and the text was lost.
 - **Deleting an account says how many of its secrets can still be read**, and can destroy them with it. Nobody could delete them afterwards.
 - The page of users can be searched, and comes fifty at a time.
+- **Status** shows the room left on the disk, the time of the server, and how many secrets never expire. `php bin/user.php space` says which accounts take the most.
 - The server's log says what administrators do to accounts, which sign-ins are refused, and which addresses are turned away.
 - Signing in leads to the page that asked for it, and the sign-in page says what to do about a forgotten password.
 
