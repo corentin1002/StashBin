@@ -4,7 +4,7 @@ import { relay } from './relay.mjs';
 
 group('A secret on its way');
 
-const fetching = (req) => /api\.php\?.*v=3/.test(req.url);
+const fetching = (req) => req.url.includes('api.php?') && req.url.includes('v=3');
 
 await test('the page says how much of a large secret has arrived', async () => {
   const text = 'x'.repeat(2_000_000);
