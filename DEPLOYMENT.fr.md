@@ -31,8 +31,11 @@ apt install git sqlite3 nginx php-fpm php-cli php-sqlite3 certbot python3-certbo
 ### 2. Le code
 
 ```bash
-git clone https://github.com/corentin1002/StashBin.git /var/www/StashBin
+umask 022                                           # certains serveurs cachent les nouveaux fichiers au serveur web
+version=1.6.0                                       # la dernière : github.com/corentin1002/StashBin/releases
+git clone --branch "$version" https://github.com/corentin1002/StashBin.git /var/www/StashBin
 cd /var/www/StashBin
+git switch -c server                                # vos réglages y seront enregistrés
 chown root:www-data . && chmod 750 .
 chown www-data:www-data data && chmod 750 data
 ```
@@ -135,12 +138,14 @@ certbot --nginx -d stash.example.com
 
 Dans les deux cas, certbot obtient le certificat, ajoute la moitié HTTPS de la configuration, puis le renouvelle de lui-même.
 
-StashBin ne reçoit jamais de fichiers par la voie habituelle : les fichiers joints arrivent chiffrés, dans la requête qui crée le secret. PHP peut donc refuser tous les autres, qu'un inconnu lui ferait sinon écrire dans un dossier temporaire, à moins qu'un autre site de ce serveur n'en ait besoin. Il doit aussi accepter des requêtes aussi grandes que `max_size`, sinon c'est sa propre limite qui s'applique. Dans `php.ini` :
+StashBin ne reçoit jamais de fichiers par la voie habituelle : les fichiers joints arrivent chiffrés, dans la requête qui crée le secret. PHP peut donc refuser tous les autres, qu'un inconnu lui ferait sinon écrire dans un dossier temporaire, à moins qu'un autre site de ce serveur n'en ait besoin. Il doit aussi accepter des requêtes aussi grandes que `max_size`, sinon c'est sa propre limite qui s'applique. PHP a un dossier de réglages pour chaque façon de l'exécuter ; `8.4` est votre version, celle que donne `php -v`. Avec Apache, dans `/etc/php/8.4/apache2/conf.d/90-stashbin.ini`, avec nginx, dans `/etc/php/8.4/fpm/conf.d/90-stashbin.ini` :
 
 ```ini
 file_uploads = Off
 post_max_size = 16M
 ```
+
+Rechargez ensuite ce qui l'exécute : `systemctl reload apache2`, ou `systemctl reload php8.4-fpm`.
 
 ### 6. La purge
 
@@ -227,12 +232,16 @@ Lisez d'abord le [changelog](CHANGELOG.md) (en anglais), puis :
 cd /var/www/StashBin
 runuser -u www-data -- /usr/local/sbin/stashbin-backup    # sans « runuser » si ce n'est pas SQLite
 git rev-parse HEAD                                  # à noter : c'est le retour possible
-git fetch
-git -c user.name=server -c user.email=root@localhost merge --no-edit origin/main
+umask 022
+version=1.6.0                                       # celle dont vous avez lu les changements
+git fetch --tags
+git -c user.name=server -c user.email=root@localhost merge --no-edit "$version"
 runuser -u www-data -- php bin/user.php list        # met la base à jour si besoin
 ```
 
 Si la fusion signale un conflit dans `config.php`, le site est arrêté tant qu'il n'est pas réglé : `git merge --abort` remet aussitôt la version précédente.
+
+`config.php` peut redevenir lisible par tous : si vous l'aviez fermé, refermez-le (`chown root:www-data config.php && chmod 640 config.php`). Le troisième nombre d'une version change pour des corrections, le deuxième pour tout ce qui est nouveau ou différent : lisez alors « Changed » dans le changelog.
 
 Si PHP est réglé avec `opcache.validate_timestamps=0`, rechargez aussi Apache ou PHP-FPM. Terminez par **Administration → État**.
 

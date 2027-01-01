@@ -31,8 +31,11 @@ apt install git sqlite3 nginx php-fpm php-cli php-sqlite3 certbot python3-certbo
 ### 2. The code
 
 ```bash
-git clone https://github.com/corentin1002/StashBin.git /var/www/StashBin
+umask 022                                           # some servers hide new files from the web server
+version=1.6.0                                       # the latest: github.com/corentin1002/StashBin/releases
+git clone --branch "$version" https://github.com/corentin1002/StashBin.git /var/www/StashBin
 cd /var/www/StashBin
+git switch -c server                                # your settings are recorded there
 chown root:www-data . && chmod 750 .
 chown www-data:www-data data && chmod 750 data
 ```
@@ -135,12 +138,14 @@ certbot --nginx -d stash.example.com
 
 In both cases certbot obtains the certificate, adds the HTTPS half of the configuration and renews it from then on.
 
-StashBin never receives files the usual way: attached ones arrive encrypted, inside the request that creates the secret. PHP can therefore refuse all the others, which strangers would otherwise have it write to a temporary folder, unless another site on this server needs them. It also has to accept requests as large as `max_size`, or its own limit applies. In `php.ini`:
+StashBin never receives files the usual way: attached ones arrive encrypted, inside the request that creates the secret. PHP can therefore refuse all the others, which strangers would otherwise have it write to a temporary folder, unless another site on this server needs them. It also has to accept requests as large as `max_size`, or its own limit applies. PHP has a folder of settings for each way of running it; `8.4` is your version, as `php -v` gives it. With Apache, in `/etc/php/8.4/apache2/conf.d/90-stashbin.ini`, with nginx, in `/etc/php/8.4/fpm/conf.d/90-stashbin.ini`:
 
 ```ini
 file_uploads = Off
 post_max_size = 16M
 ```
+
+Then reload what runs it: `systemctl reload apache2`, or `systemctl reload php8.4-fpm`.
 
 ### 6. The purge
 
@@ -227,12 +232,16 @@ Read the [changelog](CHANGELOG.md) first, then:
 cd /var/www/StashBin
 runuser -u www-data -- /usr/local/sbin/stashbin-backup    # without "runuser" if it is not SQLite
 git rev-parse HEAD                                  # note it: the way back
-git fetch
-git -c user.name=server -c user.email=root@localhost merge --no-edit origin/main
+umask 022
+version=1.6.0                                       # the one you read about
+git fetch --tags
+git -c user.name=server -c user.email=root@localhost merge --no-edit "$version"
 runuser -u www-data -- php bin/user.php list        # updates the database if needed
 ```
 
 If the merge reports a conflict in `config.php`, the site is down until it is settled: `git merge --abort` puts the previous version back at once.
+
+`config.php` may come back readable by everybody: if you had closed it, close it again (`chown root:www-data config.php && chmod 640 config.php`). The third number of a version changes for corrections, the second for anything new or different: read "Changed" in the changelog before those.
 
 If PHP was set up with `opcache.validate_timestamps=0`, reload Apache or PHP-FPM as well. Finish with **Administration → Status**.
 

@@ -128,6 +128,14 @@ test('the version shown is the latest one in the changelog', function () {
     assert_eq($m[1], STASHBIN_VERSION, 'STASHBIN_VERSION in src/html.php follows each release');
 });
 
+test('the guide installs the version it describes', function () {
+    foreach (['DEPLOYMENT.md', 'DEPLOYMENT.fr.md'] as $guide) {
+        preg_match_all('/(?:^version=|--branch )(\d+\.\d+\.\d+)/m', (string) file_get_contents(ROOT . "/$guide"), $m);
+        assert_eq(3, count($m[1]), "$guide: to install, to update, and on shared hosting");
+        assert_eq([STASHBIN_VERSION], array_values(array_unique($m[1])), $guide);
+    }
+});
+
 test('the backup script of the guide refuses to back up a database that is not there', function () {
     $dir = sys_get_temp_dir() . '/stashbin-backup-' . getmypid();
     mkdir($dir);
