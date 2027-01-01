@@ -64,6 +64,9 @@ html:has(#create-form, #burn-confirm) { overscroll-behavior-y: contain; }
   border-radius: var(--radius);
 }
 
+/* While a file is held over the page. */
+.dropping { outline: 2px dashed var(--accent); outline-offset: 4px; }
+
 /* --- Forms ---------------------------------------------------------------- */
 
 label, .label { display: block; font-size: 0.9rem; font-weight: 600; }

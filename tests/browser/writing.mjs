@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import {
-  BASE, assertEq, assertTrue, chromiumTest, context, createSecret, group, login, page, readSecret, test,
+  BASE, PASS, USER, another, assertEq, assertTrue, browser, chromiumTest, context, createSecret, group, login, page, readSecret, test,
 } from './setup.mjs';
 
 group('Writing a secret');
@@ -69,9 +69,9 @@ await test('what is being sent can no longer be changed', async () => {
   assertEq('ce qui part', await p.inputValue('#secret'), 'the text stays as it was');
   go();
   await p.waitForSelector('#result:not(.hidden)');
-  assertEq('ce qui part', await readSecret(context, await p.inputValue('#share-link')), 'and that is what is read');
+  assertEq('ce qui part', await readSecret(context, await p.inputValue('#share-link'), { confirmBurn: true }), 'and that is what is read');
 
-  await p.click('#new-paste');
+  await another(p);
   await p.unroute('**/api.php');
   await p.route('**/api.php', (route) => route.fulfill({ status: 400, json: { code: 'bad_payload', error: 'non' } }));
   await p.fill('#secret', 'refusé');
@@ -85,7 +85,7 @@ await test('what is being sent can no longer be changed', async () => {
 
 await test('another secret starts from the usual choices, lifetime included', async () => {
   await createSecret(page, { text: 'pour toujours', expire: 'never', reads: 5 });
-  await page.click('#new-paste');
+  await another(page);
   const usual = await page.evaluate(() => [...document.querySelectorAll('#expire, #reads')].every((list) => list.selectedOptions[0].defaultSelected));
   assertTrue(usual, 'and not from the previous ones');
   assertTrue(await page.isHidden('#forever-warning'), 'nor with their warning');
@@ -135,4 +135,40 @@ await test('each button that copies or shows says what', async () => {
   for (const name of ['Copier Lien de partage', 'Copier Mot de passe', 'Afficher Mot de passe']) {
     assertEq(1, await page.locator('#result').getByRole('button', { name, exact: true }).count(), name);
   }
+});
+
+group('Once it is created');
+
+await test('a file dropped anywhere on the page is added, and never opened in its place', async () => {
+  const p = await context.newPage();
+  await p.goto(`${BASE}/index.php`);
+  await p.fill('#secret', 'avec une pièce');
+  const drop = (on) => p.evaluate((selector) => {
+    const data = new DataTransfer();
+    data.items.add(new File(['certificat'], 'certificat.pem', { lastModified: 1 }));
+    const send = (type) => {
+      const ev = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true });
+      document.querySelector(selector).dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+    return [send('dragover'), document.getElementById('create-form').classList.contains('dropping'), send('drop')].join();
+  }, on);
+  assertEq('true,true,true', await drop('h1'), 'taken from the browser');
+  assertEq('certificat.pem', await p.textContent('#files .file-name'), 'and added');
+  await drop('#secret');
+  assertEq(1, await p.locator('#files .file-name').count(), 'once');
+  await p.click('#submit-btn');
+  await p.waitForSelector('#result:not(.hidden)');
+  await drop('h1');
+  await another(p);
+  assertEq(0, await p.locator('#files .file-name').count(), 'nothing is added once it is sent');
+  const text = await p.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'x');
+    const ev = new DragEvent('dragover', { dataTransfer: data, bubbles: true, cancelable: true });
+    document.getElementById('secret').dispatchEvent(ev);
+    return ev.defaultPrevented;
+  });
+  assertEq(false, text, 'a text dragged about is left to the browser');
+  await p.close();
 });

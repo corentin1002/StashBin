@@ -57,6 +57,14 @@ function sync() {
   return problem;
 }
 
+function add(files) {
+  const same = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+  for (const file of files) {
+    if (!chosen.some((other) => same(file, other))) chosen.push(file);
+  }
+  changed();
+}
+
 export async function readFiles() {
   const files = [];
   for (const file of chosen) {
@@ -93,12 +101,28 @@ export function filesProblem() {
 
 fileAdd.addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', () => {
-  const same = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
-  for (const file of fileInput.files) {
-    if (!chosen.some((other) => same(file, other))) chosen.push(file);
-  }
+  add(fileInput.files);
   // Emptied so that a file taken back can be picked again.
   fileInput.value = '';
-  changed();
+});
+
+// Dropped anywhere on the page: left to itself, the browser would open the file in
+// its place, and lose what was typed.
+const form = document.getElementById('create-form');
+const taking = (ev) => ev.dataTransfer?.types.includes('Files');
+window.addEventListener('dragover', (ev) => {
+  if (!taking(ev)) return;
+  ev.preventDefault();
+  form.classList.add('dropping');
+});
+window.addEventListener('dragleave', (ev) => {
+  if (ev.relatedTarget === null) form.classList.remove('dropping');
+});
+window.addEventListener('drop', (ev) => {
+  if (!taking(ev)) return;
+  ev.preventDefault();
+  form.classList.remove('dropping');
+  // Not while it is being sent, nor once it is.
+  if (!form.inert && !form.classList.contains('hidden')) add(ev.dataTransfer.files);
 });
 sync();
