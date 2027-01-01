@@ -4,3 +4,6 @@ data/*.sqlite-*
 # Per-machine Claude Code settings (locally granted permissions).
 # .claude/settings.json, by contrast, is meant to be shared if it ever exists.
 .claude/settings.local.json
+
+# Left by running the tests of clients/stash.py.
+__pycache__/
