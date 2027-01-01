@@ -97,6 +97,7 @@ certbot --apache -d stash.example.com
 ```nginx
 server {
     listen 80;
+    listen [::]:80;
     server_name stash.example.com;
     root /var/www/StashBin/public;
     index index.php;
