@@ -4,19 +4,39 @@ declare(strict_types=1);
 
 // The sign-in form trims what is typed, so a name with a space around it could
 // never be entered again: callers trim first. HTTP Basic ends the name at the
-// first colon, so one with a colon in it could never use the API.
+// first colon, so one with a colon in it could never use the API. What cannot be
+// seen, or passes for an ordinary space, could not be typed either, and would make
+// two names look the same.
 function valid_username(string $name): bool
 {
     return $name !== '' && $name === trim($name) && strlen($name) <= 190
-        && preg_match('/^[^[:cntrl:]:]+$/Du', $name) === 1;
+        && preg_match('/^(?: |[^\p{C}\p{Z}:])+$/Du', $name) === 1;
 }
 
-// Creates an account and returns its identifier, or null when the name is taken.
+// The name as the account has it, for one typed with other capitals: nobody
+// remembers which they chose. Null when none has it, or when two do and neither is
+// written like this.
+function known_username(string $typed): ?string
+{
+    if (str_contains($typed, "\0") || !preg_match('//u', $typed)) {
+        return null;
+    }
+    $stmt = db()->prepare('SELECT username FROM users WHERE LOWER(username) = ? OR username = ?');
+    $stmt->execute([strtolower($typed), $typed]);
+    $names = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    return in_array($typed, $names, true) ? $typed : (count($names) === 1 ? $names[0] : null);
+}
+
+// Creates an account and returns its identifier, or null when the name is taken,
+// capitals aside.
 // An empty hash opens nothing: the account waits for its invitation.
 //
 // The very first account is an administrator, or nobody would ever be one.
 function create_account(string $username, string $passHash = '', bool $admin = false): ?int
 {
+    if (known_username($username) !== null) {
+        return null;
+    }
     $first = count_accounts() === 0;
     try {
         db()->prepare('INSERT INTO users (username, pass_hash, created, is_admin) VALUES (?, ?, ?, ?)')
@@ -32,8 +52,8 @@ function create_account(string $username, string $passHash = '', bool $admin = f
     return (int) db()->lastInsertId();
 }
 
-// Removes an account. The links it handed out keep working, but what only its
-// inventory could show goes with it: finished entries, and who read the rest.
+// Removes an account. What only its inventory could show goes with it: finished
+// entries, and who read the rest. The links it handed out keep working.
 function delete_account(int $id): void
 {
     atomically(static function () use ($id): void {
@@ -189,6 +209,6 @@ function list_accounts(): array
     }, db()->query(
         "SELECT id, username, created, is_admin, disabled, source, last_login, invite_expires,
                 CASE WHEN pass_hash = '' THEN 1 ELSE 0 END AS pending
-           FROM users ORDER BY username"
+           FROM users ORDER BY LOWER(username), username"
     )->fetchAll());
 }

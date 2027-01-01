@@ -73,13 +73,13 @@ if (!auth_enabled() && in_array($command, ['add', 'passwd', 'del', 'promote', 'd
 switch ($command) {
     case 'add':
         if (!valid_username($username)) {
-            fwrite(STDERR, "This name is empty, too long, or contains control characters or a colon.\n");
+            fwrite(STDERR, "This name is empty, too long, or contains a colon, or characters that cannot be seen.\n");
             exit(1);
         }
         $password = prompt_password("Password for \"$username\"");
         $id = create_account($username, password_hash($password, PASSWORD_DEFAULT));
         if ($id === null) {
-            fwrite(STDERR, "User \"$username\" already exists.\n");
+            fwrite(STDERR, 'User "' . (known_username($username) ?? $username) . "\" already exists.\n");
             exit(1);
         }
         echo "User \"$username\" created.\n";

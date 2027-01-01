@@ -135,7 +135,7 @@ $here = base_url();
     <h2><?= e(t('users.add_heading')) ?></h2>
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <label><?= e(t('login.username')) ?>
-      <input type="text" name="username" required maxlength="190" autocomplete="off">
+      <input type="text" name="username" required maxlength="190" autocomplete="off" autocapitalize="none" spellcheck="false">
     </label>
     <label class="checkbox">
       <input type="checkbox" name="admin" value="1">

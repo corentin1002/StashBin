@@ -226,6 +226,24 @@ test('without a sender configured, the link is there to copy and no email is off
     delete_account((int) $find('adm-byhand')['id']);
 });
 
+test('two names cannot look the same, and either way of writing one signs in', function () use ($base, $http) {
+    $id = create_account('Adm-Case', password_hash('a long password', PASSWORD_DEFAULT));
+    $c = new Http($base);
+    assert_eq(302, $c->attemptLogin('adm-CASE', 'a long password')->status, 'whatever the capitals');
+    assert_contains('<span>Adm-Case</span>', $c->get('/index.php')->body, 'the same account');
+    $http->submit('/invitations.php', ['action' => 'create', 'username' => 'adm-case']);
+    assert_contains('déjà pris', $http->get('/invitations.php')->body, 'taken');
+    foreach (["adm\u{200B}x", "adm\u{A0}x", "adm\u{202E}x", "adm\tx"] as $odd) {
+        $http->submit('/invitations.php', ['action' => 'create', 'username' => $odd]);
+        assert_contains('invisibles', $http->get('/invitations.php')->body, json_encode($odd));
+    }
+    // Two accounts from before this rule: each is reached as it is written.
+    db()->prepare('INSERT INTO users (username, pass_hash, created) VALUES (?, ?, ?)')->execute(['adm-case', 'x', time()]);
+    assert_eq(['Adm-Case', 'adm-case', null], [known_username('Adm-Case'), known_username('adm-case'), known_username('ADM-CASE')], 'never one for the other');
+    delete_account($id);
+    delete_account((int) db()->query("SELECT id FROM users WHERE username = 'adm-case'")->fetchColumn());
+});
+
 test('each action does what its button says', function () use ($http, $find) {
     $id = create_account('adm-target', 'x');
     foreach ([['promote', 'is_admin', 1], ['demote', 'is_admin', 0], ['disable', 'disabled', 1], ['enable', 'disabled', 0]]
