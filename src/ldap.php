@@ -190,7 +190,9 @@ function ldap_reader(array $settings): LDAP\Connection
 
 // Whether this password opens this entry. An empty one is refused before being
 // sent: many servers answer it with a success that means "you are nobody".
-function ldap_password_opens(array $settings, string $dn, string $password): bool
+//
+// $why is the rule that kept a right password from being enough, when the directory says.
+function ldap_password_opens(array $settings, string $dn, string $password, ?string &$why = null): bool
 {
     if ($password === '' || str_contains($password, "\0")) {
         return false;
@@ -202,6 +204,15 @@ function ldap_password_opens(array $settings, string $dn, string $password): boo
     // 49 is a wrong password, and all the rest a rule of the directory about
     // this account: 53 is what OpenLDAP says of one that is locked.
     if (in_array(ldap_errno($ldap), [49, 53, 50, 19, 48, 32, 34], true)) {
+        ldap_get_option($ldap, LDAP_OPT_DIAGNOSTIC_MESSAGE, $detail);
+        $why = match (preg_match('/\bdata (\w+)/', (string) $detail, $m) === 1 ? $m[1] : '') {
+            '532' => 'their password has expired',
+            '773' => 'they have to change their password first',
+            '533' => 'their account is disabled there',
+            '701' => 'their account has expired there',
+            '775' => 'their account is locked there',
+            default => null,
+        };
         return false;
     }
     ldap_fail($ldap, 'the directory did not check the password');

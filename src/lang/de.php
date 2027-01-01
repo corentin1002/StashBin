@@ -456,6 +456,7 @@ return [
     'login.expired'         => 'Sitzung abgelaufen, bitte erneut versuchen.',
     'login.no_cookie'       => 'Ihr Browser hat das Cookie dieser Seite nicht zurückgeschickt. Erlauben Sie Cookies für diese Website und versuchen Sie es erneut.',
     'login.bad_credentials' => 'Benutzername oder Passwort falsch.',
+    'login.bad_credentials_company' => 'Falls dieses Passwort Ihren Computer öffnet, muss es vielleicht erneuert werden, oder StashBin ist für Sie nicht freigegeben: Fragen Sie Ihren Administrator.',
     'login.directory_down' => 'Das Firmenverzeichnis antwortet nicht. Versuchen Sie es in einigen Minuten erneut.',
     'sso.button' => 'Mit {label} anmelden',
     'sso.or' => 'Oder mit einem hier erstellten Konto:',

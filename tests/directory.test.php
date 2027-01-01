@@ -82,6 +82,31 @@ test('somebody outside the group is refused, right password or not', function ()
     assert_eq([false, false], [$is_in($carol), $row('carol')], 'and no account is opened');
 });
 
+test('a refusal is explained to the administrator, in the log, and to nobody else', function () use ($sign_in, $pass, $user, $ad, $boss, $dn, $settings) {
+    if ($ad) {
+        assert_true(ldap_mod_replace($boss, $dn('bob'), ['pwdLastSet' => '0']), ldap_error($boss));
+    }
+    $log = (string) tempnam(sys_get_temp_dir(), 'log');
+    $pages = [];
+    with_instance([], static function (string $base) use ($sign_in, $user, $ad, &$pages): void {
+        foreach ([['carol', 'Carol-pass-1'], ['carol', 'wrong'], ['ghost', 'x'], [$user, 'wrong'], ...($ad ? [['bob', 'Bob-pass-1']] : [])] as [$name, $password]) {
+            preg_match('/<p class="error"[^>]*>(.*?)<\/p>/s', $sign_in($name, $password, at: $base)[0]->body, $m);
+            $pages[] = $m[1];
+        }
+    }, $log);
+    assert_eq(1, count(array_unique($pages)), 'the same words for all: ' . implode(' | ', array_unique($pages)));
+    assert_contains('peut-être à renouveler', html_entity_decode($pages[0]), 'which say where to look');
+    $said = (string) file_get_contents($log);
+    assert_contains('"carol" gave the right password, but is not in the group', $said, 'outside the group');
+    assert_eq(1, substr_count($said, '"carol" gave'), 'only for the right password');
+    assert_contains("sign-in refused for \"$user\" from 127.0.0.1, with an account created here", $said, 'a namesake');
+    assert_not_contains('ghost', $said, 'not a name that is nobody\'s');
+    if ($ad) {
+        assert_contains('turns "bob" away: they have to change their password first', $said, 'a password to change');
+        ldap_mod_replace($boss, $dn('bob'), ['pwdLastSet' => '-1']);
+    }
+});
+
 test('the group of administrators makes one', function () use ($sign_in, $row) {
     [, $bob] = $sign_in('bob', 'Bob-pass-1');
     assert_eq(200, $bob->get('/admin.php')->status, 'the administration opens');
@@ -101,7 +126,7 @@ test('the first person of the directory to arrive does not become administrator'
 
 test('one person has one account, however the name is typed', function () use ($sign_in, $is_in, $ad) {
     $count = count_accounts();
-    foreach (['ALICE', 'Alice', ...($ad ? ['alice@example.org'] : [])] as $name) {
+    foreach (['ALICE', 'Alice', ...($ad ? ['alice@example.org', 'EXAMPLE\\alice'] : [])] as $name) {
         assert_true($is_in($sign_in($name, 'Alice-pass-1')[1]), $name);
     }
     assert_eq($count, count_accounts(), 'no other account');
@@ -206,6 +231,7 @@ test('an account created here is never taken over by its namesake', function () 
     $group('join', 'carol');
     assert_eq(false, $is_in($sign_in('carol', 'Carol-pass-1')[1]), 'the password of the directory does not open it');
     assert_eq(false, $is_in($sign_in('CAROL', 'Carol-pass-1')[1]), 'nor another spelling');
+    assert_eq(false, $is_in($sign_in('EXAMPLE\\carol', 'Carol-pass-1')[1]), 'nor the one of Windows');
     assert_true($is_in($sign_in('carol', 'her own password')[1]), 'its own still does');
     assert_eq('local', $row('carol')['source'], 'and it stays ours');
 });

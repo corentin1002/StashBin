@@ -25,6 +25,11 @@ function directory_sign_in(string $typed, string $password, bool $local): array|
     if (strlen($password) > LONGEST_PASSWORD) {
         $password = random_token(16);
     }
+    // "EXAMPLE\alice" is how Windows has people write it.
+    if (in_array('sAMAccountName', $settings['login'], true) && preg_match('/^[^\\\\]+\\\\(.+)$/Ds', $typed, $m) === 1) {
+        $typed = $m[1];
+        $local = $local || local_hash($typed) !== null;
+    }
     $ldap = reach('ldap', static fn () => ldap_reader($settings));
     // Nobody has a name that could not be an account's. Active Directory would
     // stop reading one at a null byte, and find somebody else.
@@ -53,18 +58,27 @@ function directory_sign_in(string $typed, string $password, bool $local): array|
         return ldap_failure_window($settings);
     }
     try {
-        $opens = ldap_password_opens($settings, $person['dn'] ?? $nobody, $password);
+        $opens = ldap_password_opens($settings, $person['dn'] ?? $nobody, $password, $why);
     } catch (DirectoryUnavailable $e) {
         release_login_attempt($attempt);
         throw $e;
     }
     if (!$opens || $person === null) {
+        // For the log alone: on the page, it would tell who exists, or that a stolen
+        // password is right.
+        if ($why !== null && $person !== null) {
+            log_event("the directory turns \"{$person['name']}\" away: $why");
+        }
         return null;
     }
     // All of them, unlike those of an address: the right password has just set the
     // directory's own count back to zero, and only its owner has it.
     db()->prepare('DELETE FROM login_attempts WHERE bucket IN (?, ?)')->execute($buckets);
-    return $person['member'] ? directory_account($person) : null;
+    if (!$person['member']) {
+        log_event("\"{$person['name']}\" gave the right password, but is not in the group, or has expired");
+        return null;
+    }
+    return directory_account($person);
 }
 
 // What failures on a name count against. Active Directory knows people under two

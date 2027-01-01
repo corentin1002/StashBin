@@ -142,7 +142,8 @@ function sign_in(string $username, string $password): array|int|null
     } elseif ($user !== null) {
         note_login((int) $user['id']);
     } else {
-        log_event('sign-in refused for ' . loggable_name($username) . ' from ' . (client_ip() ?? 'an unknown address'));
+        log_event('sign-in refused for ' . loggable_name($username) . ' from ' . (client_ip() ?? 'an unknown address')
+            . (directory_enabled() && local_hash($username) !== null ? ', with an account created here: the directory is not asked about it' : ''));
     }
     return $user;
 }

@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             http_response_code(429);
             $error = t('login.throttled', ['minutes' => (int) ceil($user / 60)]);
         } elseif ($error === null) {
-            $error = t('login.bad_credentials');
+            $error = t('login.bad_credentials') . (directory_enabled() ? ' ' . t('login.bad_credentials_company') : '');
         }
     }
 }

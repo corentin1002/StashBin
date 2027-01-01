@@ -464,6 +464,7 @@ return [
     'login.expired'         => 'Session expirée, réessayez.',
     'login.no_cookie'       => 'Votre navigateur n’a pas renvoyé le cookie de cette page. Autorisez les cookies pour ce site, puis réessayez.',
     'login.bad_credentials' => 'Identifiants incorrects.',
+    'login.bad_credentials_company' => 'Si ce mot de passe ouvre bien votre ordinateur, il est peut-être à renouveler, ou StashBin ne vous est pas ouvert : demandez à votre administrateur.',
     'login.directory_down' => 'L’annuaire de l’entreprise ne répond pas. Réessayez dans quelques minutes.',
     'sso.button' => 'Se connecter avec {label}',
     'sso.or' => 'Ou avec un compte créé ici :',

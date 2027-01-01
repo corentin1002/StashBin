@@ -457,6 +457,7 @@ return [
     'login.expired'         => 'Session expired, try again.',
     'login.no_cookie'       => 'Your browser did not send back the cookie of this page. Allow cookies for this site, then try again.',
     'login.bad_credentials' => 'Incorrect credentials.',
+    'login.bad_credentials_company' => 'If this password does open your computer, it may be due for a change, or StashBin may not be open to you: ask your administrator.',
     'login.directory_down' => 'The company directory is not answering. Try again in a few minutes.',
     'sso.button' => 'Sign in with {label}',
     'sso.or' => 'Or with an account created here:',

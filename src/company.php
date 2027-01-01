@@ -93,7 +93,7 @@ function record_person(array $person): ?array
             $name = name_set_aside($name, substr($person['id'], 0, 6));
         } elseif ($other['source'] === 'local') {
             if ($known === null) {
-                error_log('StashBin: a local account already has the name of somebody in the directory; they cannot sign in.');
+                log_event("\"$name\" of the directory cannot sign in: an account created here has this name. See \"link\" in bin/user.php");
                 return null;
             }
             $name = $known['username'];
