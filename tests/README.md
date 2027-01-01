@@ -13,7 +13,7 @@ The runner builds the image, starts a fresh instance, creates a test account, pl
 | Option | Effect |
 |---|---|
 | *(none)* | Everything, on PHP 8.4 + Apache |
-| `--version 8.6` | On another PHP version (8.1 to 8.6) |
+| `--version 8.6` | On another PHP version (8.3 to 8.6) |
 | `--server nginx` | Behind nginx + PHP-FPM rather than Apache |
 | `--db mariadb` | Against a MariaDB server (or `mysql`, `postgresql`) started beside the instance, rather than SQLite |
 | `--only api` | One suite: `unit`, `api`, `security`, `noauth`, `directory`, `sso` or `browser`. `--only api/reading` plays one of its files, which may count on what the files before it left behind. `--only directory/ad` plays one of the two directories. Repeat the option for several; with `--browser firefox`, for the parts of `browser` |
@@ -62,7 +62,7 @@ To test the fallback itself, build a silent client: `new Http($base, language: n
 
 ## On GitHub
 
-`.github/workflows/tests.yml` plays these suites on every pull request — SQLite, MariaDB, MySQL, PostgreSQL, nginx, and PHP 8.1, 8.3 and 8.6 — along with the test bench's own journey (`containers/stashbin.sh test`) on SQLite, MariaDB and PostgreSQL, which the runner does not cover.
+`.github/workflows/tests.yml` plays these suites on every pull request — SQLite, MariaDB, MySQL, PostgreSQL, nginx, and PHP 8.3, 8.5 and 8.6, the others being on 8.4 — along with the test bench's own journey (`containers/stashbin.sh test`) on SQLite, MariaDB and PostgreSQL, which the runner does not cover.
 
 A job on Windows plays `tests/clients/session.ps1` under Windows PowerShell 5.1 and PowerShell 7: the first encrypts through Windows itself, which nothing on Linux can show. It once could not even read the script, which PowerShell 7 accepted.
 

@@ -30,7 +30,7 @@ Ce sont les promesses du produit. Une modification qui en casse une est un bug, 
 ./tests/run.sh --only api/reading  # une suite, ou un de ses fichiers (à répéter pour plusieurs)
 ./tests/run.sh --no-browser       # sans Chromium, plus rapide pendant l'itération
 ./tests/run.sh --browser firefox  # les tests navigateur seuls, sur Firefox (ou webkit, le moteur de Safari)
-./tests/run.sh --version 8.1       # la plus ancienne version prise en charge
+./tests/run.sh --version 8.3       # la plus ancienne version prise en charge
 ./tests/run.sh --db mariadb       # les mêmes suites contre MariaDB (ou mysql, postgresql)
 ./tests/run.sh --matrix           # suites PHP sur les huit combinaisons version × serveur
 

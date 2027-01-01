@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - On MariaDB and MySQL, creating a secret and opening one's list no longer read whole tables.
 - The sign-in page says which password to type when there is a company directory.
 - The README says what StashBin does not protect from: whoever takes control of the server can read everything created or opened from then on.
+- **PHP 8.3 is now the oldest version supported**, instead of 8.1. PHP no longer fixes security flaws in 8.1 and 8.2. Debian 12 and Ubuntu 22.04 come with those: update the system, or PHP, before StashBin.
 
 ### Added
 
@@ -95,7 +96,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An invisible character that Windows puts before a text no longer ends up in a secret created by a script, and the one it puts at the end of a line no longer ends up in a password given to `bin/user.php`, which asks for it twice when it is typed.
 - On a phone, the chosen date comes right after the list it belongs to, the button that copies a long text stays within reach, and the menus no longer cut each other. Printed, a secret is dark on white even for somebody in dark mode.
 - The API reference lists every error code, and says that reading through the API uses up a read.
-- With PHP 8.1 and a large `max_size`, a secret of any size could fail for want of memory.
 
 ### Security
 

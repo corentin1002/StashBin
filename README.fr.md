@@ -79,7 +79,7 @@ DB=mariadb ./containers/stashbin.sh up # sur un serveur MariaDB, démarré à c�
 
 ### Avec PHP seul
 
-Prérequis : PHP ≥ 8.1 avec `pdo_sqlite` (`php-cli` + `php-pdo` sur Fedora, `php-cli` + `php-sqlite3` sur Debian/Ubuntu), ou `pdo_mysql` pour MariaDB et MySQL, ou `pdo_pgsql` pour PostgreSQL. La base doit être SQLite ≥ 3.25, MariaDB ≥ 10.2, MySQL ≥ 8.0 ou PostgreSQL ≥ 10 ; les tests tournent sur MariaDB 11, MySQL 8.4 et PostgreSQL 18. Aucune dépendance Composer.
+Prérequis : PHP ≥ 8.3 avec `pdo_sqlite` (`php-cli` + `php-pdo` sur Fedora, `php-cli` + `php-sqlite3` sur Debian/Ubuntu), ou `pdo_mysql` pour MariaDB et MySQL, ou `pdo_pgsql` pour PostgreSQL. La base doit être SQLite ≥ 3.25, MariaDB ≥ 10.2, MySQL ≥ 8.0 ou PostgreSQL ≥ 10 ; les tests tournent sur MariaDB 11, MySQL 8.4 et PostgreSQL 18. Aucune dépendance Composer.
 
 ```bash
 php bin/user.php add alice          # créer un compte autorisé
@@ -118,7 +118,7 @@ Vérifiée par exécution du parcours applicatif complet, sans aucune déprécia
 |---|:-:|:-:|:-:|:-:|
 | Compatible | ✅ | ✅ | ✅ | ✅ |
 
-Sous **Apache + mod_php** comme sous **nginx + PHP-FPM** (testé de 8.3 à 8.6 pour les deux serveurs). Les tests tournent aussi sur 8.1 ; 8.2 devrait fonctionner.
+Sous **Apache + mod_php** comme sous **nginx + PHP-FPM** (testé de 8.3 à 8.6 pour les deux serveurs).
 
 **8.5 et 8.6 sont les choix recommandés** : 8.3 ne reçoit plus que des correctifs de sécurité (jusqu'au 31 décembre 2027), et 8.4 de même à partir de 2027 (jusqu'au 31 décembre 2028).
 

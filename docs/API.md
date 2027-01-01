@@ -44,7 +44,7 @@ $env:STASHBIN_TOKEN = (New-Object PSCredential 'x', $token).GetNetworkCredential
 $password | .\stash.ps1 -Expire 1d -Burn
 ```
 
-**PHP** ≥ 8.1 with `openssl`: `php stash.php`, with the same options as `stash.py`. Without a pipe it asks for the secret too, but what you type shows.
+**PHP** ≥ 8.3 with `openssl`: `php stash.php`, with the same options as `stash.py`. Without a pipe it asks for the secret too, but what you type shows.
 
 | `stash.py`, `stash.php` | `stash.ps1` | |
 |---|---|---|

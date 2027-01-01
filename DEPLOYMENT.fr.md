@@ -10,7 +10,7 @@ Ce que fait chaque réglage est dans [docs/ADMINISTRATION.fr.md](docs/ADMINISTRA
 
 - Un nom de domaine qui pointe déjà vers le serveur.
 - Les ports 80 et 443 ouverts. HTTPS n'est pas facultatif : sans lui, les navigateurs refusent de chiffrer et StashBin ne fait rien du tout.
-- PHP 8.3 ou plus récent (Debian 13, Ubuntu 24.04). 8.1 est testé aussi, et 8.2 devrait fonctionner.
+- PHP 8.3 ou plus récent (Debian 13, Ubuntu 24.04).
 
 ## Installer
 
