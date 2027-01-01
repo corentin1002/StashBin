@@ -131,6 +131,9 @@ function sign_in(string $username, string $password): array|int|null
     if ($user !== null) {
         release_login_attempt($attempt);
     }
+    if (is_array($user) && directory_enabled()) {
+        forget_directory_failures($username);
+    }
     if (is_int($user)) {
         header("Retry-After: $user");
     } elseif ($user !== null) {

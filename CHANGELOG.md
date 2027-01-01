@@ -76,6 +76,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Over HTTPS, a site on a neighbouring name can no longer plant a session of its own in a visitor's browser, and so receive the secrets they create.
 - A form on another site could replace the session of a visitor with an empty one, and sign them out.
 - The SQLite database is created closed to the other accounts of the machine, and what is erased from it is always overwritten. On shared hosting, **close your folder** as the [deployment guide](DEPLOYMENT.md#shared-hosting) now says.
+- **The sign-in page no longer tells which names exist in the company directory.** The fifth wrong password was answered differently for somebody who exists, and so was an enormous one.
 
 ## [1.5.0] - 2027-01-01
 

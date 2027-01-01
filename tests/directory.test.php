@@ -119,6 +119,57 @@ test('failures count against the person, however the name is typed', function ()
     db()->exec('DELETE FROM login_attempts');
 });
 
+test('the limit does not tell who exists, nor does the time taken', function () use ($base, $user, $ad) {
+    $names = ['alice', 'ghost', $user, ...($ad ? ['ghost2@example.org'] : [])];
+    foreach ($names as $name) {
+        db()->exec('DELETE FROM login_attempts');
+        $codes = [];
+        foreach (range(1, 6) as $try) {
+            $typed = $try % 2 === 0 ? $name : strtoupper($name);
+            $codes[] = (new Http($base))->attemptLogin($try === 6 ? explode('@', $typed)[0] : $typed, 'no')->status;
+        }
+        assert_eq([200, 200, 200, 200, 429, 429], $codes, $name);
+    }
+    // Through no page, which takes longer than what is measured.
+    $took = static function (string $name, string $password): float {
+        $all = [];
+        foreach (range(1, 9) as $i) {
+            db()->exec('DELETE FROM login_attempts');
+            $started = hrtime(true);
+            directory_sign_in($name, $password, false);
+            $all[] = (hrtime(true) - $started) / 1e6;
+        }
+        sort($all);
+        return $all[4];
+    };
+    // Samba takes longer itself over somebody, whose failure it writes down.
+    foreach ($ad ? [] : ['wrong', ''] as $password) {
+        // A machine that is busy with something else gets three chances.
+        for ($i = 0; $i < 3 && ($i === 0 || min($times) < 0.75 * max($times)); $i++) {
+            $times = [$took('alice', $password), $took('ghost', $password)];
+        }
+        assert_true(min($times) >= 0.75 * max($times), sprintf('"%s": %.1f ms for somebody, %.1f for nobody', $password, ...$times));
+    }
+    db()->exec('DELETE FROM login_attempts');
+});
+
+test('an enormous password is a wrong one, for anybody', function () use ($base) {
+    // Servers hang up on it, which used to pass for a breakdown: only for those who exist.
+    foreach (['alice', 'ghost'] as $name) {
+        db()->exec('DELETE FROM login_attempts');
+        $codes = array_map(static fn (): int => (new Http($base))->attemptLogin($name, str_repeat('x', 300_000))->status, range(1, 5));
+        assert_eq([200, 200, 200, 200, 429], $codes, "$name: refused, and counted");
+    }
+    db()->exec('DELETE FROM login_attempts');
+});
+
+test('somebody with an account here gets in with the right password, whatever was guessed at their name', function () use ($base, $user, $pass) {
+    db()->exec('DELETE FROM login_attempts');
+    $try = static fn (string $password): int => (new Http($base))->attemptLogin($user, $password)->status;
+    assert_eq([200, 200, 200, 200, 429, 302, 200], array_map($try, ['a', 'b', 'c', 'd', 'e', $pass, 'f']), 'and starts again from zero');
+    db()->exec('DELETE FROM login_attempts');
+});
+
 test('guesses spread over hours do not lock anybody out of their computer', function () use ($base, $ad, $boss, $dn, $settings) {
     // The directory forgets after a pause without a failure, not after a while.
     $try = static fn (string $password): Response => (new Http($base))->attemptLogin('alice', $password);

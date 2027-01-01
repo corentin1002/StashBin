@@ -3,6 +3,9 @@
 // to it. What those accounts are, whoever vouches for them, is in src/company.php.
 declare(strict_types=1);
 
+// In bytes. Nobody has one this long, and it is far under what servers accept.
+const LONGEST_PASSWORD = 1024;
+
 function directory_enabled(): bool
 {
     return auth_enabled() && ldap_settings(config()) !== null;
@@ -17,43 +20,61 @@ function directory_enabled(): bool
 function directory_sign_in(string $typed, string $password, bool $local): array|int|null
 {
     $settings = ldap_settings(config());
+    // Servers hang up on an enormous one, which would pass for a breakdown: it goes the
+    // way of a wrong one.
+    if (strlen($password) > LONGEST_PASSWORD) {
+        $password = random_token(16);
+    }
     $ldap = ldap_reader($settings);
     // Nobody has a name that could not be an account's. Active Directory would
     // stop reading one at a null byte, and find somebody else.
     $asked = $local || !valid_username($typed) ? random_token(16) : $typed;
     $person = ldap_person($ldap, $settings, ldap_by_login($settings, $asked));
+    // Counted under the name typed, whether or not it is anybody's: being turned away
+    // must not tell either. And against the person, who can be named in several ways.
+    // Fewer than the directory itself allows: past its own limit it locks the account,
+    // and a stranger could close everybody's.
+    $buckets = [directory_name_bucket($settings, $typed), hash('sha256', 'directory:' . ($person['id'] ?? random_token(16)))];
+    $attempt = claim_attempts(array_fill_keys($buckets, (int) $settings['max_failures']), ldap_failure_window($settings));
     if ($person === null) {
-        // Nobody, taken through all that follows for somebody: the groups, the
-        // count and the password. Skipping any of it shows, to the millisecond.
+        // Nobody, taken through all that somebody is: the groups, the count and
+        // the password. Skipping any of it shows, to the millisecond.
         $nobody = 'cn=' . random_token(16) . ',' . $settings['base'];
         foreach (array_filter([$settings['group'], $settings['admin_group']]) as $group) {
             ldap_in_group($ldap, $settings, $group, $nobody, 'nobody');
         }
-        claim_attempts([hash('sha256', $nobody) => (int) $settings['max_failures']], ldap_failure_window($settings));
-        ldap_password_opens($settings, $nobody, random_token(16));
-        return null;
     }
-    // Counted against the person rather than the name typed, which can be spelled
-    // in many ways. Fewer than the directory itself allows: past its own limit
-    // it locks the account, and a stranger could close everybody's.
-    $bucket = hash('sha256', 'directory:' . $person['id']);
-    $attempt = claim_attempts([$bucket => (int) $settings['max_failures']], ldap_failure_window($settings));
     if ($attempt === null) {
         return ldap_failure_window($settings);
     }
     try {
-        $opens = ldap_password_opens($settings, $person['dn'], $password);
+        $opens = ldap_password_opens($settings, $person['dn'] ?? $nobody, $password);
     } catch (DirectoryUnavailable $e) {
         release_login_attempt($attempt);
         throw $e;
     }
-    if (!$opens) {
+    if (!$opens || $person === null) {
         return null;
     }
     // All of them, unlike those of an address: the right password has just set the
     // directory's own count back to zero, and only its owner has it.
-    db()->prepare('DELETE FROM login_attempts WHERE bucket = ?')->execute([$bucket]);
+    db()->prepare('DELETE FROM login_attempts WHERE bucket IN (?, ?)')->execute($buckets);
     return $person['member'] ? directory_account($person) : null;
+}
+
+// What failures on a name count against. Active Directory knows people under two
+// names, "alice" and "alice@example.org", which are one person: so are those of nobody.
+function directory_name_bucket(array $settings, string $typed): string
+{
+    $name = in_array('userPrincipalName', $settings['login'] ?? [], true) ? explode('@', $typed)[0] : $typed;
+    return hash('sha256', 'directory name:' . strtolower($name));
+}
+
+// For our own accounts, whose names are counted there like any other.
+function forget_directory_failures(string $username): void
+{
+    db()->prepare('DELETE FROM login_attempts WHERE bucket = ?')
+        ->execute([directory_name_bucket(ldap_settings(config()), $username)]);
 }
 
 // Hands one of our own accounts, with its secrets, over to somebody in the
