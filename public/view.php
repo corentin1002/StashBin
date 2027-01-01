@@ -29,9 +29,13 @@ theme_headers();
   <section id="password-prompt" class="card hidden">
     <form id="password-form" class="stack">
       <p><?= e(t('view.password_required')) ?></p>
-      <label><?= e(t('view.password_label')) ?>
-        <input type="password" id="paste-password" required autocomplete="off">
-      </label>
+      <div>
+        <label for="paste-password"><?= e(t('view.password_label')) ?></label>
+        <div class="field-row">
+          <input type="password" id="paste-password" required autocomplete="off" autocapitalize="off" spellcheck="false">
+          <?= reveal_button('paste-password') ?>
+        </div>
+      </div>
       <p class="error hidden" id="decrypt-error" role="alert"></p>
       <div class="actions">
         <button type="submit" class="wide"><?= e(t('view.reveal')) ?></button>

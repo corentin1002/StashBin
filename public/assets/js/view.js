@@ -76,6 +76,31 @@ async function reveal(password) {
   document.getElementById('content').focus();
 }
 
+// A password loses nothing by being tried again without the space picked up when it
+// was copied, and with its accents composed the other way, as some systems type them.
+function* spellings(typed) {
+  const tried = new Set();
+  for (const text of [typed, typed.trim()]) {
+    for (const one of [text, text.normalize('NFC'), text.normalize('NFD')]) {
+      if (!tried.has(one)) yield one;
+      tried.add(one);
+    }
+  }
+}
+
+async function revealWith(typed) {
+  let failure;
+  for (const password of spellings(typed)) {
+    try {
+      return await reveal(password);
+    } catch (err) {
+      if (err.code === 'damaged') throw err;
+      failure ??= err;
+    }
+  }
+  throw failure;
+}
+
 // The password comes first: asking for the secret is what destroys it, and
 // whoever does not have the password at hand must not lose it.
 function askPassword(burns) {
@@ -88,7 +113,7 @@ function askPassword(burns) {
     btn.disabled = true;
     try {
       if (data === null) await fetchSecret(burns);
-      await reveal(field.value);
+      await revealWith(field.value);
     } catch (err) {
       // Nothing has come: the form stays, and sends again.
       if (err.code === 'network') fail(said(err));

@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **The password of a secret is asked for before it is fetched**, and no longer after: whoever did not have it at hand lost a single-use secret by pressing the button. The browser also asks before leaving as soon as the secret is on its way.
+- The reader can show the password they type, and a space picked up when copying it no longer makes it incorrect, nor do accents typed on another system.
 - "How to use one", on the tokens page, leads to the API documentation again.
 - **Status says what the proxy is missing**, with the line to add, instead of advising to turn `trust_proxy` on and off at once. It notices two proxies in a row, which make all visitors share one address, and shows yours as StashBin sees it. The deployment guide now shows how to set the proxy.
 - Behind a proxy that does not say that visitors are on HTTPS, pages no longer redirect to themselves for ever.

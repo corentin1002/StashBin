@@ -428,7 +428,7 @@ return [
     'js.show_password'        => 'Anzeigen',
     'js.hide_password'        => 'Verbergen',
     'js.create_failed'        => 'Erstellen fehlgeschlagen: {error}',
-    'js.bad_password'         => 'Falsches Passwort.',
+    'js.bad_password'         => 'Falsches Passwort. Prüfen Sie die Groß- und Kleinschreibung, oder fragen Sie den Absender noch einmal danach.',
     'js.bad_expiry'           => 'Wählen Sie ein Datum und eine Uhrzeit in der Zukunft.',
     'js.late_expiry'          => 'So lange wird ein Geheimnis hier nicht aufbewahrt. Wählen Sie ein Datum bis spätestens {date}.',
     'js.burn_already_fetched' => 'Schließen Sie diese Seite nicht: Dieses Geheimnis kann nicht erneut geöffnet werden.',

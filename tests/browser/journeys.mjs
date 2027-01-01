@@ -67,7 +67,27 @@ await test('a wrong password shows an error without revealing the secret', async
   await p.click('#password-form button[type="submit"]');
   await p.waitForSelector('#decrypt-error:not(.hidden)', { timeout: 20000 });
   assertTrue(await p.isHidden('#content'), 'the secret stays hidden');
-  assertEq('Mot de passe incorrect.', (await p.textContent('#decrypt-error')).trim(), 'message shown');
+  assertTrue((await p.textContent('#decrypt-error')).startsWith('Mot de passe incorrect.'), 'message shown');
+  await p.close();
+});
+
+await test('the reader sees the password they type, and a space or an accent from another system does not matter', async () => {
+  // "é" as one character, or as an "e" and an accent: macOS and Windows differ.
+  const [composed, apart] = ['clé\u0301'.normalize('NFC'), 'clé\u0301'.normalize('NFD')];
+  for (const [chosen, typed] of [['Hqv7Pn3dKt', ' Hqv7Pn3dKt\n'.trimEnd() + ' '], [composed, apart], [apart, `${composed} `], [' spaces kept ', ' spaces kept ']]) {
+    const { share } = await createSecret(page, { text: 'ouvert', password: chosen });
+    assertEq('ouvert', await readSecret(context, share, { password: typed }), JSON.stringify(typed));
+  }
+  const { share } = await createSecret(page, { text: 'fermé', password: 'Hqv7Pn3dKt' });
+  const p = await context.newPage();
+  await p.goto(share);
+  const field = p.getByLabel('Mot de passe', { exact: true });
+  await field.fill('hqv7Pn3dKt');
+  await p.getByRole('button', { name: 'Afficher', exact: true }).click();
+  assertEq('text', await field.getAttribute('type'), 'shown by its eye');
+  await p.click('#password-form button[type="submit"]');
+  await p.waitForSelector('#decrypt-error:not(.hidden)');
+  assertTrue(await p.isHidden('#content'), 'but a capital does');
   await p.close();
 });
 

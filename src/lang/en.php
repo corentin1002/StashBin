@@ -429,7 +429,7 @@ return [
     'js.show_password'        => 'Show',
     'js.hide_password'        => 'Hide',
     'js.create_failed'        => 'Creation failed: {error}',
-    'js.bad_password'         => 'Incorrect password.',
+    'js.bad_password'         => 'Incorrect password. Check the capitals, or ask the sender for it again.',
     'js.bad_expiry'           => 'Choose a date and time in the future.',
     'js.late_expiry'          => 'Secrets are not kept that long here. Choose a date no later than {date}.',
     'js.burn_already_fetched' => 'Do not close this page: this secret cannot be opened again.',

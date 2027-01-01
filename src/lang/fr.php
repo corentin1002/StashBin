@@ -436,7 +436,7 @@ return [
     'js.show_password'        => 'Afficher',
     'js.hide_password'        => 'Masquer',
     'js.create_failed'        => 'Échec de la création : {error}',
-    'js.bad_password'         => 'Mot de passe incorrect.',
+    'js.bad_password'         => 'Mot de passe incorrect. Vérifiez les majuscules, ou redemandez-le à l’expéditeur.',
     'js.bad_expiry'           => 'Choisissez une date et une heure à venir.',
     'js.late_expiry'          => 'Ici, un secret ne se garde pas aussi longtemps. Choisissez une date au plus tard le {date}.',
     'js.burn_already_fetched' => 'Ne fermez pas cette page : ce secret ne pourra plus être rouvert.',
