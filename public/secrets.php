@@ -172,6 +172,9 @@ $here = $pageLink($page);
             </tbody>
           </table>
         </div>
+        <?php if (in_array('served', array_column($accesses, 'outcome'), true)): ?>
+        <p class="muted"><?= e(t('secrets.access_note')) ?></p>
+        <?php endif; ?>
         <?php endif; ?>
         <form method="post" action="<?= e($here) ?>">
           <input type="hidden" name="csrf" value="<?= e($csrf) ?>">

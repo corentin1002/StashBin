@@ -121,7 +121,7 @@ await scenario('first day: Camille is invited, and sends a password to a custome
   await see(customer, 'Ein Geheimnis wurde mit Ihnen geteilt');
 
   await follow(camille, 'Mes secrets');
-  await entry(camille, link).getByText('Consulté une fois').waitFor();
+  await entry(camille, link).getByText('Ouvert une fois').waitFor();
 
   // Her administrator knows that there is one, and nothing else about it.
   await account(admin, 'camille');
@@ -151,7 +151,7 @@ await scenario('a colleague at the next desk scans the code and mistypes the pas
 
   await follow(bruno, 'Mes secrets');
   const line = entry(bruno, scanned);
-  await line.getByText('Détruit après lecture').waitFor();
+  await line.getByText('Détruit après ouverture').waitFor();
   await line.locator('summary').click();
   await line.getByText('Lien rejoué, secret déjà disparu').waitFor();
 });
@@ -160,7 +160,7 @@ await scenario('sent to the wrong person: it is taken back before being read, an
   const { p: denis } = await hire('denis');
   const mistake = await send(denis, 'salaire de Denis');
   await follow(denis, 'Mes secrets');
-  await entry(denis, mistake).getByText('Jamais consulté').waitFor();
+  await entry(denis, mistake).getByText('Jamais ouvert').waitFor();
   await entry(denis, mistake).locator('summary').click();
   await entry(denis, mistake).getByRole('button', { name: 'Supprimer' }).click();
   await see(denis, 'Secret supprimé');
@@ -222,7 +222,7 @@ await scenario('somebody in a hurry forgets the text, then presses twice: one se
   await gaspard.getByRole('button', { name: 'Chiffrer et créer le lien' }).dblclick();
   await see(gaspard, 'Secret créé.');
   await follow(gaspard, 'Mes secrets');
-  await see(gaspard, 'Jamais consulté');
+  await see(gaspard, 'Jamais ouvert');
   assertEq(1, await gaspard.getByRole('article').count(), 'secrets in the list');
 });
 
@@ -321,7 +321,7 @@ await scenario('a script sends secrets for Lina: the customer reads one, she fin
   await see(customer, 'sauvegarde : pin-parasol');
 
   await follow(lina, 'Mes secrets');
-  await entry(lina, link).getByText('Détruit après lecture').waitFor();
+  await entry(lina, link).getByText('Détruit après ouverture').waitFor();
   await unfold(lina, 'lina');
   await follow(lina, 'Tokens d’API');
   await press(lina, 'Révoquer');
@@ -375,5 +375,5 @@ await scenario('somebody leaves while writing: nothing more goes out, what was s
   await see(admin, 'Compte jules réactivé');
   await signIn(again, 'jules', FIRST_PASSWORD);
   await follow(again, 'Mes secrets');
-  await entry(again, link).getByText('Consulté une fois').waitFor();
+  await entry(again, link).getByText('Ouvert une fois').waitFor();
 });

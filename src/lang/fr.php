@@ -111,10 +111,10 @@ return [
     'secrets.left_one'        => 'Encore 1 lecture',
     'secrets.left_many'       => 'Encore {count} lectures',
     'secrets.password_badge'  => 'Mot de passe',
-    'secrets.state_unread'    => 'Jamais consulté',
-    'secrets.state_read_one'  => 'Consulté une fois',
-    'secrets.state_read_many' => 'Consulté {count} fois',
-    'secrets.state_burned'    => 'Détruit après lecture',
+    'secrets.state_unread'    => 'Jamais ouvert',
+    'secrets.state_read_one'  => 'Ouvert une fois',
+    'secrets.state_read_many' => 'Ouvert {count} fois',
+    'secrets.state_burned'    => 'Détruit après ouverture',
     'secrets.state_deleted'   => 'Supprimé',
     'secrets.state_expired'   => 'Expiré',
     'secrets.gone_on'         => 'Disparu le {date}',
@@ -138,6 +138,7 @@ return [
     'secrets.access_agent'    => 'Navigateur',
     'secrets.outcome_served'  => 'Secret remis',
     'secrets.outcome_gone'    => 'Lien rejoué, secret déjà disparu',
+    'secrets.access_note'     => '« Remis » : le secret est parti, toujours chiffré. Le site ne peut pas savoir si la personne a pu le lire, faute du bon mot de passe par exemple.',
     'secrets.unknown'         => '—',
 
     // --- Navigation ----------------------------------------------------------

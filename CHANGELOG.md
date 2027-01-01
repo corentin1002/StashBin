@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **The password of a secret is asked for before it is fetched**, and no longer after: whoever did not have it at hand lost a single-use secret by pressing the button. The browser also asks before leaving as soon as the secret is on its way.
+- The list of secrets says "opened" rather than "read": the server cannot know whether the reader had the right password.
 - The reading page says how much of a large secret has arrived.
 - A link followed by a full stop, a bracket or a space opens, and the right link pasted over a damaged one loads.
 - The reader can show the password they type, and a space picked up when copying it no longer makes it incorrect, nor do accents typed on another system.

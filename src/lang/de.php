@@ -103,10 +103,10 @@ return [
     'secrets.left_one'         => 'Noch 1-mal lesbar',
     'secrets.left_many'        => 'Noch {count}-mal lesbar',
     'secrets.password_badge'   => 'Passwort',
-    'secrets.state_unread'     => 'Nie gelesen',
-    'secrets.state_read_one'   => 'Einmal gelesen',
-    'secrets.state_read_many'  => '{count}-mal gelesen',
-    'secrets.state_burned'     => 'Nach dem Lesen vernichtet',
+    'secrets.state_unread'     => 'Nie geöffnet',
+    'secrets.state_read_one'   => 'Einmal geöffnet',
+    'secrets.state_read_many'  => '{count}-mal geöffnet',
+    'secrets.state_burned'     => 'Nach dem Öffnen vernichtet',
     'secrets.state_deleted'    => 'Gelöscht',
     'secrets.state_expired'    => 'Abgelaufen',
     'secrets.gone_on'          => 'Entfernt am {date}',
@@ -130,6 +130,7 @@ return [
     'secrets.access_agent'     => 'Browser',
     'secrets.outcome_served'   => 'Geheimnis ausgeliefert',
     'secrets.outcome_gone'     => 'Link erneut geöffnet, Geheimnis bereits entfernt',
+    'secrets.access_note'      => '„Ausgeliefert“: Das Geheimnis wurde gesendet, weiterhin verschlüsselt. Die Website kann nicht wissen, ob die Person es lesen konnte, etwa ohne das richtige Passwort.',
     'secrets.unknown'          => '—',
 
     // --- Navigation ----------------------------------------------------------

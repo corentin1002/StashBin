@@ -77,7 +77,7 @@ await test('a secret just created heads the list, never read', async () => {
   await page.goto(`${BASE}/secrets.php`);
   const first = page.locator('article.secret').first();
   assertEq(id, (await first.locator('.ident').textContent()).trim(), 'newest first, named by its identifier');
-  assertTrue((await first.locator('.badge.state').textContent()).includes('Jamais consulté'), 'never read yet');
+  assertTrue((await first.locator('.badge.state').textContent()).includes('Jamais ouvert'), 'never read yet');
 });
 
 await test('a password-guarded secret says so in the list, like a single-use one', async () => {
@@ -96,7 +96,7 @@ await test('reading the secret turns the entry into "read once"', async () => {
 
   await page.goto(`${BASE}/secrets.php`);
   const entry = page.locator('article.secret').filter({ hasText: idOf(share) }).first();
-  assertTrue((await entry.locator('.badge.state').textContent()).includes('Consulté une fois'), 'one read counted');
+  assertTrue((await entry.locator('.badge.state').textContent()).includes('Ouvert une fois'), 'one read counted');
 });
 
 await test('the access log names the browser that came for the secret', async () => {
@@ -147,7 +147,7 @@ await test('the list says how many reads a secret has left', async () => {
   assertTrue((await badges()).includes('Encore 1 lecture'), 'then one');
   await readSecret(context, share, { confirmBurn: true });
   const last = await badges();
-  assertTrue(last.includes('Détruit après lecture') && !last.includes('Encore'), `then none (${last})`);
+  assertTrue(last.includes('Détruit après ouverture') && !last.includes('Encore'), `then none (${last})`);
 });
 
 await test('a burned secret is reported as destroyed, and the replay is logged', async () => {
@@ -167,7 +167,7 @@ await test('a burned secret is reported as destroyed, and the replay is logged',
 
   await page.goto(`${BASE}/secrets.php`);
   const entry = page.locator('article.secret').filter({ hasText: idOf(share) }).first();
-  assertTrue((await entry.locator('.badge.state').textContent()).includes('Détruit après lecture'), 'reported as burned');
+  assertTrue((await entry.locator('.badge.state').textContent()).includes('Détruit après ouverture'), 'reported as burned');
   await entry.locator('summary').click();
   const log = await entry.locator('table').textContent();
   assertTrue(log.includes('Lien rejoué'), 'the replay is in the log');

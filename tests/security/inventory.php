@@ -184,10 +184,11 @@ test('reads and accesses are attributed to the right entry', function () use ($l
     $log->execute(['longlist0002', time() - 60, 'gone', 'Agent-Two-C']);
 
     [, $two, $one] = explode('<article', $librarian->get('/secrets.php?page=2')->body);
-    assert_contains('Consulté une fois', $one, 'one read');
+    assert_contains('Ouvert une fois', $one, 'one read');
+    assert_contains('ne peut pas savoir si la personne a pu le lire', $one, 'which is all the server can tell');
     assert_contains('Agent-One', $one, 'its reader');
     assert_not_contains('Agent-Two', $one, 'and nobody else\'s');
-    assert_contains('Consulté 2 fois', $two, 'a replayed link is not a read');
+    assert_contains('Ouvert 2 fois', $two, 'a replayed link is not a read');
     assert_true(strpos($two, 'Agent-Two-C') < strpos($two, 'Agent-Two-A'), 'latest access first');
 });
 

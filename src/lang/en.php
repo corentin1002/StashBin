@@ -104,10 +104,10 @@ return [
     'secrets.left_one'        => '1 read left',
     'secrets.left_many'       => '{count} reads left',
     'secrets.password_badge'  => 'Password',
-    'secrets.state_unread'    => 'Never read',
-    'secrets.state_read_one'  => 'Read once',
-    'secrets.state_read_many' => 'Read {count} times',
-    'secrets.state_burned'    => 'Destroyed after reading',
+    'secrets.state_unread'    => 'Never opened',
+    'secrets.state_read_one'  => 'Opened once',
+    'secrets.state_read_many' => 'Opened {count} times',
+    'secrets.state_burned'    => 'Destroyed once opened',
     'secrets.state_deleted'   => 'Deleted',
     'secrets.state_expired'   => 'Expired',
     'secrets.gone_on'         => 'Gone on {date}',
@@ -131,6 +131,7 @@ return [
     'secrets.access_agent'    => 'Browser',
     'secrets.outcome_served'  => 'Secret served',
     'secrets.outcome_gone'    => 'Link replayed, secret already gone',
+    'secrets.access_note'     => '“Served”: the secret was sent, still encrypted. The site cannot know whether the person was able to read it, without the right password for instance.',
     'secrets.unknown'         => '—',
 
     // --- Navigation ----------------------------------------------------------
