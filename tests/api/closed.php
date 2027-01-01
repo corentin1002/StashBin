@@ -44,12 +44,16 @@ test('it is no place to try passwords, nor does it ask for one', function () use
 });
 
 test('the site goes on as before, and no longer speaks of programs', function () use ($closed, $user, $pass) {
+    run_cli('user.php', ['add', 'without-token'], "$pass\n");
     $closed(static function (string $at) use ($user, $pass): void {
         $person = new Http($at);
         $res = $person->createSecret([], $person->login($user, $pass));
         assert_eq(201, $res->status, 'a secret is created from the page');
         assert_eq(200, (new Http($at))->get('/api.php?id=' . $res->json()['id'])->status, 'and read');
-        assert_not_contains('href="tokens.php', $person->get('/index.php')->body, 'no tokens in the menu');
+        assert_contains('href="tokens.php', $person->get('/index.php')->body, 'the way to the tokens, for whoever has some to revoke');
+        $other = new Http($at);
+        $other->login('without-token', $pass);
+        assert_not_contains('href="tokens.php', $other->get('/index.php')->body, 'and for nobody else');
         assert_not_contains('envoyer un secret en clair', $person->get('/about.php')->body, 'nor anything sent in the clear');
     });
 });
@@ -78,4 +82,5 @@ test('the client says who can open it', function () use ($closed, $issued) {
         assert_contains('only its administrator can open it', $printed, 'and by whom');
     });
     db()->exec('DELETE FROM api_tokens');
+    run_cli('user.php', ['del', 'without-token']);
 });

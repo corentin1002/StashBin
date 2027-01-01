@@ -88,11 +88,18 @@ function topbar(?array $user, string $current, bool $languages): string
     // Signing out changes something, so it is a form; the rest are links, so
     // that a middle click or a new tab keeps working.
     return $html . $menus . '<details name="menu" class="menu" id="account-menu"><summary><span>' . e($user['username']) . '</span></summary><div>'
-        . $entry('account', 'nav.account') . (api_open(config()) ? $entry('tokens', 'nav.tokens') : '')
+        . $entry('account', 'nav.account') . (api_open(config()) || has_tokens((int) $user['id']) ? $entry('tokens', 'nav.tokens') : '')
         . '<button type="button" class="hidden" data-install>' . e(t('nav.install')) . '</button>'
         . '<form method="post" action="logout.php' . $lang . '">'
         . '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">'
         . '<button type="submit">' . e(t('nav.logout')) . "</button></form></div></details></div></div></header>\n";
+}
+
+// A page of the documentation, for the version installed here, in French for
+// whoever reads the site in French.
+function documentation_url(string $name, ?string $locale = null): string
+{
+    return PROJECT_URL . '/blob/' . STASHBIN_VERSION . "/docs/$name" . (($locale ?? locale()) === 'fr' ? '.fr' : '') . '.md';
 }
 
 // The parts of the administration.

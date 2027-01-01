@@ -62,6 +62,15 @@ function token_owner(string $token): ?array
     return ['id' => (int) $owner['id']];
 }
 
+// Whether this account has tokens left to revoke: with the API closed, the menu
+// leads to them for nothing else.
+function has_tokens(int $user): bool
+{
+    $stmt = db()->prepare('SELECT COUNT(*) FROM api_tokens WHERE user_id = ?');
+    $stmt->execute([$user]);
+    return (int) $stmt->fetchColumn() > 0;
+}
+
 function list_tokens(int $user): array
 {
     $stmt = db()->prepare(
