@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - "How to use one", on the tokens page, leads to the API documentation again.
+- Behind a proxy that does not say that visitors are on HTTPS, pages no longer redirect to themselves for ever.
+
+### Security
+
+- **A stranger could put a site out of reach with a single request**, when it stood behind a proxy that passes on the `X-Forwarded-Proto` header visitors write, as nginx does unless told otherwise, with `trust_proxy` on. Every page then redirected to itself, for everybody, until a line was deleted from the database. Only a signed-in administrator can now establish that the site answers over HTTPS. **If that happened to yours, updating is enough**: pages open again, and an administrator's next visit settles it.
 
 ## [1.5.0] - 2027-01-01
 

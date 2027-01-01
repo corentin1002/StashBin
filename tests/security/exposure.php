@@ -93,22 +93,45 @@ test('a crash never writes a password to the log', function () {
     assert_not_contains('hunter2', $trace, 'not with what');
 });
 
-test('plain HTTP leads to HTTPS once it has been seen to work, and never in circles', function () use ($user, $pass) {
-    with_instance(['STASHBIN_TRUST_PROXY' => '1'], static function (string $base) use ($user, $pass): void {
+test('plain HTTP leads to HTTPS once an administrator was seen there, and never in circles', function () use ($user, $pass) {
+    $noted = static fn (): bool => last_milestone('https') !== null;
+    with_instance(['STASHBIN_TRUST_PROXY' => '1'], static function (string $base) use ($user, $pass, $noted): void {
         db()->exec("DELETE FROM milestones WHERE name = 'https'");
-        $get = static fn (string $path, array $headers): Response => (new Http($base))->request('GET', $path, null, $headers + ['Host' => 'stash.example:8080']);
+        $get = static fn (string $path, array $headers = []): Response => (new Http($base))->request('GET', $path, null, $headers + ['Host' => 'stash.example:8080']);
         $path = '/view.php?id=abcdefghijkl';
-        assert_eq(200, $get($path, [])->status, 'before that, the site stays reachable');
-        assert_eq(200, $get($path, ['X-Forwarded-Proto' => 'https'])->status, 'HTTPS itself');
-        $res = $get($path, []);
-        assert_eq([302, "https://stash.example$path"], [$res->status, $res->header('Location')], 'the same page, over HTTPS');
-        assert_eq(null, $res->header('Set-Cookie'), 'and no session sent in the clear');
-        assert_eq(200, $get($path, ['Host' => '127.0.0.1:8099'])->status, 'the machine itself needs none');
+        $over = ['X-Forwarded-Proto' => 'https'];
+        assert_eq(200, $get($path)->status, 'before that, the site stays reachable');
+        // Some proxies pass on what the visitor wrote.
+        foreach (['/login.php', $path, '/admin.php'] as $page) {
+            $get($page, $over);
+        }
+        assert_eq([false, 200], [$noted(), $get($path)->status], 'a stranger who claims HTTPS changes nothing for the others');
 
-        $res = (new Http($base))->post('/api.php', '{}', ['Host' => 'stash.example', 'Content-Type' => 'application/json', 'Authorization' => 'Basic ' . base64_encode("$user:$pass")]);
+        $admin = new Http($base);
+        $admin->login($user, $pass);
+        assert_eq(false, $noted(), 'nor does an administrator on plain HTTP');
+        $admin->request('GET', '/about.php', null, $over);
+        assert_true($noted(), 'one who is on HTTPS does');
+        $res = $get($path);
+        assert_eq([302, "https://stash.example$path"], [$res->status, $res->header('Location')], 'the same page, over HTTPS');
+        $cookie = (string) $res->header('Set-Cookie');
+        assert_matches('/^stashbin_https=1;.*secure/i', $cookie, 'with what a browser keeps only on HTTPS');
+        assert_eq(1, count($res->headerAll('Set-Cookie')), 'and no session sent in the clear');
+        assert_eq(200, $get($path, ['Host' => '127.0.0.1:8099'])->status, 'the machine itself needs none');
+        $sent = ['Host' => 'stash.example', 'Content-Type' => 'application/json', 'Authorization' => 'Basic ' . base64_encode("$user:$pass")];
+        $res = (new Http($base))->post('/api.php', '{}', $sent);
         assert_eq([403, 'https_required'], [$res->status, $res->json()['code']], 'a program is told');
+
+        // The proxy stops saying so, or the database moved behind one that never did.
+        $back = ['Cookie' => 'stashbin_https=1'];
+        assert_eq(200, $get($path, $back)->status, 'a browser that was on HTTPS already is not sent round');
+        assert_true($noted(), 'which a stranger can only claim for themselves');
+        $session = (string) preg_replace('/;.*/', '', (string) (new Http($base))->attemptLogin($user, $pass)->header('Set-Cookie'));
+        assert_eq(200, $get('/admin.php', ['Cookie' => "$session; stashbin_https=1"])->status, 'the administration is within reach');
+        assert_eq([false, 200], [$noted(), $get($path)->status], 'and that visit settles it for everybody');
     });
     with_instance(['STASHBIN_TRUST_PROXY' => null], static function (string $base): void {
+        milestone('https');
         $res = (new Http($base))->request('GET', '/login.php', null, ['Host' => 'stash.example', 'X-Forwarded-Proto' => 'https']);
         assert_eq(200, $res->status, 'an undeclared proxy already on HTTPS is not sent round');
     });

@@ -103,6 +103,16 @@ test('an open instance has no administration, rather than one open to all', func
 // ---------------------------------------------------------------------------
 group('Deletion by the token alone');
 
+test('plain HTTP leads to HTTPS once the web server itself has answered there', function () {
+    // Nobody administers it, and a header is not proof enough.
+    $visit = static fn (string $how): string => at_once('$_SERVER = ["HTTP_HOST" => "open.example", "SCRIPT_NAME" => "/index.php", "REQUEST_URI" => "/"] + $_SERVER;
+        $argv[3] === "server" ? $_SERVER["HTTPS"] = "on" : $_SERVER["HTTP_X_FORWARDED_PROTO"] = "https";
+        require_https(); echo last_milestone("https") === null ? "no" : "noted";', [[$how]])[0];
+    db()->exec("DELETE FROM milestones WHERE name = 'https'");
+    assert_eq(['no', 'noted'], [$visit('header'), $visit('server')], 'the server, not the visitor');
+    db()->exec("DELETE FROM milestones WHERE name = 'https'");
+});
+
 test('the deletion token is enough, with no session', function () use ($http, $token, $base) {
     $d = $http->createSecret([], $token)->json();
     $anon = new Http($base);

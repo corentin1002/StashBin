@@ -134,6 +134,9 @@ function current_user(): ?array
         || !hash_equals(session_fingerprint($user), (string) ($_SESSION['fingerprint'] ?? ''))) {
         return null;
     }
+    if ((int) $user['is_admin'] === 1) {
+        note_https();
+    }
     return ['id' => $user['id'], 'username' => $user['username'], 'is_admin' => (int) $user['is_admin'] === 1,
         'source' => $user['source']];
 }

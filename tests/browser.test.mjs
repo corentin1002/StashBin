@@ -19,6 +19,7 @@ const parts = [
   'crypto',
   'journeys',
   'rules',
+  'proxy',
   'attachment',
   'qr',
   'inventory',

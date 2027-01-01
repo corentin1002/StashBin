@@ -98,28 +98,64 @@ function is_loopback(string $host): bool
     return preg_match('/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/D', $host) === 1;
 }
 
-// Sends plain HTTP to HTTPS, once this instance has been seen to answer there:
-// before that, the redirect could lead nowhere, and the administration page,
-// which says what is wrong, would be out of reach.
-function require_https(): void
+// Named after the session's, which the browser only sends back over HTTPS.
+function https_cookie(): string
 {
-    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
-    // Without a proxy being trusted, its word is still enough not to redirect:
-    // the visitor is on HTTPS already, and would go round in circles.
+    return config()['session_name'] . '_https';
+}
+
+// Whether the browser shows that it is on HTTPS, whatever reached us: it keeps
+// that cookie, and sends it, nowhere else. A proxy that says nothing of HTTPS
+// makes the two disagree.
+function browser_on_https(): bool
+{
+    return field($_COOKIE, https_cookie()) !== '';
+}
+
+// Remembers that this instance answers over HTTPS, or that its proxy does not say
+// so. Only for an administrator's own request: behind a proxy that passes the
+// header on, anybody can write it, and every visitor would pay for one of them.
+function note_https(): void
+{
     $https = request_is_https();
-    if (!$https && (is_loopback($host) || pick_https(null, $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null, true))) {
+    if (!$https && !browser_on_https()) {
         return;
     }
     try {
         $seen = last_milestone('https') !== null;
         if ($https && !$seen) {
             milestone('https');
+        } elseif (!$https && $seen) {
+            db()->exec("DELETE FROM milestones WHERE name = 'https'");
+        }
+    } catch (PDOException $e) {
+        error_log('StashBin: HTTPS was not noted: ' . $e->getMessage());
+    }
+}
+
+// Sends plain HTTP to HTTPS, once this instance has been seen to answer there:
+// before that, the redirect could lead nowhere, and the administration page,
+// which says what is wrong, would be out of reach.
+function require_https(): void
+{
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+    // Nobody administers an open instance. The web server's own word will do
+    // there: no visitor can write it.
+    if (!auth_enabled() && pick_https($_SERVER['HTTPS'] ?? null, null, false)) {
+        note_https();
+    }
+    // Without a proxy being trusted, its word is still enough not to redirect:
+    // the visitor is on HTTPS already, and would go round in circles.
+    if (request_is_https() || is_loopback($host) || browser_on_https()
+        || pick_https(null, $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null, true)) {
+        return;
+    }
+    try {
+        if (last_milestone('https') === null) {
+            return;
         }
     } catch (PDOException) {
         // Whatever needs the database will say so better than this would.
-        return;
-    }
-    if ($https || !$seen) {
         return;
     }
     // A program is told rather than redirected: its password has just travelled
@@ -127,6 +163,9 @@ function require_https(): void
     if (basename((string) $_SERVER['SCRIPT_NAME']) === 'api.php') {
         json_error(403, 'https_required');
     }
+    // Dropped by a browser that really is on plain HTTP. One that comes back with
+    // it was on HTTPS all along, and is not sent round again.
+    setcookie(https_cookie(), '1', ['secure' => true] + cookie_options());
     header('Location: https://' . preg_replace('/:\d+$/', '', $host) . $_SERVER['REQUEST_URI'], true, 302);
     exit;
 }

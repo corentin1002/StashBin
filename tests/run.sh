@@ -377,8 +377,10 @@ run_browser_suite() {
         || die "Could not build the browser test image."
 
     # A second instance on the same database, where the administrator imposes
-    # rules: tests/browser/rules.mjs. Settings are read at startup.
+    # rules (tests/browser/rules.mjs) and trusts a proxy (proxy.mjs). Settings are
+    # read at startup.
     podman exec -d -u www-data -e STASHBIN_MAX_LIFETIME=86400 -e STASHBIN_MAX_READS=7 \
+        -e STASHBIN_TRUST_PROXY=1 \
         "$APP" php -S 127.0.0.1:8098 -t /var/www/stashbin/public >/dev/null \
         || die "Could not start the instance with rules."
 
