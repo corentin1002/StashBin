@@ -286,9 +286,9 @@ proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
 
 It takes SSH access, PHP 8.3 or later with `pdo_sqlite`, and a site whose document root can be chosen. Everything then runs as your own user:
 
-1. `git clone https://github.com/corentin1002/StashBin.git` in your home directory, or wherever the host keeps its sites.
+1. `git clone --branch 1.6.0 https://github.com/corentin1002/StashBin.git` in your home directory, or wherever the host keeps its sites. Then close it to the other customers of the machine, who can sometimes read each other's files: `cd StashBin && git switch -c server && chmod 711 . && chmod 700 data && chmod 600 config.php`.
 2. In the host's panel, point the site at the `public/` directory **inside** the clone, and turn on HTTPS. If the document root cannot be set to `public/`, choose another host.
 3. `php bin/user.php add alice`. Check with `php -v` that the command line runs the same PHP as the site.
 4. Add the line given by **Administration → Status** to `crontab -e`.
 
-Updating and backing up work as above, without `runuser` and with paths of your own.
+Updating and backing up work as above, without `runuser` and with paths of your own. After an update, `chmod 600 config.php` again.

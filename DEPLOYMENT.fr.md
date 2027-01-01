@@ -286,9 +286,9 @@ proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
 
 Il faut un accès SSH, PHP 8.3 ou plus récent avec `pdo_sqlite`, et un site dont on peut choisir le document root. Tout tourne alors sous votre propre utilisateur :
 
-1. `git clone https://github.com/corentin1002/StashBin.git` dans votre dossier personnel, ou là où l'hébergeur range ses sites.
+1. `git clone --branch 1.6.0 https://github.com/corentin1002/StashBin.git` dans votre dossier personnel, ou là où l'hébergeur range ses sites. Fermez-le ensuite aux autres clients de la machine, qui peuvent parfois lire les fichiers de leurs voisins : `cd StashBin && git switch -c server && chmod 711 . && chmod 700 data && chmod 600 config.php`.
 2. Dans le panneau de l'hébergeur, faites pointer le site sur le dossier `public/` **à l'intérieur** du clone, et activez HTTPS. Si le document root ne peut pas être `public/`, choisissez un autre hébergeur.
 3. `php bin/user.php add alice`. Vérifiez avec `php -v` que la ligne de commande utilise le même PHP que le site.
 4. Ajoutez à `crontab -e` la ligne que donne **Administration → État**.
 
-Mettre à jour et sauvegarder se font comme plus haut, sans `runuser` et avec vos propres chemins.
+Mettre à jour et sauvegarder se font comme plus haut, sans `runuser` et avec vos propres chemins. Après une mise à jour, refaites `chmod 600 config.php`.

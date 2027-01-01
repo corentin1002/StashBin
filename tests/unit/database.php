@@ -199,6 +199,16 @@ test('returns native integers, not strings', function () {
     assert_true(is_int($row['expires']), 'expires is an integer');
 });
 
+test('the database created by SQLite is closed to the other accounts of the machine', function () {
+    $file = sys_get_temp_dir() . '/stashbin-mode-' . getmypid() . '.sqlite';
+    $pdo = load_db_driver('sqlite')['connect'](['path' => $file]);
+    $pdo->exec('CREATE TABLE t (x)');
+    $modes = array_map(static fn (string $f): string => decoct(fileperms($f) & 0777), glob("$file*"));
+    unset($pdo);
+    array_map('unlink', glob("$file*"));
+    assert_eq(['600'], array_values(array_unique($modes)), 'and the files beside it');
+});
+
 test('a write that found no room is told from any other failure', function () {
     $failed = static function (string $state, int $code): PDOException {
         $e = new PDOException('x');
@@ -206,4 +216,8 @@ test('a write that found no room is told from any other failure', function () {
         return $e;
     };
     assert_eq([true, true, true, false], array_map('is_storage_full', [$failed('HY000', 13), $failed('HY000', 1114), $failed('53100', 7), $failed('HY000', 8)]), 'each engine');
+});
+
+test('what SQLite erases does not stay in its file', function () {
+    assert_eq(1, (int) db()->query('PRAGMA secure_delete')->fetchColumn(), 'asked for, not left to the distribution');
 });

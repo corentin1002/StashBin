@@ -190,12 +190,18 @@ return [
         if (!is_dir($dir)) {
             mkdir($dir, 0770, true);
         }
+        // Some hosts let their customers read each other's files. An existing file
+        // keeps the access it has.
+        $before = umask(0077);
         $pdo = new PDO('sqlite:' . $path, null, null, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
         $pdo->exec('PRAGMA journal_mode = WAL');
+        umask($before);
         $pdo->exec('PRAGMA foreign_keys = ON');
+        // What is erased is overwritten, however the library was built.
+        $pdo->exec('PRAGMA secure_delete = ON');
         return $pdo;
     },
 
