@@ -106,15 +106,14 @@ test('the password badge is read whether the flag is a number or a boolean', fun
     // lifted out in SQL, where every engine reads a JSON boolean its own way.
     // MySQL returns the text "true" where SQLite returns 1: read literally,
     // the badge silently disappears for whoever wrote a boolean.
-    // Counted rather than looked for: the inventory already holds secrets from
-    // the tests above, so only one more badge than a moment ago proves that
-    // this secret earned its own.
-    $badges = static fn (): int => substr_count($http->get('/secrets.php')->body, '>Mot de passe<');
-    foreach ([true, 1] as $flag) {
-        $before = $badges();
-        $http->createSecret(['payload' => ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000,
-                                           'pwd' => $flag, 'ct' => 'Q0lQSEVS']], $token);
-        assert_eq($before + 1, $badges(), 'badge shown for pwd = ' . var_export($flag, true));
+    // Looked for in the entry of that very secret: the page stops at fifty, so a
+    // count over all of it depends on what the tests before have left.
+    foreach ([[true, 1], [1, 1], [0, 0], [false, 0]] as [$flag, $shown]) {
+        $id = $http->createSecret(['payload' => ['v' => 1, 'iv' => 'AAAA', 'salt' => 'BBBB', 'iter' => 310000,
+                                                 'pwd' => $flag, 'ct' => 'Q0lQSEVS']], $token)->json()['id'];
+        $page = $http->get('/secrets.php')->body;
+        assert_eq(1, preg_match('~<article[^>]*"' . preg_quote($id, '~') . '".*?</article>~s', $page, $entry), 'in the list');
+        assert_eq($shown, substr_count($entry[0], '>Mot de passe<'), 'badge for pwd = ' . var_export($flag, true));
     }
 });
 

@@ -24,7 +24,11 @@ Assert-Equal 'same' (& (Join-Path $PSScriptRoot 'vector.ps1') -Qr) 'the QR code 
 # A server that accepts five requests, keeps what it was sent, and hangs up on the
 # third without an answer.
 $seen = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))
-$port = Get-Random -Minimum 20000 -Maximum 60000
+# A port the system knows to be free: one drawn at random was taken now and then.
+$probe = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback, 0)
+$probe.Start()
+$port = $probe.LocalEndpoint.Port
+$probe.Stop()
 $listener = New-Object Net.HttpListener
 $listener.Prefixes.Add("http://127.0.0.1:$port/")
 $listener.Start()
