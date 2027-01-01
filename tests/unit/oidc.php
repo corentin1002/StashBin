@@ -21,6 +21,13 @@ test('a token for us, for this attempt and still valid is read', function () use
     assert_eq('é', $read(['name' => 'é'])['name'], 'accents');
 });
 
+test('Google may leave the scheme out of its name, and nobody else', function () use ($jwt, $good, $now, $sso) {
+    $google = ['issuer' => 'https://accounts.google.com'] + $sso;
+    $bare = $jwt(['iss' => 'accounts.google.com'] + $good);
+    assert_eq('https://accounts.google.com', sso_claims($bare, $google, 'n', $now)['iss'] ?? null, 'taken for the usual one');
+    assert_eq(null, sso_claims($jwt(['iss' => 'login.example/tenant'] + $good), $sso, 'n', $now), 'another provider');
+});
+
 test('any other token is refused', function () use ($read, $now, $sso) {
     foreach ([
         'another issuer' => ['iss' => 'https://login.example/other'],

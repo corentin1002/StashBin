@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Single sign-on with Google is off until `group` is set.** Without it, anybody with a Google account could open one here, and **Status** was green. If that is your case, give your domain **before updating**: see [Single sign-on](docs/ADMINISTRATION.md#single-sign-on).
 - In the access log, a browser is named in plain words ("Chrome, Windows"), what it declares in full being one click away, and a long log shows its ten latest accesses first.
 - On MariaDB and MySQL, creating a secret and opening one's list no longer read whole tables.
+- The sign-in page says which password to type when there is a company directory.
 
 ### Added
 
@@ -39,6 +40,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `EXAMPLE\alice`, as Windows has people write it, is understood when signing in through Active Directory.
 - "Stay signed in" exists for single sign-on too, as a second link under the button. The provider is still asked every quarter of an hour.
 - `php bin/user.php link alice alice~3f2a1b` hands an account from before single sign-on over to the person, with its secrets. They used to start again with an empty list.
+- Every detail of the `ldap` and `sso` settings can be given by an environment variable, for a container whose `config.php` cannot be changed.
 
 ### Fixed
 

@@ -192,6 +192,9 @@ switch ($command) {
             exit(1);
         }
         echo "\"$username\" now signs in with the password of the directory, as \"" . account_name($id) . "\".\n";
+        if ((ldap_settings(config())['group'] ?? '') !== '') {
+            echo "They have to be in the group of the \"ldap\" setting, as anybody.\n";
+        }
         break;
 
     case 'unlink':

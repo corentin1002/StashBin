@@ -223,3 +223,7 @@ test('a server under another name than its certificate is refused', function () 
     [$code, $said] = run_cli('directory.php', [], env: ['STASHBIN_LDAP_URI' => "ldaps://$address"]);
     assert_eq(1, $code, "$address: $said");
 });
+
+test('the sign-in page says which password it wants', function () {
+    assert_contains('ceux de l’entreprise', (new Http(getenv('STASHBIN_URL')))->get('/login.php')->body, 'the one of the company');
+});

@@ -219,6 +219,10 @@ function sso_claims(string $token, array $settings, ?string $nonce, int $now): ?
     if (!is_array($claims)) {
         return null;
     }
+    // Google's documentation allows it to leave the scheme out.
+    if (sso_is_google($settings) && field($claims, 'iss') === 'accounts.google.com') {
+        $claims['iss'] = 'https://accounts.google.com';
+    }
     $audience = (array) ($claims['aud'] ?? []);
     $leeway = 300;
     $valid = rtrim(field($claims, 'iss'), '/') === rtrim($settings['issuer'], '/')

@@ -204,3 +204,22 @@ test('STASHBIN_LOCALE names the fallback language', function () {
     putenv('STASHBIN_LOCALE');
     assert_eq('fr', $config['default_locale'], 'over the file, whatever the case');
 });
+
+test('a container can set every detail of the directory and of single sign-on', function () {
+    $given = [
+        'STASHBIN_LDAP_URI' => 'ldaps://d', 'STASHBIN_LDAP_FILTER' => '(a=b)', 'STASHBIN_LDAP_RECHECK' => '60', 'STASHBIN_LDAP_MAX_FAILURES' => '3', 'STASHBIN_LDAP_GROUP' => '12',
+        'STASHBIN_SSO_ISSUER' => 'https://p', 'STASHBIN_SSO_SCOPE' => 'openid groups', 'STASHBIN_SSO_OFFLINE' => '0', 'STASHBIN_SSO_GRACE' => '3600',
+    ];
+    foreach ($given as $name => $value) {
+        putenv("$name=$value");
+    }
+    try {
+        $config = env_overrides(['db' => 'x']);
+        $ldap = ldap_settings($config);
+        $sso = sso_settings($config);
+        assert_eq(['(a=b)', 60, 3, '12'], [$ldap['filter'], $ldap['recheck'], $ldap['max_failures'], $ldap['group']], 'numbers as numbers, names as text');
+        assert_eq(['openid groups', false, 3600], [$sso['scope'], $sso['offline'], $sso['grace']], 'the same for the provider');
+    } finally {
+        array_map('putenv', array_keys($given));
+    }
+});

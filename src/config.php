@@ -56,6 +56,9 @@ function written_size(mixed $value): ?int
     return (int) $m[1] * ['' => 1, 'k' => 1024, 'm' => 1024 ** 2, 'g' => 1024 ** 3][strtolower($m[2] ?? '')];
 }
 
+// The details of "ldap" and "sso" that are numbers; a variable only holds text.
+const COUNTED = ['max_failures', 'lockout_reset', 'recheck', 'grace'];
+
 // Applies environment overrides on top of config.php, which holds nothing but
 // literal values. A variable that is absent or empty overrides nothing: the
 // file remains the reference.
@@ -103,11 +106,16 @@ function env_overrides(array $config): array
         'STASHBIN_LDAP_BIND_PASS'   => 'bind_pass',
         'STASHBIN_LDAP_GROUP'       => 'group',
         'STASHBIN_LDAP_ADMIN_GROUP' => 'admin_group',
+        'STASHBIN_LDAP_FILTER'      => 'filter',
+        'STASHBIN_LDAP_MAX_FAILURES'  => 'max_failures',
+        'STASHBIN_LDAP_LOCKOUT_RESET' => 'lockout_reset',
+        'STASHBIN_LDAP_RECHECK'     => 'recheck',
+        'STASHBIN_LDAP_GRACE'       => 'grace',
     ];
     foreach ($directory as $variable => $key) {
         $value = getenv($variable);
         if (is_string($value) && $value !== '') {
-            $config['ldap'] = [$key => $value] + (is_array($config['ldap'] ?? null) ? $config['ldap'] : []);
+            $config['ldap'] = [$key => ctype_digit($value) && in_array($key, COUNTED, true) ? (int) $value : $value] + (is_array($config['ldap'] ?? null) ? $config['ldap'] : []);
         }
     }
     $starttls = getenv('STASHBIN_LDAP_STARTTLS');
@@ -126,12 +134,21 @@ function env_overrides(array $config): array
         'STASHBIN_SSO_GROUPS_CLAIM'  => 'groups_claim',
         'STASHBIN_SSO_NAME'          => 'name',
         'STASHBIN_SSO_CA'            => 'ca',
+        'STASHBIN_SSO_SCOPE'         => 'scope',
+        'STASHBIN_SSO_RECHECK'       => 'recheck',
+        'STASHBIN_SSO_GRACE'         => 'grace',
     ];
     foreach ($provider as $variable => $key) {
         $value = getenv($variable);
         if (is_string($value) && $value !== '') {
-            $config['sso'] = [$key => $value] + (is_array($config['sso'] ?? null) ? $config['sso'] : []);
+            $config['sso'] = [$key => ctype_digit($value) && in_array($key, COUNTED, true) ? (int) $value : $value] + (is_array($config['sso'] ?? null) ? $config['sso'] : []);
         }
+    }
+
+    $offline = getenv('STASHBIN_SSO_OFFLINE');
+    if (is_string($offline) && $offline !== '') {
+        $config['sso'] = ['offline' => in_array(strtolower($offline), ['1', 'true', 'on', 'yes'], true)]
+            + (is_array($config['sso'] ?? null) ? $config['sso'] : []);
     }
 
     // An explicit comparison rather than a "?:": "0" is falsy in PHP, and that

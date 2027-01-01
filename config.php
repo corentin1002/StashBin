@@ -23,11 +23,11 @@
 //                    variable; naming any of them settles its shape
 //
 //   STASHBIN_LDAP_URI, _TYPE, _STARTTLS, _CA, _BASE, _BIND_DN, _BIND_PASS,
-//   _GROUP, _ADMIN_GROUP
+//   _GROUP, _ADMIN_GROUP, _FILTER, _MAX_FAILURES, _LOCKOUT_RESET, _RECHECK, _GRACE
 //                    the "ldap" setting below, in the same way
 //
 //   STASHBIN_SSO_ISSUER, _CLIENT_ID, _CLIENT_SECRET, _LABEL, _GROUP,
-//   _ADMIN_GROUP, _GROUPS_CLAIM, _NAME, _CA
+//   _ADMIN_GROUP, _GROUPS_CLAIM, _NAME, _CA, _SCOPE, _OFFLINE, _RECHECK, _GRACE
 //                    the "sso" setting below, in the same way
 //
 // The variable wins over the file when it is set and non-empty. Absent, it

@@ -79,7 +79,9 @@ $empty = !directory_enabled() && sso_settings(config()) === null && count_accoun
   <?php if ($sso !== null): ?>
   <a class="btn wide" id="sso" href="sso.php<?= e(lang_param()) ?>"><?= e(t('sso.button', ['label' => $sso['label']])) ?></a>
   <p class="muted"><a id="sso-remember" href="sso.php?remember=1<?= e(lang_param('&')) ?>"><?= e(t('sso.remember')) ?></a><br><?= e(t('login.remember_help', ['days' => REMEMBER_DAYS])) ?></p>
-  <p class="muted"><?= e(t('sso.or')) ?></p>
+  <p class="muted"><?= e(t(directory_enabled() ? 'sso.or_directory' : 'sso.or')) ?></p>
+  <?php elseif (directory_enabled()): ?>
+  <p class="muted" id="which-password"><?= e(t('login.company')) ?></p>
   <?php endif; ?>
   <?php $name = trim(field($_POST, 'username')); ?>
   <form method="post" action="login.php<?= e(lang_param()) ?>" class="card stack">
