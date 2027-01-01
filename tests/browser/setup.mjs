@@ -36,6 +36,10 @@ export async function test(name, fn) {
   } catch (err) {
     failures.push([currentGroup, name]);
     console.log(`    ${c(31, '✘')} ${name}`);
+    // What this test was in the middle of must not reach the next ones, which
+    // share the page: a made-up answer left in place fails them one by one.
+    await context.setOffline(false);
+    await Promise.all([context, page].map((where) => where.unrouteAll({ behavior: 'ignoreErrors' })));
     for (const line of String(err.message).split('\n')) {
       console.log(`        ${c(31, line)}`);
     }
