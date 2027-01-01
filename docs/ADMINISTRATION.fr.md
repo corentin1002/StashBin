@@ -53,6 +53,26 @@ La page d'administration donne la ligne exacte pour votre serveur, à coller dan
 
 **Quand le disque d'une base SQLite se remplit**, la création de secrets est refusée (`507`) tant qu'il reste encore la place de trois des plus gros : se connecter, lire et supprimer écrivent aussi, et s'arrêteraient sinon tous ensemble. **État** montre ce qu'il reste, et `php bin/user.php space` quels comptes en prennent le plus. Supprimer des secrets rend leur place au fichier, qui la réutilise ; il ne rétrécit pas.
 
+## Ce qui est gardé, et combien de temps
+
+Une adresse IP est une donnée personnelle dans beaucoup de pays, et ceux qui ouvrent un lien sont souvent extérieurs à l'entreprise. Voici de quoi répondre si quelqu'un le demande.
+
+| Quoi | Jusqu'à quand |
+|---|---|
+| Le chiffré d'un secret | Sa destruction, sa suppression ou son expiration, puis au plus tard la purge suivante |
+| Ses dates, sa taille, la présence d'un mot de passe, et son propriétaire | Le retrait de l'entrée par son propriétaire |
+| Qui l'a ouvert : date, adresse IP, navigateur | L'adresse et le navigateur partent après `access_log_days` (90 jours), la date avec l'entrée. `access_log_max` à `0` n'en enregistre rien |
+| **Le journal de votre serveur web** : adresse, navigateur, page et identifiant du secret, jamais sa clé | À vous de voir : 14 jours sous Debian, par `/etc/logrotate.d/`. StashBin ne peut pas le raccourcir |
+| Les comptes : nom, création, dernière connexion, mot de passe haché | La suppression du compte |
+| Les tokens d'API : leur nom, leur dernier usage, un haché | Leur révocation |
+| Les connexions ratées : des hachés du nom et de l'adresse | Un quart d'heure environ, puis l'essai suivant les efface |
+| « Rester connecté » : un haché | 30 jours, ou la déconnexion |
+| Avec la connexion unique, un jeton pour interroger de nouveau le fournisseur, chiffré | La fin de l'accès |
+| Le journal de PHP : qui a fait quoi sur un compte, et pourquoi quelqu'un a été refusé | Selon votre serveur |
+| Vos [sauvegardes](../DEPLOYMENT.fr.md#sauvegarder) : toute la base | Leur suppression : ce qui a été effacé depuis s'y trouve encore |
+
+Pour que le serveur web ne garde pas non plus de journal des lecteurs, dans la configuration du site : `access_log off;` avec nginx, `CustomLog /dev/null combined` avec Apache. Vous ne verrez alors plus qui a tenté quoi, le jour où ça compte.
+
 ## Configuration
 
 Tout se passe dans `config.php`, qui ne contient que des valeurs littérales : écrivez celle que vous voulez, il n'y a rien d'autre à faire.

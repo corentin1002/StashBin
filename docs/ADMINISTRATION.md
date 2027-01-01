@@ -53,6 +53,26 @@ The administration page gives the exact line for your server, to paste into `cro
 
 **When the disk of a SQLite database runs low**, creating a secret is refused (`507`) while there is still room for three of the largest ones: signing in, reading and deleting all write, and would otherwise stop together. **Status** shows what is left, and `php bin/user.php space` which accounts take the most. Deleting secrets lets the file use its own space again; it does not shrink.
 
+## What is kept, and for how long
+
+An IP address is personal data in many countries, and the people who open a link are often from outside. This is what to answer if somebody asks.
+
+| What | Until |
+|---|---|
+| The ciphertext of a secret | It is destroyed, deleted or expired, then up to one purge later |
+| Its dates, its size, whether it takes a password, and its owner | Its owner removes the entry from the list |
+| Who opened it: date, IP address, browser | The address and browser go after `access_log_days` (90 days), the date with the entry. `access_log_max` at `0` records none of it |
+| **The log of your web server**: address, browser, page and identifier of the secret, never its key | You decide: 14 days on Debian, by `/etc/logrotate.d/`. StashBin cannot shorten it |
+| Accounts: name, creation, last sign-in, hashed password | The account is deleted |
+| API tokens: their name, last use, a hash | They are revoked |
+| Failed sign-ins: hashes of the name and address | About a quarter of an hour, then the next attempt erases them |
+| "Stay signed in": a hash | 30 days, or signing out |
+| With single sign-on, a token to ask the provider again, encrypted | The access ends |
+| The log of PHP: who did what to an account, and why somebody was turned away | As your server keeps it |
+| Your [backups](../DEPLOYMENT.md#backing-up): all of the database | You delete them: what was erased since is still there |
+
+To keep no log of the readers on the web server either, in the site's configuration: `access_log off;` with nginx, `CustomLog /dev/null combined` with Apache. You will then not see who tried what on a bad day.
+
 ## Configuration
 
 Everything happens in `config.php`, which holds nothing but literal values: write the one you want, there is nothing else to do.
