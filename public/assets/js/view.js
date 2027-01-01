@@ -7,6 +7,7 @@ import { hide, setText, show } from './dom.js';
 import { humanBytes, saveFile } from './files.js';
 import { request, t } from './i18n.js';
 import { offerLanguages } from './languages.js';
+import { receive } from './receive.js';
 
 const params = new URLSearchParams(window.location.search);
 const id = params.get('id');
@@ -47,18 +48,21 @@ let asked = false;
 const askFirst = (ev) => ev.preventDefault();
 
 async function fetchSecret(burns) {
-  sayStatus(t('decrypting'));
+  sayStatus(t('receiving', { percent: 0 }));
   offerLanguages(false);
   asked = true;
   // Before asking: from here on, leaving can lose what nobody has read.
   if (burns) window.addEventListener('beforeunload', askFirst);
   try {
-    data = await request('api.php?id=' + encodeURIComponent(id) + '&v=3');
+    data = await receive('api.php?id=' + encodeURIComponent(id) + '&v=3', {}, (share) => {
+      setText('status', t('receiving', { percent: Math.floor(share * 100) }));
+    });
   } catch (err) {
     window.removeEventListener('beforeunload', askFirst);
     asked = false;
     throw err;
   }
+  sayStatus(t('decrypting'));
   hide('burn-confirm');
   if (data.burn) window.addEventListener('beforeunload', askFirst);
 }

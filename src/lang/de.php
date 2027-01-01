@@ -423,6 +423,7 @@ return [
     'js.sending'              => 'Wird gesendet… {percent} %',
     'js.loading'              => 'Wird geladen…',
     'js.decrypting'           => 'Wird entschlüsselt…',
+    'js.receiving'            => 'Empfang… {percent} %',
     'js.copied'               => 'Kopiert ✔',
     'js.copy_failed'          => 'Fehlgeschlagen: bitte von Hand kopieren',
     'js.show_password'        => 'Anzeigen',

@@ -497,24 +497,6 @@ await test('a single-use secret asks for its password before it is destroyed, an
   await q.close();
 });
 
-await test('leaving while a single-use secret is on its way asks first', async () => {
-  const { share } = await createSecret(page, { text: 'en chemin', burn: true });
-  const p = await context.newPage();
-  await p.goto(share);
-  await p.route('**/api.php?*v=3', async (route) => {
-    const res = await route.fetch();
-    await new Promise((done) => setTimeout(done, 1500));
-    await route.fulfill({ response: res });
-  });
-  let asked = 0;
-  p.on('dialog', (d) => { asked += 1; d.dismiss(); });
-  await p.click('#reveal-btn');
-  await p.evaluate(() => setTimeout(() => location.reload(), 0));
-  await p.waitForSelector('#content:not(.hidden)');
-  assertEq('1 en chemin', `${asked} ${await p.textContent('#secret-text')}`, 'and it arrives');
-  await p.close({ runBeforeUnload: false });
-});
-
 await test('what appears is announced to a screen reader, and fields are named without their buttons', async () => {
   const role = (p, id) => p.getAttribute(`#${id}`, 'role');
   await page.goto(`${BASE}/index.php`);

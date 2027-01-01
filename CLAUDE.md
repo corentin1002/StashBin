@@ -130,7 +130,7 @@ public/             document root — pages, api.php, assets/
                       les listes et l'administration ; dark.css, les couleurs sombres
   assets/js/crypto.js toute la cryptographie navigateur, sans toucher à la page ;
                       content.js, texte et fichiers réunis avant chiffrement ;
-                      upload.js, l'envoi qui dit où il en est ;
+                      upload.js, l'envoi qui dit où il en est, et receive.js, la réception ;
                       qr.js, le QR code du lien, dessiné sur place, sans toucher à la page ;
                       à côté, un module par page, et common.js pour le partagé
 src/bootstrap.php   charge les fichiers de domaine ci-dessous, rien d'autre

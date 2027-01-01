@@ -18,6 +18,7 @@ import { browser, summary } from './browser/setup.mjs';
 const parts = [
   'crypto',
   'journeys',
+  'reading',
   'rules',
   'proxy',
   'attachment',
@@ -34,7 +35,7 @@ const parts = [
   'clients',
 ];
 // A file left out of the list would be tests that silently never run.
-const helpers = ['setup', 'scan'];
+const helpers = ['setup', 'scan', 'relay'];
 const found = readdirSync(new URL('./browser/', import.meta.url)).map((file) => file.replace('.mjs', ''));
 // From "run.sh --only".
 const only = (process.env.STASHBIN_ONLY || '').split(',').filter(Boolean);

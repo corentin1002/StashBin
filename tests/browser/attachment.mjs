@@ -268,7 +268,7 @@ await test('pressing Enter twice on the password still saves the file once', asy
   await p.goto(share);
   await p.waitForSelector('#password-prompt:not(.hidden)');
   await p.fill('#paste-password', 'phrase');
-  await p.evaluate(() => { for (let i = 0; i < 2; i += 1) document.querySelector('#password-form button').click(); });
+  await p.evaluate(() => { for (let i = 0; i < 2; i += 1) document.querySelector('#password-form button[type="submit"]').click(); });
   await p.waitForSelector('#content:not(.hidden)');
   await p.waitForTimeout(1500);
   let saved = 0;

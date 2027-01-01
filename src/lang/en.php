@@ -424,6 +424,7 @@ return [
     'js.sending'              => 'Sending… {percent}%',
     'js.loading'              => 'Loading…',
     'js.decrypting'           => 'Decrypting…',
+    'js.receiving'            => 'Receiving… {percent}%',
     'js.copied'               => 'Copied ✔',
     'js.copy_failed'          => 'Failed: copy it by hand',
     'js.show_password'        => 'Show',

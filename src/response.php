@@ -21,7 +21,10 @@ function json_out(int $status, array $data): never
 {
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode($data, JSON_UNESCAPED_SLASHES);
+    $body = (string) json_encode($data, JSON_UNESCAPED_SLASHES);
+    // For assets/js/receive.js: files can take a while to arrive.
+    header('X-Body-Size: ' . strlen($body));
+    echo $body;
     exit;
 }
 

@@ -431,6 +431,7 @@ return [
     'js.sending'              => 'Envoi… {percent} %',
     'js.loading'              => 'Chargement…',
     'js.decrypting'           => 'Déchiffrement…',
+    'js.receiving'            => 'Réception… {percent} %',
     'js.copied'               => 'Copié ✔',
     'js.copy_failed'          => 'Échec : copiez à la main',
     'js.show_password'        => 'Afficher',
