@@ -170,10 +170,14 @@ Avec SQLite, ne copiez pas le fichier pendant que le site tourne : des écriture
 # Garde une copie par jour, pendant sept jours.
 set -eu
 umask 077
+source=/var/www/StashBin/data/stashbin.sqlite
 dir=/var/backups/stashbin
 file="$dir/stashbin-$(date +%F-%H%M%S).sqlite"
-sqlite3 /var/www/StashBin/data/stashbin.sqlite ".backup '$file'"
+# sqlite3 créerait un fichier absent, et ne sauvegarderait rien.
+[ -s "$source" ] || { echo "Aucune base dans $source" >&2; exit 1; }
+sqlite3 "$source" ".backup '$file'"
 [ "$(sqlite3 "$file" 'PRAGMA integrity_check')" = ok ]
+sqlite3 "$file" 'SELECT COUNT(*) FROM users' >/dev/null
 find "$dir" -name 'stashbin-*.sqlite' -mtime +7 -delete
 ```
 
@@ -184,7 +188,32 @@ echo '30 3 * * *  www-data  /usr/local/sbin/stashbin-backup' >> /etc/cron.d/stas
 runuser -u www-data -- /usr/local/sbin/stashbin-backup
 ```
 
-Avec MariaDB ou MySQL, `mysqldump --single-transaction stashbin` fait la même chose ; avec PostgreSQL, `pg_dump stashbin`. Gardez aussi une copie de `config.php`, et envoyez les sauvegardes sur une autre machine : sur celle-ci, elles ne survivent pas à sa perte.
+**Avec MariaDB, MySQL ou PostgreSQL**, ce script ne trouverait rien à garder. Le même fichier devient, pour un serveur sur cette machine où `root` se connecte sans mot de passe :
+
+```sh
+#!/bin/sh
+# Garde une copie par jour, pendant sept jours.
+set -eu
+umask 077
+dir=/var/backups/stashbin
+file="$dir/stashbin-$(date +%F-%H%M%S).sql"
+# MariaDB ou MySQL :
+mysqldump --single-transaction stashbin > "$file"
+# PostgreSQL:
+# runuser -u postgres -- pg_dump --clean --if-exists stashbin > "$file"
+# Une copie interrompue ne finit pas par cette ligne.
+tail -n 20 "$file" | grep -qi 'dump complete'
+find "$dir" -name 'stashbin-*.sql' -mtime +7 -delete
+```
+
+```bash
+chmod 755 /usr/local/sbin/stashbin-backup
+install -d -m 700 /var/backups/stashbin
+echo '30 3 * * *  root  /usr/local/sbin/stashbin-backup' >> /etc/cron.d/stashbin
+/usr/local/sbin/stashbin-backup
+```
+
+Gardez aussi une copie de `config.php`, et envoyez les sauvegardes sur une autre machine : sur celle-ci, elles ne survivent pas à sa perte.
 
 > **Une sauvegarde se souvient de ce que le site a oublié.** Elle contient encore le chiffré des secrets lus, supprimés ou expirés depuis. Personne ne peut le déchiffrer sans le lien, mais c'est une raison de garder les sauvegardes quelques jours, pas des années.
 >
@@ -196,7 +225,7 @@ Lisez d'abord le [changelog](CHANGELOG.md) (en anglais), puis :
 
 ```bash
 cd /var/www/StashBin
-runuser -u www-data -- /usr/local/sbin/stashbin-backup
+runuser -u www-data -- /usr/local/sbin/stashbin-backup    # sans « runuser » si ce n'est pas SQLite
 git rev-parse HEAD                                  # à noter : c'est le retour possible
 git fetch
 git -c user.name=server -c user.email=root@localhost merge --no-edit origin/main
@@ -226,6 +255,13 @@ rm -f stashbin.sqlite-wal stashbin.sqlite-shm
 install -o www-data -g www-data -m 640 /var/backups/stashbin/<fichier>.sqlite stashbin.sqlite
 runuser -u www-data -- php ../bin/user.php list
 systemctl start apache2 cron
+```
+
+Avec un autre moteur, à la place des deux lignes du milieu :
+
+```bash
+mysql stashbin < /var/backups/stashbin/<fichier>.sql
+runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 stashbin < /var/backups/stashbin/<fichier>.sql    # PostgreSQL
 ```
 
 Sur un nouveau serveur, installez jusqu'à l'étape 3, restaurez, puis reprenez à l'étape 5.

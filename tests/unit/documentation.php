@@ -127,3 +127,17 @@ test('the version shown is the latest one in the changelog', function () {
     preg_match('/^## \\[(\\d[^\\]]*)\\]/m', file_get_contents(ROOT . '/CHANGELOG.md'), $m);
     assert_eq($m[1], STASHBIN_VERSION, 'STASHBIN_VERSION in src/html.php follows each release');
 });
+
+test('the backup script of the guide refuses to back up a database that is not there', function () {
+    $dir = sys_get_temp_dir() . '/stashbin-backup-' . getmypid();
+    mkdir($dir);
+    foreach (['DEPLOYMENT.md', 'DEPLOYMENT.fr.md'] as $guide) {
+        assert_eq(1, preg_match('/```sh\n(#!\/bin\/sh\n(?:(?!```).)*?sqlite3.*?)```/s', (string) file_get_contents(ROOT . "/$guide"), $m), "$guide: the script");
+        $script = str_replace(['/var/www/StashBin/data', '/var/backups/stashbin'], [$dir, $dir], $m[1]);
+        exec('sh -c ' . escapeshellarg($script) . ' 2>&1', $said, $code);
+        assert_eq(1, $code, "$guide: it fails");
+        assert_contains($dir, implode("\n", $said), 'and says where it looked');
+        assert_eq([], glob("$dir/*"), 'leaving no empty copy behind');
+    }
+    rmdir($dir);
+});

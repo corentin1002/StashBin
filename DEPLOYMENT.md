@@ -170,10 +170,14 @@ With SQLite, do not copy the file while the site runs: recent writes may sit in 
 # Keeps one copy a day, for seven days.
 set -eu
 umask 077
+source=/var/www/StashBin/data/stashbin.sqlite
 dir=/var/backups/stashbin
 file="$dir/stashbin-$(date +%F-%H%M%S).sqlite"
-sqlite3 /var/www/StashBin/data/stashbin.sqlite ".backup '$file'"
+# sqlite3 would create a missing file, and back up nothing.
+[ -s "$source" ] || { echo "No database at $source" >&2; exit 1; }
+sqlite3 "$source" ".backup '$file'"
 [ "$(sqlite3 "$file" 'PRAGMA integrity_check')" = ok ]
+sqlite3 "$file" 'SELECT COUNT(*) FROM users' >/dev/null
 find "$dir" -name 'stashbin-*.sqlite' -mtime +7 -delete
 ```
 
@@ -184,7 +188,32 @@ echo '30 3 * * *  www-data  /usr/local/sbin/stashbin-backup' >> /etc/cron.d/stas
 runuser -u www-data -- /usr/local/sbin/stashbin-backup
 ```
 
-With MariaDB or MySQL, `mysqldump --single-transaction stashbin` does the same; with PostgreSQL, `pg_dump stashbin`. Keep a copy of `config.php` too, and send the backups to another machine: on this one, they do not survive its loss.
+**With MariaDB, MySQL or PostgreSQL**, that script would find nothing to keep. The same file becomes, for a server on this machine where `root` connects without a password:
+
+```sh
+#!/bin/sh
+# Keeps one copy a day, for seven days.
+set -eu
+umask 077
+dir=/var/backups/stashbin
+file="$dir/stashbin-$(date +%F-%H%M%S).sql"
+# MariaDB or MySQL:
+mysqldump --single-transaction stashbin > "$file"
+# PostgreSQL:
+# runuser -u postgres -- pg_dump --clean --if-exists stashbin > "$file"
+# A copy cut short does not end with this line.
+tail -n 20 "$file" | grep -qi 'dump complete'
+find "$dir" -name 'stashbin-*.sql' -mtime +7 -delete
+```
+
+```bash
+chmod 755 /usr/local/sbin/stashbin-backup
+install -d -m 700 /var/backups/stashbin
+echo '30 3 * * *  root  /usr/local/sbin/stashbin-backup' >> /etc/cron.d/stashbin
+/usr/local/sbin/stashbin-backup
+```
+
+Keep a copy of `config.php` too, and send the backups to another machine: on this one, they do not survive its loss.
 
 > **A backup remembers what the site has forgotten.** It still holds the ciphertext of secrets read, deleted or expired since. Nobody can decrypt it without the link, but that is a reason to keep backups for days, not years.
 >
@@ -196,7 +225,7 @@ Read the [changelog](CHANGELOG.md) first, then:
 
 ```bash
 cd /var/www/StashBin
-runuser -u www-data -- /usr/local/sbin/stashbin-backup
+runuser -u www-data -- /usr/local/sbin/stashbin-backup    # without "runuser" if it is not SQLite
 git rev-parse HEAD                                  # note it: the way back
 git fetch
 git -c user.name=server -c user.email=root@localhost merge --no-edit origin/main
@@ -226,6 +255,13 @@ rm -f stashbin.sqlite-wal stashbin.sqlite-shm
 install -o www-data -g www-data -m 640 /var/backups/stashbin/<file>.sqlite stashbin.sqlite
 runuser -u www-data -- php ../bin/user.php list
 systemctl start apache2 cron
+```
+
+With another engine, in place of the two lines in the middle:
+
+```bash
+mysql stashbin < /var/backups/stashbin/<file>.sql
+runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 stashbin < /var/backups/stashbin/<file>.sql    # PostgreSQL
 ```
 
 On a new server, install up to step 3, restore, then carry on from step 5.
