@@ -158,8 +158,8 @@ return [
     // marked Secure, and every access is logged as coming from the proxy.
     //
     // Only the last address in X-Forwarded-For is read: it is the one your
-    // proxy added itself. Behind two proxies in a row, have the outer one's
-    // answer carried over by the inner one (nginx: the realip module).
+    // proxy added itself. DEPLOYMENT.md shows what the proxy has to send, and
+    // what changes with two of them in a row.
     'trust_proxy' => false,
 
     // How many accesses are recorded per secret. Anyone holding a link can

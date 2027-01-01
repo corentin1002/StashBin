@@ -43,7 +43,7 @@ The web server can read the code but not change it; `data/` is the only place it
 
 The defaults suit a server that visitors reach directly. Edit `config.php` if:
 
-- **a reverse proxy stands in front**: set `trust_proxy` to `true`;
+- **a reverse proxy stands in front**: set `trust_proxy` to `true`, and the proxy itself as shown [further down](#behind-a-reverse-proxy);
 - **you want MariaDB, MySQL or PostgreSQL**: install `php-mysql` or `php-pgsql`, create the database, then fill in `db` (see [Database](docs/ADMINISTRATION.md#database));
 - **your company has an Active Directory or an LDAP server**: install `php-ldap`, fill in `ldap` (see [Company directory](docs/ADMINISTRATION.md#company-directory)), then run `php bin/directory.php`. `config.php` then holds a password: `chown root:www-data config.php && chmod 640 config.php`;
 - **your company has a sign-in page of its own** (Microsoft Entra ID, Google Workspace, Okta, Keycloak): install `php-curl`, fill in `sso` (see [Single sign-on](docs/ADMINISTRATION.md#single-sign-on)), then run `php bin/sso.php`. Protect `config.php` in the same way;
@@ -227,7 +227,47 @@ systemctl start apache2 cron
 
 On a new server, install up to step 3, restore, then carry on from step 5.
 
+If that server has no certificate yet, the restored database still sends visitors to HTTPS, where nobody answers. Have it forget, until an administrator signs in over HTTPS:
+
+```bash
+cd /var/www/StashBin
+runuser -u www-data -- php -r 'require "src/bootstrap.php"; db()->prepare("DELETE FROM milestones WHERE name = ?")->execute(["https"]);'
+```
+
 > **Restoring also undoes what happened since the backup.** A single-use secret already read can be read again, a number of reads starts over from where it was, a deleted one is back, and so are disabled accounts, revoked tokens and old passwords. Restore the most recent backup, and disable again whatever has to be. Expired secrets stay unreadable.
+
+## Behind a reverse proxy
+
+When another server handles HTTPS and passes requests on, StashBin only knows what that server tells it. Set `trust_proxy` to `true` in `config.php`, and make sure that visitors can only come through the proxy: anyone reaching StashBin directly could then write these headers themselves. With nginx as the proxy, in its HTTPS `server` block:
+
+```nginx
+location / {
+    proxy_pass http://192.0.2.20;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 16m;
+}
+```
+
+With Apache, after `a2enmod proxy_http headers`, in its `<VirtualHost *:443>`:
+
+```apache
+ProxyPass / http://192.0.2.20/
+ProxyPassReverse / http://192.0.2.20/
+ProxyPreserveHost On
+RequestHeader set X-Forwarded-Proto "https"
+```
+
+The two `X-Forwarded` headers matter. Without `X-Forwarded-Proto`, the sign-in cookie is not protected; without `X-Forwarded-For`, all visitors share one address, and the failed sign-ins of one lock out the others. Apache adds the second by itself. **Administration → Status** says which one is missing, and shows your address as StashBin sees it.
+
+**With two proxies in a row**, a CDN then nginx for instance, StashBin reads the address the last one saw: the first proxy's. The last one has to carry over what the first one said. With nginx, in the same `location`, in place of its `X-Forwarded-Proto` line, `192.0.2.10` being the first proxy:
+
+```nginx
+set_real_ip_from 192.0.2.10;
+real_ip_header X-Forwarded-For;
+proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+```
 
 ## Other systems
 

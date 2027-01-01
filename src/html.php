@@ -176,7 +176,7 @@ function check_list(array $checks): string
         $html .= '<li class="check" data-check="' . e($name) . '" data-level="' . $check['level'] . '">'
             . '<span class="badge">' . e(t('admin.level_' . $check['level'])) . '</span>'
             . '<div><strong>' . e(t('health.' . $name)) . '</strong>'
-            . '<p>' . e(t('health.' . $check['message'])) . '</p></div></li>';
+            . '<p>' . e(t('health.' . $check['message'], $check['vars'] ?? [])) . '</p></div></li>';
     }
     return $html . "</ul>\n";
 }

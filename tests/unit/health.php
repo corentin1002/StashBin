@@ -5,7 +5,7 @@ declare(strict_types=1);
 group('Health — health_checks()');
 
 $healthy = [
-    'now' => 1_000_000, 'https' => true, 'host' => 'stash.example', 'remote' => '203.0.113.7',
+    'now' => 1_000_000, 'https' => true, 'forwarded_proto' => '', 'host' => 'stash.example', 'remote' => '203.0.113.7',
     'forwarded_for' => null, 'trust_proxy' => false,
     'document_root' => '/srv/stashbin/public', 'project_root' => '/srv/stashbin',
     'writable' => true, 'post_max' => 8 * 1024 ** 2, 'max_size' => 2 * 1024 ** 2,
@@ -25,6 +25,8 @@ test('plain HTTP is critical, except on the machine itself', function () use ($v
     foreach (['localhost', 'localhost:8080', '127.0.0.1:80', '[::1]:8080'] as $host) {
         assert_eq(['ok', 'https_ok'], $verdict('https', ['https' => false, 'host' => $host]), $host);
     }
+    assert_eq(['critical', 'https_unannounced'], $verdict('https', ['https' => false, 'trust_proxy' => true]), 'a proxy that does not say');
+    assert_eq(['critical', 'https_missing'], $verdict('https', ['https' => false, 'trust_proxy' => true, 'forwarded_proto' => 'http']), 'or says there is none');
     assert_eq('critical', $verdict('https', ['https' => false, 'host' => 'localhost.example'])[0], 'a name that only starts like it');
 });
 
@@ -39,7 +41,10 @@ test('a proxy is reported when undeclared, or declared and absent', function () 
     assert_eq(['warn', 'proxy_undeclared'], $verdict('proxy', ['forwarded_for' => '198.51.100.4']), 'undeclared');
     assert_eq('ok', $verdict('proxy', ['forwarded_for' => '1.2.3.4, 203.0.113.7'])[0], 'one that restores the address itself');
     assert_eq(['error', 'proxy_absent'], $verdict('proxy', ['trust_proxy' => true]), 'declared, absent');
-    assert_eq(['ok', 'proxy_trusted'], $verdict('proxy', ['trust_proxy' => true, 'forwarded_for' => '198.51.100.4']), 'both');
+    $declared = static fn (string $addresses): array => $verdict('proxy', ['trust_proxy' => true, 'forwarded_for' => $addresses]);
+    assert_eq(['ok', 'proxy_trusted', ['address' => '198.51.100.4']], $declared('198.51.100.4'), 'both, with the address read');
+    assert_eq(['error', 'proxy_several', ['address' => '192.0.2.10']], $declared('198.51.100.4, 192.0.2.10'), 'a second proxy, taken for the visitor');
+    assert_eq('ok', $declared('198.51.100.4, 198.51.100.4')[0], 'a second proxy, told about the first');
 });
 
 test('a database that cannot be written, or is out of date, is a problem', function () use ($verdict) {

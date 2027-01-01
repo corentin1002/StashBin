@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - "How to use one", on the tokens page, leads to the API documentation again.
+- **Status says what the proxy is missing**, with the line to add, instead of advising to turn `trust_proxy` on and off at once. It notices two proxies in a row, which make all visitors share one address, and shows yours as StashBin sees it. The deployment guide now shows how to set the proxy.
 - Behind a proxy that does not say that visitors are on HTTPS, pages no longer redirect to themselves for ever.
 
 ### Security

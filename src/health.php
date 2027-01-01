@@ -16,6 +16,7 @@ function health_facts(): array
     return [
         'now'           => time(),
         'https'         => request_is_https(),
+        'forwarded_proto' => trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')),
         'host'          => (string) ($_SERVER['HTTP_HOST'] ?? ''),
         'remote'        => $_SERVER['REMOTE_ADDR'] ?? null,
         'forwarded_for' => $_SERVER['HTTP_X_FORWARDED_FOR'] ?? null,
@@ -50,22 +51,33 @@ function rules_state(array $config): string
 // "error" (a promise is not kept) or "critical" (nothing works, or not safely).
 // "message" names what to say about it, under "health." in the dictionaries.
 //
-// @return array<string,array{level:string,message:string}>
+// @return array<string,array{level:string,message:string,vars?:array<string,string>}>
 function health_checks(array $f): array
 {
     $verdict = static fn (string $level, string $message): array => ['level' => $level, 'message' => $message];
 
     // Browsers offer cryptography over HTTPS and on the machine itself, nowhere
     // else: over plain HTTP nothing can be created or read.
-    $https = $f['https'] || is_loopback($f['host']) ? $verdict('ok', 'https_ok') : $verdict('critical', 'https_missing');
+    if ($f['https'] || is_loopback($f['host'])) {
+        $https = $verdict('ok', 'https_ok');
+    } else {
+        $https = $f['trust_proxy'] && $f['forwarded_proto'] === ''
+            ? $verdict('critical', 'https_unannounced')
+            : $verdict('critical', 'https_missing');
+    }
 
     // A proxy that is there and not declared makes every visitor share one
     // address, in the access log and in the count of failed sign-ins. One that
     // is declared and not there lets each visitor choose theirs.
-    $hops = explode(',', (string) $f['forwarded_for']);
-    $last = trim(end($hops));
-    if ($f['trust_proxy']) {
-        $proxy = $last === '' ? $verdict('error', 'proxy_absent') : $verdict('ok', 'proxy_trusted');
+    $hops = array_map('trim', explode(',', (string) $f['forwarded_for']));
+    $last = end($hops);
+    if ($f['trust_proxy'] && $last === '') {
+        $proxy = $verdict('error', 'proxy_absent');
+    } elseif ($f['trust_proxy']) {
+        // The last address is the one believed. When another proxy comes first, it
+        // is that proxy's, for everybody: an administrator forges no header.
+        $proxy = $verdict(...($hops[0] === $last ? ['ok', 'proxy_trusted'] : ['error', 'proxy_several']))
+            + ['vars' => ['address' => (string) pick_client_ip($f['remote'], $f['forwarded_for'], true)]];
     } else {
         $proxy = $last !== '' && $last !== $f['remote']
             ? $verdict('warn', 'proxy_undeclared')

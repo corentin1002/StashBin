@@ -43,7 +43,7 @@ Le serveur web peut lire le code mais pas le modifier ; `data/` est le seul endr
 
 Les valeurs par défaut conviennent à un serveur que les visiteurs atteignent directement. Modifiez `config.php` si :
 
-- **un proxy inverse est placé devant** : mettez `trust_proxy` à `true` ;
+- **un proxy inverse est placé devant** : mettez `trust_proxy` à `true`, et réglez le proxy lui-même comme indiqué [plus bas](#derrière-un-proxy-inverse) ;
 - **vous voulez MariaDB, MySQL ou PostgreSQL** : installez `php-mysql` ou `php-pgsql`, créez la base, puis remplissez `db` (voir [Base de données](docs/ADMINISTRATION.fr.md#base-de-données)) ;
 - **votre entreprise a un Active Directory ou un serveur LDAP** : installez `php-ldap`, remplissez `ldap` (voir [Annuaire d'entreprise](docs/ADMINISTRATION.fr.md#annuaire-dentreprise)), puis lancez `php bin/directory.php`. `config.php` contient alors un mot de passe : `chown root:www-data config.php && chmod 640 config.php` ;
 - **votre entreprise a sa propre page de connexion** (Microsoft Entra ID, Google Workspace, Okta, Keycloak) : installez `php-curl`, remplissez `sso` (voir [Connexion unique](docs/ADMINISTRATION.fr.md#connexion-unique)), puis lancez `php bin/sso.php`. Protégez `config.php` de la même façon ;
@@ -227,7 +227,47 @@ systemctl start apache2 cron
 
 Sur un nouveau serveur, installez jusqu'à l'étape 3, restaurez, puis reprenez à l'étape 5.
 
+Si ce serveur n'a pas encore de certificat, la base restaurée envoie quand même les visiteurs vers HTTPS, où personne ne répond. Faites-le-lui oublier, jusqu'à ce qu'un administrateur se connecte en HTTPS :
+
+```bash
+cd /var/www/StashBin
+runuser -u www-data -- php -r 'require "src/bootstrap.php"; db()->prepare("DELETE FROM milestones WHERE name = ?")->execute(["https"]);'
+```
+
 > **Restaurer annule aussi ce qui s'est passé depuis la sauvegarde.** Un secret à usage unique déjà lu peut l'être de nouveau, un nombre de lectures repart d'où il en était, un secret supprimé est de retour, tout comme les comptes désactivés, les tokens révoqués et les anciens mots de passe. Restaurez la sauvegarde la plus récente, et désactivez à nouveau ce qui doit l'être. Les secrets expirés restent illisibles.
+
+## Derrière un proxy inverse
+
+Quand un autre serveur s'occupe du HTTPS et transmet les requêtes, StashBin ne sait que ce que ce serveur lui dit. Mettez `trust_proxy` à `true` dans `config.php`, et assurez-vous que les visiteurs ne peuvent passer que par le proxy : qui atteindrait StashBin directement pourrait écrire ces en-têtes lui-même. Si le proxy est nginx, dans son bloc `server` en HTTPS :
+
+```nginx
+location / {
+    proxy_pass http://192.0.2.20;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 16m;
+}
+```
+
+Si c'est Apache, après `a2enmod proxy_http headers`, dans son `<VirtualHost *:443>` :
+
+```apache
+ProxyPass / http://192.0.2.20/
+ProxyPassReverse / http://192.0.2.20/
+ProxyPreserveHost On
+RequestHeader set X-Forwarded-Proto "https"
+```
+
+Les deux en-têtes `X-Forwarded` comptent. Sans `X-Forwarded-Proto`, le cookie de connexion n'est pas protégé ; sans `X-Forwarded-For`, tous les visiteurs partagent une seule adresse, et les échecs de connexion de l'un bloquent les autres. Apache ajoute le second de lui-même. **Administration → État** dit lequel manque, et montre votre adresse telle que StashBin la voit.
+
+**Avec deux proxys à la suite**, un CDN puis nginx par exemple, StashBin lit l'adresse que le dernier a vue : celle du premier proxy. Le dernier doit reprendre ce que le premier a dit. Avec nginx, dans le même `location`, à la place de sa ligne `X-Forwarded-Proto`, `192.0.2.10` étant le premier proxy :
+
+```nginx
+set_real_ip_from 192.0.2.10;
+real_ip_header X-Forwarded-For;
+proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+```
 
 ## Autres systèmes
 

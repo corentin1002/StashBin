@@ -138,7 +138,7 @@ test('plain HTTP leads to HTTPS once an administrator was seen there, and never 
     db()->exec("DELETE FROM milestones WHERE name = 'https'");
 });
 
-test('behind a declared proxy, the cookie is Secure and the reader is the one it names', function () use ($http) {
+test('behind a declared proxy, the cookie is Secure and the reader is the one it names', function () use ($http, $user, $pass) {
     $forwarded = ['X-Forwarded-Proto' => 'https', 'X-Forwarded-For' => '198.51.100.7, 203.0.113.9'];
     $id = $http->createSecret()->json()['id'];
     $seen = static function (Http $client) use ($id, $forwarded): array {
@@ -147,8 +147,12 @@ test('behind a declared proxy, the cookie is Secure and the reader is the one it
         $ip = db()->query('SELECT ip FROM paste_reads WHERE paste_id = ' . db()->quote($id) . ' ORDER BY id DESC LIMIT 1')->fetchColumn();
         return [str_contains(strtolower($cookie), 'secure'), $ip];
     };
-    with_instance(['STASHBIN_TRUST_PROXY' => '1'], static function (string $base) use ($seen): void {
+    with_instance(['STASHBIN_TRUST_PROXY' => '1'], static function (string $base) use ($seen, $user, $pass): void {
         assert_eq([true, '203.0.113.9'], $seen(new Http($base)), 'declared');
+        $admin = new Http($base);
+        $admin->login($user, $pass);
+        $page = $admin->request('GET', '/admin.php', null, ['X-Forwarded-For' => '203.0.113.9'])->body;
+        assert_matches('/vue d’ici\x{A0}: 203\.0\.113\.9\./u', $page, 'which an administrator can check');
     });
     with_instance(['STASHBIN_TRUST_PROXY' => null], static function (string $base) use ($seen): void {
         assert_eq([false, '127.0.0.1'], $seen(new Http($base)), 'undeclared: nobody chooses their own address');
