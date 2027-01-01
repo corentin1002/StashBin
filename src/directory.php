@@ -27,12 +27,12 @@ function company_names_admins(string $source): bool
 }
 
 // The account these credentials open according to the directory; null for none,
-// false when there were too many failures.
+// or how long to wait when there were too many failures: see sign_in().
 //
 // Everything that fails goes through the same steps, so that the time it takes
 // does not tell who exists. $local is for a name that belongs to one of our own
 // accounts: the directory is never asked about it, only kept as busy.
-function directory_sign_in(string $typed, string $password, bool $local): array|false|null
+function directory_sign_in(string $typed, string $password, bool $local): array|int|null
 {
     $settings = ldap_settings(config());
     $ldap = ldap_reader($settings);
@@ -47,16 +47,17 @@ function directory_sign_in(string $typed, string $password, bool $local): array|
         foreach (array_filter([$settings['group'], $settings['admin_group']]) as $group) {
             ldap_in_group($ldap, $settings, $group, $nobody, 'nobody');
         }
-        claim_attempts([hash('sha256', $nobody) => (int) $settings['max_failures']]);
+        claim_attempts([hash('sha256', $nobody) => (int) $settings['max_failures']], ldap_failure_window($settings));
         ldap_password_opens($settings, $nobody, random_token(16));
         return null;
     }
     // Counted against the person rather than the name typed, which can be spelled
     // in many ways. Fewer than the directory itself allows: past its own limit
     // it locks the account, and a stranger could close everybody's.
-    $attempt = claim_attempts([hash('sha256', 'directory:' . $person['id']) => (int) $settings['max_failures']]);
+    $bucket = hash('sha256', 'directory:' . $person['id']);
+    $attempt = claim_attempts([$bucket => (int) $settings['max_failures']], ldap_failure_window($settings));
     if ($attempt === null) {
-        return false;
+        return ldap_failure_window($settings);
     }
     try {
         $opens = ldap_password_opens($settings, $person['dn'], $password);
@@ -67,7 +68,9 @@ function directory_sign_in(string $typed, string $password, bool $local): array|
     if (!$opens) {
         return null;
     }
-    release_login_attempt($attempt);
+    // All of them, unlike those of an address: the right password has just set the
+    // directory's own count back to zero, and only its owner has it.
+    db()->prepare('DELETE FROM login_attempts WHERE bucket = ?')->execute([$bucket]);
     return $person['member'] ? directory_account($person) : null;
 }
 

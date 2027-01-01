@@ -119,6 +119,37 @@ test('failures count against the person, however the name is typed', function ()
     db()->exec('DELETE FROM login_attempts');
 });
 
+test('guesses spread over hours do not lock anybody out of their computer', function () use ($base, $ad, $boss, $dn, $settings) {
+    // The directory forgets after a pause without a failure, not after a while.
+    $try = static fn (string $password): Response => (new Http($base))->attemptLogin('alice', $password);
+    $older = static fn (int $seconds) => db()->prepare('UPDATE login_attempts SET at = at - ?')->execute([$seconds]);
+    $counted = static fn (): int => (int) (ldap_get_entries($boss, ldap_read($boss, $dn('alice'), '(objectClass=*)', ['badpwdcount']))[0]['badpwdcount'][0] ?? 0);
+    // Nothing is counted while nothing locks.
+    $locks = static fn (int $threshold): bool => !$ad || ldap_mod_replace($boss, 'DC=example,DC=org', ['lockoutThreshold' => [(string) $threshold]]);
+    assert_true($locks(5), 'the domain locks an account at the fifth failure');
+    assert_eq(302, $try('Alice-pass-1')->status, 'from zero');
+    for ($i = 1; $i <= 4; $i++) {
+        assert_eq(200, $try('no')->status, "failure $i");
+        $older($settings['lockout_reset'] * 60 - 10);
+    }
+    $res = $try('no');
+    assert_eq([429, '7260'], [$res->status, $res->header('Retry-After')], 'the fifth is not passed on, however late');
+    assert_contains('121 minutes', $res->body, 'and the wait is said');
+    assert_true(!$ad || $counted() === 4, 'the directory has counted four');
+    $older(110);
+    assert_eq(302, $try('Alice-pass-1')->status, 'it is once the directory has had its pause');
+    db()->exec('DELETE FROM login_attempts');
+
+    foreach (['no', 'no', 'no', 'Alice-pass-1', 'no', 'no', 'no', 'no'] as $password) {
+        $codes[] = $try($password)->status;
+    }
+    assert_eq([200, 200, 200, 302, 200, 200, 200, 200], $codes, 'the right password sets both counts back to zero');
+    assert_true(!$ad || $counted() === 4, 'the directory agrees');
+    db()->exec('DELETE FROM login_attempts');
+    assert_eq(302, $try('Alice-pass-1')->status, 'nobody was locked out');
+    $locks(0);
+});
+
 test('an account created here is never taken over by its namesake', function () use ($sign_in, $is_in, $group, $row) {
     create_account('carol', password_hash('her own password', PASSWORD_DEFAULT));
     $group('join', 'carol');

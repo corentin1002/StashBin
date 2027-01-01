@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = t('login.directory_down');
             $user = null;
         }
-        if ($user) {
+        if (is_array($user)) {
             // Whoever this browser was kept signed in as is not who signs in now.
             forget_login();
             open_session($user);
@@ -46,9 +46,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: index.php' . lang_param());
             exit;
         }
-        if ($user === false) {
+        if (is_int($user)) {
             http_response_code(429);
-            $error = t('login.throttled', ['minutes' => (int) ceil(login_window() / 60)]);
+            $error = t('login.throttled', ['minutes' => (int) ceil($user / 60)]);
         } elseif ($error === null) {
             $error = t('login.bad_credentials');
         }

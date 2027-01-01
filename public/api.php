@@ -118,7 +118,7 @@ if ($method === 'POST') {
             error_log('StashBin: directory: ' . $e->getMessage());
             json_error(503, 'directory_down');
         }
-        if ($user === false) {
+        if (is_int($user)) {
             json_error(429, 'throttled');
         }
         if ($user === null && auth_enabled()) {

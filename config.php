@@ -91,9 +91,12 @@ return [
     // Without "group", everybody in the directory may create secrets. Without
     // "admin_group", administrators are named from the users page.
     //
-    // 'max_failures' (4) is how many wrong passwords one person may send during
-    // login_window. Keep it below what locks an account in the directory:
-    // a stranger could otherwise lock people out of their own computers.
+    // 'max_failures' (4) is how many wrong passwords one person may send before
+    // StashBin stops asking, and 'lockout_reset' (30) the minutes without a failure
+    // after which the directory forgets those it counted. Keep the first below
+    // what locks an account there, and the second no shorter than what is set
+    // there ("Reset account lockout counter after"): a stranger could otherwise
+    // lock people out of their own computers. The wait is the product of the two.
     //
     // Keep an administrator created here: they get in when the directory is down.
     // "php bin/directory.php" tells whether all this works.

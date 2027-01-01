@@ -41,19 +41,25 @@ function login_window(): int
 // An attempt that is refused takes its own rows back, so that knocking on a
 // closed door does not keep it closed.
 //
+// $window is how long a failure counts there, in seconds. Rows are kept for the
+// longest one in use, and each count looks at its own.
+//
 // @param array<string,int> $buckets see login_buckets()
-function claim_attempts(array $buckets): ?array
+function claim_attempts(array $buckets, ?int $window = null): ?array
 {
     $now = time();
-    db()->prepare('DELETE FROM login_attempts WHERE at <= ?')->execute([$now - login_window()]);
+    $window ??= login_window();
+    $directory = ldap_settings(config());
+    $longest = max($window, login_window(), $directory === null ? 0 : ldap_failure_window($directory));
+    db()->prepare('DELETE FROM login_attempts WHERE at <= ?')->execute([$now - $longest]);
 
     $insert = db()->prepare('INSERT INTO login_attempts (bucket, at) VALUES (?, ?)');
-    $count = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE bucket = ?');
+    $count = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE bucket = ? AND at > ?');
     $claimed = [];
     foreach ($buckets as $bucket => $max) {
         $insert->execute([$bucket, $now]);
         $claimed[] = (int) db()->lastInsertId();
-        $count->execute([$bucket]);
+        $count->execute([$bucket, $now - $window]);
         $total = (int) $count->fetchColumn();
         $count->closeCursor();
         if ($total > $max) {
@@ -132,19 +138,20 @@ function is_local_name(string $username): bool
     return (int) $stmt->fetchColumn() > 0;
 }
 
-// The account these credentials open, null when they open none, or false when
-// too many attempts have failed lately to look at them at all. Every way in goes
-// through here, so that guessing is counted once, wherever it is tried.
+// The account these credentials open, or null when they open none. A number when
+// too many attempts have failed lately to look at them at all: how long until all
+// of those are forgotten, in seconds. Every way in goes through here, so that
+// guessing is counted once, wherever it is tried.
 //
 // Throws DirectoryUnavailable when the answer is the directory's to give, and it
 // gives none.
-function sign_in(string $username, string $password): array|false|null
+function sign_in(string $username, string $password): array|int|null
 {
     $username = trim($username);
     $attempt = claim_attempts(login_buckets($username, client_ip()));
     if ($attempt === null) {
         header('Retry-After: ' . login_window());
-        return false;
+        return login_window();
     }
     $user = verify_credentials($username, $password);
     // Our own accounts come first and are never looked for in the directory:
@@ -160,8 +167,8 @@ function sign_in(string $username, string $password): array|false|null
     if ($user !== null) {
         release_login_attempt($attempt);
     }
-    if ($user === false) {
-        header('Retry-After: ' . login_window());
+    if (is_int($user)) {
+        header("Retry-After: $user");
     } elseif ($user !== null) {
         note_login((int) $user['id']);
     }

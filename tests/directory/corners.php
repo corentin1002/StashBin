@@ -155,7 +155,7 @@ test('twenty requests of one session at the moment of the check all go through',
 test('guesses sent together do not get past the limit', function () use ($add) {
     $add('Target', 'target', 'Corner-pass-1');
     db()->exec('DELETE FROM login_attempts');
-    $said = at_once('echo directory_sign_in("target", "guess", false) === false ? "refused" : "asked";', array_fill(0, 12, []));
+    $said = at_once('echo is_int(directory_sign_in("target", "guess", false)) ? "refused" : "asked";', array_fill(0, 12, []));
     $asked = array_count_values($said)['asked'] ?? 0;
     assert_true($asked <= 4, "at most four reach the directory, not $asked");
     db()->exec('DELETE FROM login_attempts');

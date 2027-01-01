@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user['source'] === 'local') {
     // place to guess at leisure.
     if ($outcome === null) {
         $account = sign_in($user['username'], field($_POST, 'current'));
-        if ($account === false) {
+        if (is_int($account)) {
             http_response_code(429);
             $outcome = 'throttled';
         } elseif ($account === null) {

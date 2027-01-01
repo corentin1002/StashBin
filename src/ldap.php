@@ -56,9 +56,20 @@ function ldap_settings(array $config): ?array
         'group' => '',
         'admin_group' => '',
         'max_failures' => 4,
+        'lockout_reset' => 30,
         'recheck' => 900,
         'grace' => 86400,
     ];
+}
+
+// How long a wrong password counts against somebody, in seconds. The directory
+// does not count over a sliding window: it starts again from zero once
+// "lockout_reset" minutes have gone by without a failure. With as many of those
+// as there are failures allowed, one failure more always comes after such a
+// pause, and its count never gets past ours, however the guesses are spread.
+function ldap_failure_window(array $settings): int
+{
+    return max(1, (int) $settings['max_failures']) * max(1, (int) $settings['lockout_reset']) * 60 + 60;
 }
 
 // What keeps these settings from being used at all, or null. Passwords go
