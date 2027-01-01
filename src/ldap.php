@@ -1,6 +1,6 @@
 <?php
 // Asking the company's directory, Active Directory or another LDAP server, who
-// somebody is. Nothing here knows about our accounts: see src/directory.php.
+// somebody is. Nothing here knows about our accounts: see src/company.php.
 declare(strict_types=1);
 
 // The directory could not answer, or its settings are wrong. Never to be taken

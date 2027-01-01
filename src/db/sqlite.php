@@ -133,7 +133,7 @@ $migrate = static function (PDO $pdo) use ($jsonBool): void {
         }
     }
     // One account for one person of the directory, who is known by this and not
-    // by a name: see src/directory.php.
+    // by a name: see src/company.php.
     $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS users_by_person ON users (source, external_id)');
     // An account that is alone is the operator's. With several, nothing here
     // says which one is: bin/user.php promote does.

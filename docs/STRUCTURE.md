@@ -50,7 +50,8 @@ src/                shared code, one file per domain, loaded by bootstrap.php
 ├── request.php, response.php       what comes in, what goes out
 ├── session.php, credentials.php    who is signed in; passwords, invitations
 ├── attempts.php                    signing in, and slowing down whoever guesses
-├── ldap.php, directory.php         asking a company directory; its people's accounts
+├── company.php                     accounts that belong to the company, and for how long
+├── ldap.php, directory.php         asking a company directory; signing in through it
 ├── oidc.php, sso.php               asking an OpenID Connect provider; signing in with it
 ├── accounts.php, inventory.php     accounts; a creator's own secrets
 ├── tokens.php                      API tokens

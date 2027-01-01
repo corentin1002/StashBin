@@ -154,7 +154,7 @@ function invite_account(int $actor, int $target): ?string
     });
 }
 
-// "local", or who answers for it: see src/directory.php. Empty for no account.
+// "local", or who answers for it: see src/company.php. Empty for no account.
 function account_source(int $id): string
 {
     $stmt = db()->prepare('SELECT source FROM users WHERE id = ?');

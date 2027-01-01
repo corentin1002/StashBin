@@ -1,6 +1,6 @@
 <?php
 // Talking to the company's OpenID Connect provider: Microsoft Entra ID, Google,
-// Okta, Keycloak… Nothing here knows about our accounts: see src/directory.php.
+// Okta, Keycloak… Nothing here knows about our accounts: see src/company.php.
 //
 // OpenID Connect Core 1.0, authorization code flow, with PKCE (RFC 7636).
 declare(strict_types=1);
@@ -178,7 +178,7 @@ function sso_claims(string $token, array $settings, ?string $nonce, int $now): ?
     return $valid ? $claims : null;
 }
 
-// The person these claims are about, in the shape src/directory.php expects.
+// The person these claims are about, in the shape src/company.php expects.
 //
 // Known by the provider's permanent identifier, never by a name or an address:
 // those change hands. The provider is part of it, since another one could give

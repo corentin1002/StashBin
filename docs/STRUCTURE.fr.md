@@ -50,7 +50,8 @@ src/                code partagé, un fichier par domaine, chargé par bootstrap
 ├── request.php, response.php       ce qui entre, ce qui sort
 ├── session.php, credentials.php    qui est connecté ; mots de passe, invitations
 ├── attempts.php                    la connexion, et le frein à qui devine
-├── ldap.php, directory.php         interroger un annuaire ; les comptes de ses membres
+├── company.php                     comptes de l'entreprise, et jusqu'à quand
+├── ldap.php, directory.php         interroger un annuaire ; s'y connecter
 ├── oidc.php, sso.php               interroger un fournisseur OpenID Connect ; s'y connecter
 ├── accounts.php, inventory.php     comptes ; secrets d'un créateur
 ├── tokens.php                      tokens d'API

@@ -15,6 +15,7 @@ foreach ([
     'ldap',
     'oidc',
     'sso',
+    'company',
     'directory',
     'tokens',
     'accounts',
