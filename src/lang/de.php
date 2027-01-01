@@ -228,6 +228,7 @@ return [
     'invite.page_title' => 'StashBin — Passwort wählen',
     'invite.heading'    => 'Willkommen',
     'invite.intro'      => 'Wählen Sie das Passwort für Ihr Konto. Niemand sonst wird es kennen.',
+    'invite.account'    => 'Konto: {user}',
     'invite.submit'     => 'Passwort speichern',
     'invite.noscript'   => 'JavaScript ist deaktiviert. Das Einladungs-Token steht hinter dem # des Links, wo nur ein Skript es lesen kann.',
 

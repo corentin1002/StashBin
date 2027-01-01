@@ -229,6 +229,7 @@ return [
     'invite.page_title' => 'StashBin — Choose a password',
     'invite.heading'    => 'Welcome',
     'invite.intro'      => 'Choose the password of your account. Nobody else will know it.',
+    'invite.account'    => 'Account: {user}',
     'invite.submit'     => 'Save the password',
     'invite.noscript'   => 'JavaScript is disabled. The invitation token sits after the # of the link, where only a script can read it.',
 

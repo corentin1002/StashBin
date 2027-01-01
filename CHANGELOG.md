@@ -53,6 +53,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A browser that refuses cookies is told so when signing in, rather than "session expired" for ever. One whose cookie is damaged gets another.
 - Disabling an account was said to lose nothing, when it deletes its API tokens. It asks first when there are some.
 - Taking an administrator's rights away cancels the links they issued: the page now says for whom.
+- The page of an invitation says at once that the link is no longer good, rather than once a password is chosen, and names the account.
 - A name is recognised whatever its capitals, and two names can no longer differ by them alone, nor by a character that cannot be seen. A phone no longer adds a capital to the name typed.
 - `php bin/user.php` refuses words it does not understand: `add boss --admin` created an ordinary account without a word. `unlink` no longer replaces the password of a local account.
 

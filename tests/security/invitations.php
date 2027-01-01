@@ -39,6 +39,21 @@ test('an invitation works once, and only the latest one', function () use ($base
     delete_account($id);
 });
 
+test('the page of an invitation knows whether it is still good, without spending it', function () use ($base) {
+    $id = create_account('sec-asked');
+    $token = issue_invitation($id);
+    $c = new Http($base);
+    preg_match('/name="csrf" value="([^"]+)"/', $c->get('/invite.php')->body, $m);
+    $ask = static fn (string $token): array => (array) $c->post('/invite.php?check=1', ['csrf' => $m[1], 'token' => $token])->json();
+    assert_eq('sec-asked', $ask($token)['username'] ?? null, 'whose it is');
+    assert_contains('plus valable', $ask(str_repeat('a', 32))['refused'] ?? '', 'or that it is not');
+    $without = $c->post('/invite.php?check=1', ['token' => $token]);
+    assert_not_contains('sec-asked', $without->body, 'another site learns nothing');
+    assert_eq('accepted', accept_invitation($token, 'a long password'), 'not spent');
+    assert_true(isset($ask($token)['refused']), 'spent');
+    delete_account($id);
+});
+
 test('an invitation that expired, or whose account is disabled, opens nothing', function () {
     $id = create_account('sec-lapsed');
     $token = issue_invitation($id);

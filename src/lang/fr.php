@@ -236,6 +236,7 @@ return [
     'invite.page_title' => 'StashBin — Choisir un mot de passe',
     'invite.heading'    => 'Bienvenue',
     'invite.intro'      => 'Choisissez le mot de passe de votre compte. Personne d’autre ne le connaîtra.',
+    'invite.account'    => 'Compte : {user}',
     'invite.submit'     => 'Enregistrer le mot de passe',
     'invite.noscript'   => 'JavaScript est désactivé. Le jeton d’invitation se trouve après le # du lien, que seul un script peut lire.',
 
