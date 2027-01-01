@@ -124,6 +124,42 @@ function link_account(int $id, string $typed): ?string
     });
 }
 
+// Hands an account over to somebody of the company who has opened another since: what
+// that one has comes along, and it is gone. For single sign-on, whose people are only
+// known once they came; for the directory, or a new provider, as well. Says what stands
+// in the way, or null.
+function merge_account(int $kept, int $newcomer): ?string
+{
+    if ($kept === $newcomer) {
+        return 'These are the same account.';
+    }
+    if (source_settings(account_source($newcomer)) === null) {
+        return 'The second account has to be one that the company vouches for.';
+    }
+    return atomically(static function () use ($kept, $newcomer): ?string {
+        db()->prepare('UPDATE users SET verified = verified WHERE id IN (?, ?)')->execute([$kept, $newcomer]);
+        $stmt = db()->prepare('SELECT * FROM users WHERE id = ?');
+        $stmt->execute([$newcomer]);
+        $person = $stmt->fetch();
+        $stmt->closeCursor();
+        if ($person === false || (int) $person['disabled'] === 1) {
+            return 'The second account is disabled.';
+        }
+        db()->prepare('DELETE FROM sso_grants WHERE user_id = ?')->execute([$kept]);
+        foreach (['pastes' => 'owner_id', 'api_tokens' => 'user_id', 'sso_grants' => 'user_id'] as $table => $owner) {
+            db()->prepare("UPDATE $table SET $owner = ? WHERE $owner = ?")->execute([$kept, $newcomer]);
+        }
+        withdraw_invitations_of($newcomer);
+        revoke_invitation($kept);
+        db()->prepare('DELETE FROM users WHERE id = ?')->execute([$newcomer]);
+        db()->prepare(
+            'UPDATE users SET source = ?, external_id = ?, pass_hash = ?, verified = ?, left_at = ?, session_epoch = session_epoch + 1'
+            . (company_names_admins($person['source']) ? ', is_admin = ' . (int) $person['is_admin'] : '') . ' WHERE id = ?'
+        )->execute([$person['source'], $person['external_id'], $person['pass_hash'], $person['verified'], $person['left_at'], $kept]);
+        return null;
+    });
+}
+
 function unlink_account(int $id, string $password): void
 {
     atomically(static function () use ($id, $password): void {

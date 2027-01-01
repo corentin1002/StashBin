@@ -12,7 +12,8 @@
 //   php bin/user.php disable <user>  close it without deleting it
 //   php bin/user.php enable <user>   open it again
 //   php bin/user.php link <user> [name]   hand the account over to the person of
-//                                    that name in the company's directory
+//                                    that name in the company's directory, or to
+//                                    whoever opened the account of that name
 //   php bin/user.php unlink <user>   take it back, with a password of its own
 //   php bin/user.php list            list the accounts
 //   php bin/user.php space           what the secrets of each one take up
@@ -47,17 +48,23 @@ function prompt_password(string $label): string
     return $password;
 }
 
-function account_id(string $username): int
+function known_account_id(string $username): ?int
 {
     $stmt = db()->prepare('SELECT id FROM users WHERE username = ?');
     $stmt->execute([$username]);
     $id = $stmt->fetchColumn();
     $stmt->closeCursor();
-    if ($id === false) {
+    return $id === false ? null : (int) $id;
+}
+
+function account_id(string $username): int
+{
+    $id = known_account_id($username);
+    if ($id === null) {
         fwrite(STDERR, "User \"$username\" not found.\n");
         exit(1);
     }
-    return (int) $id;
+    return $id;
 }
 
 // What this account leaves behind is settled before it goes: nobody could delete
@@ -156,7 +163,19 @@ switch ($command) {
 
     case 'link':
         $id = account_id($username);
-        $problem = link_account($id, trim($argv[3] ?? $username));
+        $other = trim($argv[3] ?? '');
+        $theirs = $other === '' ? null : known_account_id($other);
+        if ($theirs !== null && !is_local_account($theirs)) {
+            $problem = merge_account($id, $theirs);
+            if ($problem === null) {
+                echo "\"$username\" now belongs to whoever opened \"$other\", with the secrets of both.\n";
+                break;
+            }
+        } elseif (ldap_settings(config()) === null && sso_settings(config()) !== null) {
+            $problem = "Have this person sign in once, and give the name of the account it opened: link $username $username~…";
+        } else {
+            $problem = link_account($id, $other === '' ? $username : $other);
+        }
         if ($problem !== null) {
             fwrite(STDERR, "$problem\n");
             exit(1);

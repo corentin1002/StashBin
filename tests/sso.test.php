@@ -286,6 +286,31 @@ test('a namesake gets an account of their own, and takes nothing', function () u
     assert_eq($id, (int) $row('alice')['id'], 'one account all along');
 });
 
+test('an account from before is handed over with its secrets, and what was created since', function () use ($sign_in, $is_in, $row, $age) {
+    $local = create_account('dana', password_hash('a long password', PASSWORD_DEFAULT));
+    [, $alice] = $sign_in('alice');
+    $newcomer = (int) $row('alice')['id'];
+    $paste = static fn (string $id, int $owner) => db()->prepare('INSERT INTO pastes (id, payload, created, delete_hash, owner_id) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$id, '{}', time(), 'x', $owner]);
+    $paste('merge-before-1234', $local);
+    $paste('merge-since-12345', $newcomer);
+    $token = create_token($newcomer, 'since', null);
+    assert_eq(1, run_cli('user.php', ['link', 'dana'])[0], 'not without saying to whom');
+    assert_eq(1, run_cli('user.php', ['link', 'alice', 'dana'])[0], 'nor the other way round');
+    [$code, $said] = run_cli('user.php', ['link', 'dana', 'alice']);
+    assert_eq(0, $code, $said);
+    assert_eq(false, $row('alice'), 'the newer account is gone');
+    assert_eq([false, null], [$is_in($alice), verify_credentials('dana', 'a long password')], 'what was open closes, and the old password is dead');
+    [, $alice] = $sign_in('alice');
+    assert_eq($local, (int) $row('alice')['id'], 'she signs in to the old one, under the name the company gives');
+    $list = $alice->get('/secrets.php')->body;
+    assert_contains('merge-before-1234', $list, 'her secrets from before');
+    assert_contains('merge-since-12345', $list, 'and those since');
+    $age('alice', 1000);
+    assert_true(token_owner($token) !== null, 'her token goes on, and the provider can still be asked');
+    db()->exec("DELETE FROM pastes WHERE id LIKE 'merge-%'");
+});
+
 group('Leaving the company');
 
 test('somebody disabled there is out at the next check; their tokens wait', function () use ($sign_in, $is_in, $row, $age, $change, $create) {

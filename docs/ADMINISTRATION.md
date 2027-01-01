@@ -191,7 +191,7 @@ At the provider, declare StashBin as a **web application** with the return addre
 - **This relies on offline access** (`offline_access`), requested when the provider lists it. Without it, or with `'offline' => false`, people may have to sign in again every day, and an API token stops a day after its owner's last sign-in.
 - **`issuer` has to be your company's own address.** One shared by all, such as Entra ID's `common`, is refused: it would let anybody in.
 - **Keep an administrator created here**: they get in when the provider is down.
-- **Existing accounts are not taken over.** Whoever has the same name as an account already here gets a new one, with a mark after the name. Programs use an [API token](API.md), not a password.
+- **Existing accounts are not taken over by themselves.** Whoever has the same name as an account already here gets a new one, with a mark after the name. To give them their old one back, with the secrets and tokens of both, have them sign in once, then `php bin/user.php link alice alice~3f2a1b`. Programs use an [API token](API.md), not a password.
 
 People are named after `preferred_username`, or their email address without it; `'name'` picks another claim. A link issued by an administrator from the provider stops working when they leave.
 

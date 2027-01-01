@@ -191,7 +191,7 @@ Chez le fournisseur, déclarez StashBin comme **application web** avec l'adresse
 - **Cela repose sur l'accès hors ligne** (`offline_access`), demandé quand le fournisseur l'annonce. Sans lui, ou avec `'offline' => false`, il faut parfois se reconnecter chaque jour, et un token d'API s'arrête un jour après la dernière connexion de son propriétaire.
 - **`issuer` doit être l'adresse propre à votre entreprise.** Une adresse commune à tous, comme `common` chez Entra ID, est refusée : elle laisserait entrer n'importe qui.
 - **Gardez un administrateur créé ici** : il entre quand le fournisseur est en panne.
-- **Les comptes existants ne sont pas repris.** Qui porte le même nom qu'un compte déjà présent en reçoit un nouveau, avec une marque après le nom. Les programmes utilisent un [token d'API](API.fr.md), pas un mot de passe.
+- **Les comptes existants ne sont pas repris d'eux-mêmes.** Qui porte le même nom qu'un compte déjà présent en reçoit un nouveau, avec une marque après le nom. Pour lui rendre l'ancien, avec les secrets et les tokens des deux, faites-le se connecter une fois, puis `php bin/user.php link alice alice~3f2a1b`. Les programmes utilisent un [token d'API](API.fr.md), pas un mot de passe.
 
 Chacun porte le nom donné par `preferred_username`, ou à défaut son adresse email ; `'name'` désigne une autre information. Un lien émis par un administrateur venu du fournisseur cesse de fonctionner quand il part.
 
